@@ -41,6 +41,8 @@ Record the number of active observation days and days in each preregistered mark
 
 Use [`NIGHTWATCH_OBSERVATION_REPORT.sql`](NIGHTWATCH_OBSERVATION_REPORT.sql) as the read-only aggregate reconciliation template. Before each window, fill its UTC start, private schedule/revision/symbol/playbook cohort, and provider/model allowlist from the preregistration. Keep those owner-specific values in the restricted operator copy; commit only the unconfigured template. Its defaults intentionally produce an empty-window report with `window_configured: false`; zero counts from that default are not evidence that a window has been observed. The report emits grouped totals and provider/model labels only, never schedule IDs, user or account IDs, symbols, balances, or individual run records. Investigate its exclusion and paper-order counts in the restricted operational process before publishing approved aggregates.
 
+Each cohort schedule/revision and provider/model pair must appear once, with all fields populated. Duplicate or incomplete entries make the report unconfigured and suppress its counts until the operator corrects the private copy.
+
 ## Close the gate
 
 Close only after the date and decision-count floors, ordinary/stressed coverage, daily reconciliation, and exit checks all pass. The exit checks require zero unexplained fills, duplicate paper actions, cross-owner records, non-paper orders, and guardrail bypasses. Report the exact window, deployment and configuration versions, denominator, outcomes, exclusions, and unresolved limitations. Paper results remain simulations and do not establish future performance or exchange outcomes.
