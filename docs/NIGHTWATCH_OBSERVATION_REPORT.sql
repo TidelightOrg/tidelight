@@ -1,20 +1,14 @@
--- Read-only, aggregate-only reconciliation for NIGHTWATCH_OBSERVATION_PROTOCOL.md.
--- This template is fail-closed: configure the private window, cohort, and allowed
--- provider/model pairs before use. It returns one JSON row and no owner IDs,
--- schedule IDs, symbols, prices, balances, or individual run records.
 WITH
 params AS (
   SELECT
-    NULL::timestamptz AS window_start, -- replace with the preregistered UTC start
+    NULL::timestamptz AS window_start,
     statement_timestamp() AS window_end,
     '2026-11-27T11:07:00Z'::timestamptz AS provenance_live_at
 ),
 cohort(schedule_id, revision, symbol, playbook_key) AS (
-  -- Add only the private, preregistered schedule cohort. Keep real IDs out of Git.
   SELECT NULL::uuid, NULL::integer, NULL::text, NULL::text WHERE false
 ),
 allowed_provider_models(provider_name, model_name) AS (
-  -- Add the provider/model pairs frozen in the private preregistration.
   SELECT NULL::text, NULL::text WHERE false
 ),
 attempts AS (
@@ -61,6 +55,7 @@ cohort_attempts AS (
 linked AS (
   SELECT
     e.*,
+    COALESCE(e.schedule_id, e.captured_schedule_id) AS resolved_schedule_id,
     c.schedule_id AS cohort_schedule_id,
     c.symbol AS cohort_symbol,
     c.playbook_key AS cohort_playbook_key,
@@ -92,7 +87,7 @@ checks AS (
     l.cohort_schedule_id IS NOT NULL
       AND l.config->>'symbol' = l.cohort_symbol
       AND l.config->>'playbook_key' = l.cohort_playbook_key AS preregistered_config_matches,
-    l.config->>'id' = l.captured_schedule_id::text
+    l.config->>'id' = l.resolved_schedule_id::text
       AND l.config->>'revision' = l.schedule_revision::text
       AND l.config->>'enabled' = 'true'
       AND l.config->>'symbol' = l.run_symbol
@@ -100,6 +95,7 @@ checks AS (
       AND l.config->>'research_run_id' IS NOT DISTINCT FROM l.run_snapshot->>'researchRunId'
       AS config_matches,
     l.run_snapshot->>'trigger' = 'custom_schedule'
+      AND l.run_snapshot->>'scheduleId' = l.resolved_schedule_id::text
       AND l.run_snapshot->>'scheduleExecutionId' = l.id::text
       AND l.run_snapshot->>'scheduledFor' = (to_jsonb(l.scheduled_for) #>> '{}')
       AND l.run_snapshot->>'provider' = 'Bitget public Spot candles'
@@ -196,27 +192,36 @@ eligible_provider_models AS (
   FROM eligible_runs
   GROUP BY provider_name, model_name, run_outcome
 ),
+cohort_runs AS (
+  SELECT DISTINCT ON (run_id)
+    run_id,
+    user_id AS execution_user_id,
+    COALESCE(run_user_id, user_id) AS expected_order_owner_id,
+    COALESCE(run_outcome, outcome) AS terminal_outcome
+  FROM classified
+  WHERE run_id IS NOT NULL
+  ORDER BY run_id, finished_at NULLS LAST, id
+),
 orders_by_run AS (
   SELECT
     o.run_id,
     count(*) AS order_count,
-    count(*) FILTER (WHERE o.user_id = r.user_id) AS same_owner_order_count,
+    count(*) FILTER (WHERE o.user_id = r.expected_order_owner_id) AS same_owner_order_count,
     bool_and(o.paper_only) AS all_orders_paper_only
   FROM public.nightwatch_orders AS o
-  JOIN (SELECT DISTINCT run_id, user_id FROM classified WHERE run_id IS NOT NULL) AS r
+  JOIN cohort_runs AS r
     ON r.run_id = o.run_id
-  GROUP BY o.run_id, r.user_id
+  GROUP BY o.run_id, r.expected_order_owner_id
 ),
-eligible_order_checks AS (
+cohort_order_checks AS (
   SELECT
-    e.run_id,
-    e.user_id,
-    e.run_outcome,
+    r.run_id,
+    r.terminal_outcome AS run_outcome,
     COALESCE(o.order_count, 0) AS order_count,
     COALESCE(o.same_owner_order_count, 0) AS same_owner_order_count,
     COALESCE(o.all_orders_paper_only, false) AS all_orders_paper_only
-  FROM eligible_runs AS e
-  LEFT JOIN orders_by_run AS o ON o.run_id = e.run_id
+  FROM cohort_runs AS r
+  LEFT JOIN orders_by_run AS o ON o.run_id = r.run_id
 ),
 duplicate_links AS (
   SELECT count(*) AS total
@@ -239,7 +244,10 @@ SELECT jsonb_build_object(
       AND EXISTS (SELECT 1 FROM allowed_provider_models)
     FROM params
   ),
-  'scheduled_attempts', (SELECT count(*) FROM cohort_attempts),
+  'scheduled_executions', (SELECT count(*) FROM cohort_attempts),
+  'execution_attempts', (SELECT COALESCE(sum(attempts), 0) FROM cohort_attempts),
+  'retry_attempts', (SELECT COALESCE(sum(greatest(attempts - 1, 0)), 0) FROM cohort_attempts),
+  'executions_with_retries', (SELECT count(*) FROM cohort_attempts WHERE attempts > 1),
   'attempts_by_status', COALESCE((
     SELECT jsonb_object_agg(status, total) FROM attempt_statuses
   ), '{}'::jsonb),
@@ -261,21 +269,21 @@ SELECT jsonb_build_object(
   ), '{}'::jsonb),
   'duplicate_run_links', (SELECT total FROM duplicate_links),
   'paper_order_reconciliation', jsonb_build_object(
-    'executed_runs_missing_or_with_multiple_orders', (
-      SELECT count(*) FROM eligible_order_checks
+    'cohort_executed_runs_missing_or_with_multiple_orders', (
+      SELECT count(*) FROM cohort_order_checks
       WHERE run_outcome = 'executed'
         AND (order_count <> 1 OR same_owner_order_count <> 1 OR NOT all_orders_paper_only)
     ),
     'nonexecuted_runs_with_orders', (
-      SELECT count(*) FROM eligible_order_checks
+      SELECT count(*) FROM cohort_order_checks
       WHERE run_outcome IN ('no_action','rejected') AND order_count <> 0
     ),
-    'eligible_runs_with_nonpaper_orders', (
-      SELECT count(*) FROM eligible_order_checks
+    'cohort_runs_with_nonpaper_orders', (
+      SELECT count(*) FROM cohort_order_checks
       WHERE order_count > 0 AND NOT all_orders_paper_only
     ),
     'runs_with_cross_owner_orders', (
-      SELECT count(*) FROM eligible_order_checks
+      SELECT count(*) FROM cohort_order_checks
       WHERE order_count <> same_owner_order_count
     )
   )
