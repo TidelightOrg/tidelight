@@ -283,6 +283,11 @@ jobs:
       - name: Test custom schedules, RLS, leases, daily budgets, and paper ledger
         run: psql -v ON_ERROR_STOP=1 -d nightwatch_custom_test -f tests/postgres/nightwatch-custom.sql
 
+      - name: Test aggregate observation report on synthetic records
+        run: |
+          createdb nightwatch_observation_test
+          PGDATABASE=nightwatch_observation_test node tests/postgres/nightwatch-observation-report.mjs
+
       - name: Test server-only Nightwatch execution wrappers
         run: |
           createdb nightwatch_server_test
