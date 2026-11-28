@@ -1,11 +1,11 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 27 November 2026
+**Continuation refreshed:** 28 November 2026
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 27 November 2026
+## Current verified continuation point · 28 November 2026
 
 Resume here. Dated sections below are previous checkpoints.
 
@@ -20,6 +20,8 @@ Resume here. Dated sections below are previous checkpoints.
 **Nightwatch observation eligibility and provider failures.** The canonical [`NIGHTWATCH_OBSERVATION_PROTOCOL.md`](NIGHTWATCH_OBSERVATION_PROTOCOL.md) defines the preregistration, distinct-run denominator, owner/config/snapshot checks, failure accounting, and 90-day-plus-100-decision exit gate. `decideNightwatch` now throws on provider failure instead of returning a confidence-zero `hold`; the scheduled worker's existing retry/failure path then saves no synthetic run. Start a new observation window only after this behavior and the protocol are deployed to production; do not backfill the older 162 executions.
 
 **Nightwatch decision provenance.** The agent snapshot now records the upstream provider/model alongside each successfully validated result. Include this pair in preregistration and report counts by pair; do not start the observation window until the production deployment includes this provenance field.
+
+**Nightwatch aggregate reconciliation template · 28 November 2026.** [`NIGHTWATCH_OBSERVATION_REPORT.sql`](NIGHTWATCH_OBSERVATION_REPORT.sql) is a read-only aggregate query for preregistered owner cohorts. It excludes duplicate links and incomplete lineage, checks same-owner paper orders, and returns grouped counts without IDs, symbols, or balances. The query parsed and ran against production Supabase with its deliberately empty cohort and null start, returning `window_configured: false` and zero included rows. This validates SQL/schema compatibility only; no observation window has started and no eligible decisions have been counted. Copy private preregistration values only into a restricted operator copy before a real reconciliation.
 
 **Remaining gates.** Google sign-in still requires the account owner to finish authentication in their own browser; no connected-browser evidence is available in this workspace. The frozen benchmark still needs two independent labels and adjudication; first-time-user sessions need to be observed; intended public/commercial data redistribution needs written provider permission; and the cause of the historical Vercel disablement remains unknown. Begin the supervised Nightwatch period only after this protocol and the no-synthetic-hold change are live. Supabase still reports leaked-password protection disabled and `pg_net` installed in `public`. The [Supabase `pg_net` guidance](https://supabase.com/docs/guides/database/extensions/pg_net) notes the extension's schema constraints; moving it safely requires dropping and recreating it, which clears its transient response table. At the latest check its request queue was empty but 770 recent response rows existed, so no relocation was attempted. Review the Supabase RLS and index notices table by table. At the time of this checkpoint, no open PRs remained after #598.
 
