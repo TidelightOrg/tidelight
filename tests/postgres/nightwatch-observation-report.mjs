@@ -8,7 +8,7 @@ const report = raw
   .replace('SELECT NULL::uuid, NULL::integer, NULL::text, NULL::text WHERE false', "SELECT '00000000-0000-0000-0000-000000000001'::uuid, 1, 'TEST', 'test'")
   .replace('SELECT NULL::text, NULL::text WHERE false', "SELECT 'test-provider', 'test-model'");
 if (report === raw || report.includes('WHERE false')) throw new Error('Report template configuration changed');
-const check = (name, condition) => `CREATE TEMP TABLE report AS ${report}\nDO $$ BEGIN IF NOT (SELECT ${condition} FROM report) THEN RAISE EXCEPTION '${name}'; END IF; END $$; DROP TABLE report;`;
+const check = (name, condition) => `CREATE TEMP TABLE report AS ${report}\nDO $$ BEGIN IF (SELECT ${condition} FROM report) IS NOT TRUE THEN RAISE EXCEPTION '${name}'; END IF; END $$; DROP TABLE report;`;
 const sql = `
 BEGIN;
 CREATE TABLE public.nightwatch_accounts (id uuid, user_id uuid);
