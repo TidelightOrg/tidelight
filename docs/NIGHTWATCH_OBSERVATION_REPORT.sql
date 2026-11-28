@@ -119,6 +119,7 @@ checks AS (
       AND l.run_snapshot->>'interval' = '4H'
       AND CASE
         WHEN l.run_snapshot->>'closedCandleEnd' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$'
+          AND pg_input_is_valid(l.run_snapshot->>'closedCandleEnd', 'timestamp with time zone')
           THEN (l.run_snapshot->>'closedCandleEnd')::timestamptz = l.run_as_of
         ELSE false
       END
@@ -130,6 +131,7 @@ checks AS (
     l.run_snapshot #>> '{agent,version}' = 'nightwatch-agent-v1'
       AND l.run_snapshot #>> '{agent,action}' IN ('buy','sell','hold')
       AND l.run_snapshot #>> '{agent,signal}' IN ('buy','sell','hold')
+      AND l.run_snapshot #>> '{agent,signal}' = l.run_signal
       AND CASE
         WHEN jsonb_typeof(l.run_snapshot #> '{agent,confidence}') = 'number'
           THEN (l.run_snapshot #>> '{agent,confidence}')::numeric BETWEEN 0 AND 1
