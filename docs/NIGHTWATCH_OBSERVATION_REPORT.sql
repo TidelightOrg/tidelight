@@ -52,6 +52,17 @@ cohort_attempts AS (
       AND c.revision = e.schedule_revision
   )
 ),
+cohort_run_ids AS (
+  SELECT DISTINCT run_id
+  FROM cohort_attempts
+  WHERE run_id IS NOT NULL
+),
+all_run_link_counts AS (
+  SELECT e.run_id, count(*) AS reference_count
+  FROM public.nightwatch_schedule_executions AS e
+  JOIN cohort_run_ids AS r ON r.run_id = e.run_id
+  GROUP BY e.run_id
+),
 linked AS (
   SELECT
     e.*,
@@ -68,6 +79,7 @@ linked AS (
     r.outcome AS run_outcome,
     r.as_of AS run_as_of,
     r.snapshot AS run_snapshot,
+    COALESCE(rl.reference_count, 0) AS run_reference_count,
     r.snapshot #>> '{agent,analysisProvider,name}' AS provider_name,
     r.snapshot #>> '{agent,analysisProvider,model}' AS model_name
   FROM cohort_attempts AS e
@@ -76,6 +88,7 @@ linked AS (
    AND c.revision = e.schedule_revision
   LEFT JOIN public.nightwatch_runs AS r ON r.id = e.run_id
   LEFT JOIN public.nightwatch_accounts AS a ON a.id = r.account_id
+  LEFT JOIN all_run_link_counts AS rl ON rl.run_id = e.run_id
 ),
 checks AS (
   SELECT
@@ -97,7 +110,11 @@ checks AS (
     l.run_snapshot->>'trigger' = 'custom_schedule'
       AND l.run_snapshot->>'scheduleId' = l.resolved_schedule_id::text
       AND l.run_snapshot->>'scheduleExecutionId' = l.id::text
-      AND l.run_snapshot->>'scheduledFor' = (to_jsonb(l.scheduled_for) #>> '{}')
+      AND CASE
+        WHEN pg_input_is_valid(l.run_snapshot->>'scheduledFor', 'timestamp with time zone')
+          THEN (l.run_snapshot->>'scheduledFor')::timestamptz = l.scheduled_for
+        ELSE false
+      END
       AND l.run_snapshot->>'provider' = 'Bitget public Spot candles'
       AND l.run_snapshot->>'interval' = '4H'
       AND CASE
@@ -155,7 +172,7 @@ classified AS (
       WHEN c.agent_result_valid IS NOT TRUE THEN 'agent_result_missing_or_invalid'
       WHEN c.provider_model_allowed IS NOT TRUE THEN 'provider_model_not_allowlisted'
       WHEN c.outcome_matches IS NOT TRUE THEN 'outcome_mismatch'
-      WHEN count(*) OVER (PARTITION BY c.run_id) > 1 THEN 'duplicate_run_link'
+      WHEN c.run_reference_count > 1 THEN 'duplicate_run_link'
       ELSE NULL
     END AS exclusion_reason
   FROM checks AS c
@@ -197,6 +214,7 @@ cohort_runs AS (
     run_id,
     user_id AS execution_user_id,
     COALESCE(run_user_id, user_id) AS expected_order_owner_id,
+    run_account_id,
     COALESCE(run_outcome, outcome) AS terminal_outcome
   FROM classified
   WHERE run_id IS NOT NULL
@@ -206,19 +224,24 @@ orders_by_run AS (
   SELECT
     o.run_id,
     count(*) AS order_count,
-    count(*) FILTER (WHERE o.user_id = r.expected_order_owner_id) AS same_owner_order_count,
+    count(*) FILTER (
+      WHERE o.user_id = r.expected_order_owner_id
+        AND oa.user_id = r.expected_order_owner_id
+        AND (r.run_account_id IS NULL OR o.account_id = r.run_account_id)
+    ) AS valid_order_count,
     bool_and(o.paper_only) AS all_orders_paper_only
   FROM public.nightwatch_orders AS o
   JOIN cohort_runs AS r
     ON r.run_id = o.run_id
-  GROUP BY o.run_id, r.expected_order_owner_id
+  LEFT JOIN public.nightwatch_accounts AS oa ON oa.id = o.account_id
+  GROUP BY o.run_id, r.expected_order_owner_id, r.run_account_id
 ),
 cohort_order_checks AS (
   SELECT
     r.run_id,
     r.terminal_outcome AS run_outcome,
     COALESCE(o.order_count, 0) AS order_count,
-    COALESCE(o.same_owner_order_count, 0) AS same_owner_order_count,
+    COALESCE(o.valid_order_count, 0) AS valid_order_count,
     COALESCE(o.all_orders_paper_only, false) AS all_orders_paper_only
   FROM cohort_runs AS r
   LEFT JOIN orders_by_run AS o ON o.run_id = r.run_id
@@ -227,10 +250,8 @@ duplicate_links AS (
   SELECT count(*) AS total
   FROM (
     SELECT run_id
-    FROM classified
-    WHERE run_id IS NOT NULL
-    GROUP BY run_id
-    HAVING count(*) > 1
+    FROM all_run_link_counts
+    WHERE reference_count > 1
   ) AS d
 )
 SELECT jsonb_build_object(
@@ -272,7 +293,7 @@ SELECT jsonb_build_object(
     'cohort_executed_runs_missing_or_with_multiple_orders', (
       SELECT count(*) FROM cohort_order_checks
       WHERE run_outcome = 'executed'
-        AND (order_count <> 1 OR same_owner_order_count <> 1 OR NOT all_orders_paper_only)
+        AND (order_count <> 1 OR valid_order_count <> 1 OR NOT all_orders_paper_only)
     ),
     'nonexecuted_runs_with_orders', (
       SELECT count(*) FROM cohort_order_checks
@@ -284,7 +305,7 @@ SELECT jsonb_build_object(
     ),
     'runs_with_cross_owner_orders', (
       SELECT count(*) FROM cohort_order_checks
-      WHERE order_count <> same_owner_order_count
+      WHERE order_count <> valid_order_count
     )
   )
 ) AS nightwatch_observation_report;
