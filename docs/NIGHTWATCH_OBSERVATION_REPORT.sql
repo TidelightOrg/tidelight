@@ -11,6 +11,20 @@ cohort(schedule_id, revision, symbol, playbook_key) AS (
 allowed_provider_models(provider_name, model_name) AS (
   SELECT NULL::text, NULL::text WHERE false
 ),
+configuration AS (
+  SELECT COALESCE(
+    p.window_start IS NOT NULL
+    AND p.window_start >= p.provenance_live_at
+    AND p.window_start < p.window_end
+    AND EXISTS (SELECT 1 FROM cohort)
+    AND NOT EXISTS (SELECT 1 FROM cohort WHERE schedule_id IS NULL OR revision IS NULL OR revision < 1 OR NULLIF(btrim(symbol), '') IS NULL OR NULLIF(btrim(playbook_key), '') IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM cohort GROUP BY schedule_id, revision HAVING count(*) > 1)
+    AND EXISTS (SELECT 1 FROM allowed_provider_models)
+    AND NOT EXISTS (SELECT 1 FROM allowed_provider_models WHERE NULLIF(btrim(provider_name), '') IS NULL OR NULLIF(btrim(model_name), '') IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM allowed_provider_models GROUP BY provider_name, model_name HAVING count(*) > 1), false
+  ) AS valid
+  FROM params AS p
+),
 attempts AS (
   SELECT
     e.id,
@@ -36,9 +50,8 @@ attempts AS (
     p.provenance_live_at
   FROM public.nightwatch_schedule_executions AS e
   CROSS JOIN params AS p
-  WHERE p.window_start IS NOT NULL
-    AND p.window_start >= p.provenance_live_at
-    AND p.window_start < p.window_end
+  CROSS JOIN configuration AS cfg
+  WHERE cfg.valid
     AND e.created_at >= p.window_start
     AND e.created_at < p.window_end
 ),
@@ -259,14 +272,7 @@ duplicate_links AS (
 SELECT jsonb_build_object(
   'window_start', (SELECT window_start FROM params),
   'window_end', (SELECT window_end FROM params),
-  'window_configured', (
-    SELECT window_start IS NOT NULL
-      AND window_start >= provenance_live_at
-      AND window_start < window_end
-      AND EXISTS (SELECT 1 FROM cohort)
-      AND EXISTS (SELECT 1 FROM allowed_provider_models)
-    FROM params
-  ),
+  'window_configured', (SELECT valid FROM configuration),
   'scheduled_executions', (SELECT count(*) FROM cohort_attempts),
   'execution_attempts', (SELECT COALESCE(sum(attempts), 0) FROM cohort_attempts),
   'retry_attempts', (SELECT COALESCE(sum(greatest(attempts - 1, 0)), 0) FROM cohort_attempts),

@@ -9,6 +9,7 @@ const report = raw
   .replace('SELECT NULL::text, NULL::text WHERE false', "SELECT 'test-provider', 'test-model'");
 if (report === raw || report.includes('WHERE false')) throw new Error('Report template configuration changed');
 const check = (name, condition) => `CREATE TEMP TABLE report AS ${report}\nDO $$ BEGIN IF (SELECT ${condition} FROM report) IS NOT TRUE THEN RAISE EXCEPTION '${name}'; END IF; END $$; DROP TABLE report;`;
+const checkInvalid = (name, query) => `CREATE TEMP TABLE report AS ${query}\nDO $$ BEGIN IF (SELECT nightwatch_observation_report->>'window_configured' = 'false' AND (nightwatch_observation_report->>'scheduled_executions')::int = 0 FROM report) IS NOT TRUE THEN RAISE EXCEPTION '${name}'; END IF; END $$; DROP TABLE report;`;
 const sql = `
 BEGIN;
 CREATE TABLE public.nightwatch_accounts (id uuid, user_id uuid);
@@ -23,6 +24,8 @@ CREATE TEMP TABLE report AS ${raw}
 DO $$ BEGIN IF NOT (SELECT nightwatch_observation_report->>'window_configured' = 'false' AND (nightwatch_observation_report->>'eligible_unique_decisions')::int = 0 FROM report) THEN RAISE EXCEPTION 'unconfigured defaults'; END IF; END $$;
 DROP TABLE report;
 ${check('eligible decision and retries', "(nightwatch_observation_report->>'eligible_unique_decisions')::int = 1 AND (nightwatch_observation_report->>'retry_attempts')::int = 2")}
+${checkInvalid('duplicate cohort configuration', report.replace("SELECT '00000000-0000-0000-0000-000000000001'::uuid, 1, 'TEST', 'test'", "SELECT '00000000-0000-0000-0000-000000000001'::uuid, 1, 'TEST', 'test' UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid, 1, 'TEST', 'test'"))}
+${checkInvalid('blank provider configuration', report.replace("SELECT 'test-provider', 'test-model'", "SELECT '', 'test-model'"))}
 UPDATE public.nightwatch_schedule_executions SET config = jsonb_set(config, '{id}', '"00000000-0000-0000-0000-000000000007"');
 ${check('captured schedule mismatch', "(nightwatch_observation_report#>>'{excluded_attempts_by_reason,captured_config_mismatch}')::int = 1")}
 UPDATE public.nightwatch_schedule_executions SET config = jsonb_set(config, '{id}', '"00000000-0000-0000-0000-000000000001"');
