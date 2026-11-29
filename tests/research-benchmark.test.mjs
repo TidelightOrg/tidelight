@@ -125,6 +125,17 @@ test("counts unsupported factual assertions from adjudicated labels", () => {
   assert.deepEqual(result.metrics.unsupportedClaimRate, { status: "measured", numerator: 1, denominator: 10, ratePct: 10 });
 });
 
+test("requires a recorded adjudicator before scoring", () => {
+  for (const adjudicatorId of [undefined, null, " ", 42]) {
+    const benchmark = completeBenchmark();
+    benchmark.events[0].claims[0].resolution.adjudicatorId = adjudicatorId;
+    const result = scoreBenchmark(benchmark);
+    assert.equal(result.complete, false);
+    assert.equal(result.metrics, null);
+    assert.ok(result.errors.some(error => error.includes("resolution.adjudicatorId must identify the adjudicator")));
+  }
+});
+
 test("reports observed runtime and provider availability separately while claim review is pending", () => {
   const benchmark = completeBenchmark();
   benchmark.events[0].run_capture = { status: "source_only", observedElapsedUiSeconds: 42, sourcesReturned: 7, aiSynthesis: "unavailable", claimsValidated: false };
