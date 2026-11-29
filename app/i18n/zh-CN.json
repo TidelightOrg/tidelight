@@ -6385,5 +6385,14 @@
   "This record could not be loaded.": "无法加载这条记录。",
   "Earlier strategy backtests": "更早的策略回测",
   "Earlier Nightwatch schedules": "更早的 Nightwatch 日程",
-  "Earlier paper decisions": "更早的模拟决策"
+  "Earlier paper decisions": "更早的模拟决策",
+  "Saved briefs could not be loaded.": "无法加载已保存的简报。",
+  "Sign in to view your saved briefs.": "登录后查看已保存的简报。",
+  "No saved briefs yet.": "暂无已保存的简报。",
+  "Status unavailable": "状态不可用",
+  "{shown} of {total} saved briefs": "已显示 {shown} 份，共 {total} 份已保存的简报",
+  "Run again": "重新研究",
+  "No matching briefs.": "没有匹配的简报。",
+  "Show fewer briefs": "收起简报",
+  "Show more briefs": "显示更多简报"
 }
