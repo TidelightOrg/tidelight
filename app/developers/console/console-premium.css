@@ -54,3 +54,21 @@
 
 :root:is([data-theme="daylight"],[data-theme="white"]) .tic-console :is(.tic-console-quick-actions>a>span,.tic-console-quick-actions>button>span,.tic-console-section-head>button,.tic-request-status.is-ok){color:#176b5c}
 :root:is([data-theme="daylight"],[data-theme="white"]) .tic-console .tic-request-status:not(.is-ok){color:#8b4a22}
+
+.tic-explorer-form textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.tic-explorer-form textarea:focus-visible, .tic-agentkey-output a:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.tic-agentkey-output { display: grid; gap: 6px; margin-block: 12px; color: var(--text); overflow-wrap: anywhere; }
+.tic-agentkey-output :is(h3, ul, p) { margin: 0; }
+.tic-agentkey-output h3 { font-size: 14px; }
+.tic-agentkey-output ul { padding-inline-start: 20px; }
+.tic-agentkey-output a { color: inherit; text-underline-offset: 3px; }

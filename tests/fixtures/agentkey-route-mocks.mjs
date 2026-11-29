@@ -10,3 +10,33 @@ export const authorizeDeveloperRequest = async (_request, path, scope) => {
 export const finishUsage = async (_admin, usageId, status) => { globalThis.agentKeyRouteUsage?.push({ usageId, status }); };
 export const RESEARCH_SCOPE = "research:run";
 export const apiError = (status, code, message, requestId) => Response.json({ error: { code, message, request_id: requestId } }, { status });
+
+export const sameOrigin = request => request.headers.get("origin") === new URL(request.url).origin;
+export const requestIdFor = () => "explorer-request";
+export const getServerAuthState = async () => ({ user: globalThis.agentKeyConsoleState.user, errorName: null, errorStatus: null });
+export const listAccessibleProjects = async () => globalThis.agentKeyConsoleState.projects;
+export const getProjectRole = async () => globalThis.agentKeyConsoleState.role;
+export function createAdminClient() {
+  const state = globalThis.agentKeyConsoleState;
+  return {
+    from() {
+      let id;
+      let projectIds;
+      const query = {
+        select() { return query; },
+        eq(_column, value) { id = value; return query; },
+        in(_column, value) { projectIds = value; return query; },
+        async maybeSingle() {
+          const key = state.key;
+          return { data: key?.id === id && projectIds?.includes(key.project_id) ? key : null, error: null };
+        },
+      };
+      return query;
+    },
+    async rpc(name, params) {
+      if (name !== "reserve_developer_request") throw new Error("Unexpected RPC");
+      state.calls.push(params);
+      return { data: [{ reason: state.reason, request_id: "explorer-usage" }], error: null };
+    },
+  };
+}
