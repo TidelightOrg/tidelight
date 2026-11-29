@@ -11,3 +11,27 @@
 .decision-record-meta{display:flex;flex-wrap:wrap;gap:8px 14px;color:var(--muted);font:12px/1.4 var(--mono);overflow-wrap:anywhere}
 .decision-record-meta code{color:inherit;font:inherit}
 .decision-record [role=alert]{margin:0;color:var(--text);font:14px/1.5 var(--font)}
+
+.decision-record .decision-record-source > div { gap: 8px; }
+.decision-record-source h3, .decision-record-source blockquote { margin: 0; }
+.decision-record .decision-record-source-link {
+  display: inline-block;
+  justify-self: start;
+  padding: 3px 0;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.decision-record-source summary { cursor: pointer; padding-block: 6px; color: var(--text); font-size: 14px; }
+.decision-record-source summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.decision-record-source blockquote {
+  margin-block: 6px;
+  padding: 6px 12px;
+  border-inline-start: 2px solid var(--line);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

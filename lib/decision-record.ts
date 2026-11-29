@@ -1,3 +1,5 @@
+import { reproduceCapturedPassage } from "./evidence.ts";
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STRATEGY_SYMBOL = /^[A-Z0-9]{2,32}$/;
 const NIGHTWATCH_SYMBOL = /^[A-Z0-9]{2,24}USDT$/;
@@ -51,8 +53,8 @@ export type DecisionRecordBacktest = {
 };
 export type DecisionRecordSchedule = { id: string; label: string; symbol: string; playbookKey: string; enabled: boolean };
 export type DecisionRecordPaperDecision = { id: string; symbol: string; signal: string; outcome: string; createdAt: string };
-export type DecisionRecordSource = { id: string; title: string; publisher: string | null; sourceType: "web" | "market_data" | "filing" | "user_note"; href: string | null; publishedAt: string | null; retrievedAt: string };
-export type DecisionRecordEvidence = { id: string; sourceId: string | null; source: { id: string; title: string; publisher: string | null; href: string | null } | null; claim: string; stance: "supports" | "contradicts" | "context"; confidence: number | null; createdAt: string };
+export type DecisionRecordSource = { id: string; title: string; publisher: string | null; sourceType: "web" | "market_data" | "filing" | "user_note"; href: string | null; publishedAt: string | null; retrievedAt: string; excerpt: string | null };
+export type DecisionRecordEvidence = { id: string; sourceId: string | null; source: { id: string; title: string; publisher: string | null; href: string | null } | null; claim: string; stance: "supports" | "contradicts" | "context"; confidence: number | null; createdAt: string; passage: string | null; quoteMatch: "not_recorded" | "reproduced" | "not_reproduced" };
 export type DecisionRecordExposure = { id: string; ticker: string; name: string; subjectType: "issuer" | "macro_topic" };
 export type DecisionRecordInstrument = { id: string; symbol: string; marketType: "reality_tokenized_spot" | "us_stock_perpetual" };
 export type DecisionRecordGraph = { eventId: string; asOf: string; subjects: DecisionRecordExposure[]; instruments: DecisionRecordInstrument[] };
@@ -212,6 +214,10 @@ function sourceHref(value: unknown): string | null {
   }
 }
 
+function capturedExcerpt(value: unknown): string | null {
+  return typeof value === "string" && value.length <= 6_000 && value.trim() ? value : null;
+}
+
 function evidenceSource(value: unknown): DecisionRecordEvidence["source"] {
   if (value == null) return null;
   const source = row(value);
@@ -284,8 +290,8 @@ async function linked(read: DecisionRecordRead, researchRunId: string, saved: De
     many(before(read.user.from("nightwatch_schedules").select("id,label,symbol,playbook_key,enabled,created_at").eq("user_id", read.userId).eq("research_run_id", researchRunId), window.schedulesBefore, "created_at")),
     single(read.user.from("nightwatch_preferences").select("trigger_mode,monitor_symbol,playbook_key,alert_on_signal,alert_on_fill").eq("user_id", read.userId).eq("research_run_id", researchRunId)),
     many(before(read.user.from("nightwatch_runs").select("id,symbol,signal,outcome,created_at").eq("user_id", read.userId).filter("snapshot->>researchRunId", "ilike", researchRunId), window.decisionsBefore, "created_at")),
-    many(before(read.user.from("research_sources").select("id,title,publisher,source_type,url,published_at,retrieved_at").eq("research_run_id", researchRunId), window.sourcesBefore, "retrieved_at"), "retrieved_at"),
-    many(before(read.user.from("research_evidence").select("id,source_id,claim,stance,confidence,created_at,source:research_sources!research_evidence_source_run_fkey(id,title,publisher,url)").eq("research_run_id", researchRunId), window.evidenceBefore, "created_at")),
+    many(before(read.user.from("research_sources").select("id,title,publisher,source_type,url,published_at,retrieved_at,excerpt").eq("research_run_id", researchRunId), window.sourcesBefore, "retrieved_at"), "retrieved_at"),
+    many(before(read.user.from("research_evidence").select("id,source_id,claim,stance,confidence,created_at,supporting_quote,quote_match_status,passage_start_codepoint,passage_end_codepoint,source:research_sources!research_evidence_source_run_fkey(id,title,publisher,url,excerpt)").eq("research_run_id", researchRunId), window.evidenceBefore, "created_at")),
     many(before(read.capsules.from("public_research_replays").select("id,public_id,created_at,expires_at,revoked_at").eq("user_id", read.userId).eq("research_run_id", researchRunId), window.publicReplaysBefore, "created_at")),
   ]);
   return {
@@ -354,19 +360,31 @@ async function linked(read: DecisionRecordRead, researchRunId: string, saved: De
         href: sourceHref(item.url),
         publishedAt: optionalText(item.published_at, 80),
         retrievedAt: text(item.retrieved_at, 80),
+        excerpt: capturedExcerpt(item.excerpt),
       })),
       earlier: sources.earlier,
     },
     evidence: {
-      items: evidence.rows.map(item => ({
-        id: uuid(item.id),
-        sourceId: item.source_id == null ? null : uuid(item.source_id),
-        source: evidenceSource(item.source),
-        claim: displayText(item.claim, 2000),
-        stance: oneOf(item.stance, ["supports", "contradicts", "context"]) as DecisionRecordEvidence["stance"],
-        confidence: confidence(item.confidence),
-        createdAt: text(item.created_at, 80),
-      })),
+      items: evidence.rows.map(item => {
+        const excerpt = capturedExcerpt(object(item.source).excerpt);
+        const passage = reproduceCapturedPassage(excerpt ? Array.from(excerpt) : undefined, {
+          status: item.quote_match_status,
+          quote: typeof item.supporting_quote === "string" && item.supporting_quote.length <= 600 ? item.supporting_quote : null,
+          start: item.passage_start_codepoint,
+          end: item.passage_end_codepoint,
+        });
+        return {
+          id: uuid(item.id),
+          sourceId: item.source_id == null ? null : uuid(item.source_id),
+          source: evidenceSource(item.source),
+          claim: displayText(item.claim, 2000),
+          stance: oneOf(item.stance, ["supports", "contradicts", "context"]) as DecisionRecordEvidence["stance"],
+          confidence: confidence(item.confidence),
+          createdAt: text(item.created_at, 80),
+          passage,
+          quoteMatch: passage ? "reproduced" : item.quote_match_status === "matched_to_captured_text" ? "not_reproduced" : "not_recorded",
+        };
+      }),
       earlier: evidence.earlier,
     },
   };
