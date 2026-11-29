@@ -67,7 +67,8 @@ test("service categories use native keyboard accordions and preserve unknown his
   assert.match(page, /group\.services\.some\(service => service\.state === "degraded"\)/);
   assert.match(css, /summary:focus-visible/);
   assert.match(css, /max-width: 810px/);
-  assert.match(css, /--status-bg: #101718/);
+  assert.match(css, /--status-bg: var\(--bg\)/);
+  assert.match(css, /--status-card: var\(--panel\)/);
   assert.match(css, /@media \(max-width: 700px\)/);
   assert.doesNotMatch(page, /role="progressbar"|uptimePercent|uptimeBars/);
   assert.match(page, /90-day status history/);
