@@ -441,12 +441,12 @@ export function decisionRecordCompositeCursor(value: string | string[] | undefin
   return TIMESTAMP.test(timestamp ?? "") && UUID.test(id ?? "") && extra === undefined ? value : null;
 }
 
-export function decisionRecordEarlierHref(id: string, cursors: DecisionRecordWindow, key: keyof DecisionRecordWindow, earlier: string) {
+export function decisionRecordPageHref(id: string, cursors: DecisionRecordWindow, key: keyof DecisionRecordWindow, cursor: string | null) {
   const params = new URLSearchParams();
-  for (const [name, value] of Object.entries({ ...cursors, [key]: earlier })) {
+  for (const [name, value] of Object.entries({ ...cursors, [key]: cursor })) {
     if (value) params.set(name, value);
   }
-  return `/decisions/${id}?${params.toString()}`;
+  return `/decisions/${id}${params.size ? `?${params}` : ""}`;
 }
 
 export async function resolveDecisionRecord(read: DecisionRecordRead, id: string, window: DecisionRecordWindow = {}): Promise<DecisionRecord | null> {
