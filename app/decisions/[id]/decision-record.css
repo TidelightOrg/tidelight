@@ -35,3 +35,17 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+.decision-record-header { display: grid; gap: 12px; }
+.decision-record .decision-record-header a { display: inline-flex; justify-self: start; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.decision-record .decision-analysis { gap: 14px; padding: clamp(16px, 3vw, 24px); border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.decision-analysis-group { display: grid; gap: 8px; min-width: 0; }
+.decision-analysis-group + .decision-analysis-group { padding-top: 14px; border-top: 1px solid var(--line); }
+.decision-analysis :is(h3, h4, p, ul) { margin: 0; }
+.decision-analysis :is(h3, h4) { color: var(--text); font: 650 14px/1.4 var(--font); }
+.decision-analysis p:not(.decision-record-meta), .decision-analysis ul { color: var(--text); font: 14px/1.65 var(--font); white-space: pre-wrap; }
+.decision-analysis ul { padding-inline-start: 19px; }
+.decision-analysis li { border: 0; }
+.decision-analysis summary { cursor: pointer; padding-block: 5px; color: var(--text); font-size: 14px; }
+.decision-analysis summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.decision-analysis details > div { margin-top: 8px; }

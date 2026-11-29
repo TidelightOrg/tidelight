@@ -1,5 +1,6 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
-import { decisionRecordEarlierHref, decisionRecordHref, type DecisionRecord, type DecisionRecordWindow } from "@/lib/decision-record";
+import { decisionRecordEarlierHref, decisionRecordHref, type DecisionRecord, type DecisionRecordAnalysis, type DecisionRecordWindow } from "@/lib/decision-record";
 
 function when(value: string) {
   const date = new Date(value);
@@ -18,10 +19,51 @@ function Earlier({ id, cursors, name, earlier, title }: { id: string; cursors: D
   return <Entry href={decisionRecordEarlierHref(id, cursors, name, earlier)} title={title} meta={null} />;
 }
 
+function SavedPoints({ title, points, nested = false }: { title: string; points: string[]; nested?: boolean }) {
+  if (!points.length) return null;
+  return <div className="decision-analysis-points">
+    {nested ? <h4>{title}</h4> : <h3>{title}</h3>}
+    <ul>{points.map((point, index) => <li key={index}>{point}</li>)}</ul>
+  </div>;
+}
+
+function SavedAnalysis({ analysis }: { analysis: DecisionRecordAnalysis }) {
+  return <section className="decision-analysis" aria-labelledby="decision-record-analysis">
+    <h2 id="decision-record-analysis">Saved analysis</h2>
+    {analysis.kind === "brief" ? <div className="decision-analysis-group">
+      {analysis.insufficientEvidence ? <p className="decision-record-meta">Insufficient evidence</p> : null}
+      <p>{analysis.summary}</p>
+      {analysis.upside || analysis.downside || analysis.catalysts.length || analysis.conditions.length ? <details>
+        <summary>Scenarios and follow-up</summary>
+        {analysis.upside ? <div><h3>Upside</h3><p>{analysis.upside}</p></div> : null}
+        {analysis.downside ? <div><h3>Downside</h3><p>{analysis.downside}</p></div> : null}
+        <SavedPoints title="Catalysts" points={analysis.catalysts} />
+        <SavedPoints title="What would change this view" points={analysis.conditions} />
+      </details> : null}
+    </div> : <>
+      {analysis.sourceOnly ? <p className="decision-record-meta">Source-only result</p> : null}
+      {analysis.items.map((item, index) => <article className="decision-analysis-group" key={`${item.ticker}-${index}`}>
+        <h3>{item.issuer && item.issuer !== item.ticker && item.ticker !== "MACRO" ? `${item.issuer} · ${item.ticker}` : item.issuer ?? item.ticker}</h3>
+        <p>{item.summary}</p>
+        {item.risks.length || item.nextCheck ? <details>
+          <summary>Risks and follow-up</summary>
+          <SavedPoints title="Risks" points={item.risks} nested />
+          {item.nextCheck ? <div><h4>Next check</h4><p>{item.nextCheck}</p></div> : null}
+        </details> : null}
+      </article>)}
+    </>}
+  </section>;
+}
+
 export function DecisionRecordView({ record, cursors }: { record: DecisionRecord; cursors: DecisionRecordWindow }) {
   const runId = record.researchRun?.id ?? null;
   return <main className="decision-record">
-    <h1>{record.researchRun?.question ?? "Decision record"}</h1>
+    <header className="decision-record-header">
+      <Link prefetch={false} href="/briefs"><span aria-hidden="true">←</span> Saved briefs</Link>
+      <h1>{record.researchRun?.question ?? "Decision record"}</h1>
+    </header>
+    {record.savedAnalysis ? <SavedAnalysis analysis={record.savedAnalysis} /> :
+      record.researchRun?.status === "complete" ? <p className="decision-record-meta">No saved analysis available.</p> : null}
     <ol aria-label="Decision record">
       {record.researchRun ? <Entry href={null} title="Research run" meta={<><code>{record.researchRun.id}</code><span>{record.researchRun.status}</span><time dateTime={record.researchRun.createdAt}>{when(record.researchRun.createdAt)}</time></>} /> : null}
       {record.evidenceGraph ? <>
