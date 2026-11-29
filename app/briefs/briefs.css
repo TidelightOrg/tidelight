@@ -1,0 +1,49 @@
+.briefs-page .page-heading { align-items: center; flex-wrap: wrap; gap: 16px; }
+.briefs-page .page-heading .primary-link, .briefs-state .primary-link { font-size: 13px; }
+.briefs-library { display: grid; gap: 16px; }
+.briefs-toolbar, .briefs-filters, .briefs-actions, .briefs-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.briefs-toolbar input, .briefs-toolbar button, .briefs-more, .briefs-state button {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  min-height: 40px;
+  padding: 6px 12px;
+}
+.briefs-toolbar input { flex: 1 1 13rem; min-width: 0; }
+.briefs-toolbar input::placeholder { color: var(--muted); }
+.briefs-page button { cursor: pointer; }
+.briefs-filters button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.briefs-count, .briefs-meta { color: var(--muted); font-size: 13px; }
+.briefs-count { margin-inline-start: auto; }
+.briefs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 12px; }
+.briefs-card, .briefs-state {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.briefs-meta { justify-content: space-between; }
+.briefs-card h2, .briefs-state h2 { margin: 0; font: 600 19px/1.35 var(--font); color: var(--text); }
+.briefs-card p { margin: 0; font: 14px/1.55 var(--font); color: var(--muted); }
+.briefs-actions { margin-top: auto; padding-top: 10px; }
+.briefs-actions a, .briefs-state a:not(.primary-link) { color: var(--text); text-underline-offset: 3px; font-size: 14px; }
+.briefs-actions a:first-child { font-weight: 650; }
+.briefs-state { align-items: flex-start; }
+.briefs-more { justify-self: center; }
+.briefs-page :is(a, button, input):focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+@media (max-width: 600px) {
+  .briefs-toolbar input { flex-basis: 100%; }
+  .briefs-count { margin-inline-start: 0; }
+}
