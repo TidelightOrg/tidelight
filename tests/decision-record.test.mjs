@@ -5,6 +5,7 @@ import {
   DecisionRecordUnavailable,
   decisionRecordCompositeCursor,
   decisionRecordHref,
+  decisionRecordPageHref,
   resolveDecisionRecord,
 } from "../lib/decision-record.ts";
 
@@ -522,6 +523,17 @@ test("private decision records reproduce a saved Unicode passage and suppress br
   }
 });
 
+test("decision record paging changes only the selected collection's cursor", () => {
+  const sourcesBefore = `2026-11-02T01:00:00.000Z~${sourceId}`;
+  const evidenceBefore = `2026-11-02T02:00:00.000Z~${evidenceId}`;
+  const current = { sourcesBefore, evidenceBefore: null };
+  const older = new URL(decisionRecordPageHref(runId, current, "evidenceBefore", evidenceBefore), "https://example.test");
+  assert.deepEqual(Object.fromEntries(older.searchParams), { sourcesBefore, evidenceBefore });
+  const latest = new URL(decisionRecordPageHref(runId, { sourcesBefore, evidenceBefore }, "sourcesBefore", null), "https://example.test");
+  assert.deepEqual(Object.fromEntries(latest.searchParams), { evidenceBefore });
+  assert.equal(decisionRecordPageHref(runId, current, "sourcesBefore", null), `/decisions/${runId}`);
+});
+
 test("the decision record page only reads and the research result links to it", async () => {
   const [page, workspace, intelligence, flow, strategies, lab] = await Promise.all([
     readFile(new URL("../app/decisions/[id]/page.tsx", import.meta.url), "utf8"),
@@ -533,7 +545,7 @@ test("the decision record page only reads and the research result links to it", 
   ]);
   assert.match(strategies, /initialMarketCategory=\{initialMarketCategory\}/);
   assert.match(lab, /useState<AlphaMarketCategory>\(initialMarketCategory\)/);
-  assert.match(page, /Earlier strategy backtests|decisionRecordEarlierHref|strategiesBefore/);
+  assert.match(page, /strategiesBefore/);
   assert.match(page, /sourcesBefore/);
   assert.match(page, /publicReplaysBefore/);
   assert.match(page, /decisionRecordCompositeCursor/);

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { decisionRecordEarlierHref, decisionRecordHref, type DecisionRecord, type DecisionRecordAnalysis, type DecisionRecordWindow } from "@/lib/decision-record";
+import { decisionRecordPageHref, decisionRecordHref, type DecisionRecord, type DecisionRecordAnalysis, type DecisionRecordList, type DecisionRecordWindow } from "@/lib/decision-record";
 
 function when(value: string) {
   const date = new Date(value);
@@ -14,9 +14,34 @@ function Entry({ href, title, meta, external = false }: { href: string | null; t
   return <li><a href={href} {...(external ? { target: "_blank", rel: "noreferrer noopener" } : {})}>{body}</a></li>;
 }
 
-function Earlier({ id, cursors, name, earlier, title }: { id: string; cursors: DecisionRecordWindow; name: keyof DecisionRecordWindow; earlier: string | null; title: string }) {
-  if (!earlier) return null;
-  return <Entry href={decisionRecordEarlierHref(id, cursors, name, earlier)} title={title} meta={null} />;
+const recordSections = {
+  strategiesBefore: { id: "decision-record-strategies", title: "Strategy backtests", label: "strategy backtests" },
+  schedulesBefore: { id: "decision-record-schedules", title: "Nightwatch schedules", label: "Nightwatch schedules" },
+  decisionsBefore: { id: "decision-record-paper", title: "Paper decisions", label: "paper decisions" },
+  sourcesBefore: { id: "decision-record-sources", title: "Research sources", label: "sources" },
+  evidenceBefore: { id: "decision-record-evidence", title: "Evidence claims", label: "claims" },
+  publicReplaysBefore: { id: "decision-record-public-replays", title: "Public research replays", label: "public replay links" },
+};
+
+function RecordSection({ recordId, cursors, name, list, children }: {
+  recordId: string;
+  cursors: DecisionRecordWindow;
+  name: keyof DecisionRecordWindow;
+  list: DecisionRecordList<unknown>;
+  children: ReactNode;
+}) {
+  const { id, title, label } = recordSections[name];
+  const cursor = cursors[name];
+  if (!list.items.length && !cursor && !list.earlier) return null;
+
+  return <section aria-labelledby={id}>
+    <h2 id={id} tabIndex={-1}>{title}</h2>
+    {list.items.length ? <ol aria-labelledby={id}>{children}</ol> : <p className="decision-record-meta">No entries on this page.</p>}
+    {cursor || list.earlier ? <nav className="decision-record-pagination" aria-label={`${title} pages`}>
+      {cursor ? <a href={`${decisionRecordPageHref(recordId, cursors, name, null)}#${id}`}>Latest {label}</a> : null}
+      {list.earlier ? <a href={`${decisionRecordPageHref(recordId, cursors, name, list.earlier)}#${id}`} rel="next">Earlier {label} <span aria-hidden="true">→</span></a> : null}
+    </nav> : null}
+  </section>;
 }
 
 function SavedPoints({ title, points, nested = false }: { title: string; points: string[]; nested?: boolean }) {
@@ -72,6 +97,9 @@ export function DecisionRecordView({ record, cursors }: { record: DecisionRecord
         {record.evidenceGraph.instruments.map(instrument => <Entry key={instrument.id} href={null} title={instrument.symbol} meta={<><span>{instrument.marketType === "reality_tokenized_spot" ? "Reality tokenized spot" : "US stock perpetual"}</span><code>{instrument.id}</code></>} />)}
       </> : null}
       {record.capsule ? <Entry href={decisionRecordHref.capsule(record.capsule.id)} title="Decision Capsule" meta={<><code>{record.capsule.id}</code><time dateTime={record.capsule.createdAt}>{when(record.capsule.createdAt)}</time></>} /> : null}
+      {record.nightwatchPreferences ? <Entry href={runId && record.nightwatchPreferences.symbol ? decisionRecordHref.nightwatch(runId, record.nightwatchPreferences.symbol) : null} title="Nightwatch preferences" meta={<><span>Saved trigger preference · {record.nightwatchPreferences.triggerMode === "every_check" ? "every check" : "manual"}</span><span>{record.nightwatchPreferences.symbol ?? "No monitor symbol"} · {record.nightwatchPreferences.playbookKey}</span><span>Signal alerts {record.nightwatchPreferences.alertOnSignal ? "on" : "off"} · fill alerts {record.nightwatchPreferences.alertOnFill ? "on" : "off"}</span></>} /> : null}
+    </ol>
+    <RecordSection recordId={record.id} cursors={cursors} name="strategiesBefore" list={record.strategyBacktests}>
       {record.strategyBacktests.items.map(item => <Entry key={item.id} href={decisionRecordHref.savedStrategyRun(item.id)} title={`${item.strategyKey} · ${item.assetName ?? item.symbol} · ${item.interval}`} meta={<>
         <code>{item.id}</code><time dateTime={item.createdAt}>{when(item.createdAt)}</time>
         <span>{item.assetKind ?? item.marketCategory} · {item.candleCount ?? "—"} candles · {when(item.dataStart)} – {when(item.dataEnd)}</span>
@@ -82,14 +110,14 @@ export function DecisionRecordView({ record, cursors }: { record: DecisionRecord
         {item.manifestDigest ? <span>Experiment manifest SHA-256 <code>{item.manifestDigest}</code></span> : null}
         {item.funding === "excluded" ? <span>Funding excluded</span> : null}
       </>} />)}
-      <Earlier id={record.id} cursors={cursors} name="strategiesBefore" earlier={record.strategyBacktests.earlier} title="Earlier strategy backtests" />
+    </RecordSection>
+    <RecordSection recordId={record.id} cursors={cursors} name="schedulesBefore" list={record.nightwatchSchedules}>
       {record.nightwatchSchedules.items.map(item => <Entry key={item.id} href={runId ? decisionRecordHref.nightwatch(runId, item.symbol) : null} title={`${item.label} · ${item.symbol}`} meta={<><code>{item.id}</code><span>{item.playbookKey}</span>{item.enabled ? null : <span>Disabled</span>}</>} />)}
-      <Earlier id={record.id} cursors={cursors} name="schedulesBefore" earlier={record.nightwatchSchedules.earlier} title="Earlier Nightwatch schedules" />
-      {record.nightwatchPreferences ? <Entry href={runId && record.nightwatchPreferences.symbol ? decisionRecordHref.nightwatch(runId, record.nightwatchPreferences.symbol) : null} title="Nightwatch preferences" meta={<><span>Saved trigger preference · {record.nightwatchPreferences.triggerMode === "every_check" ? "every check" : "manual"}</span><span>{record.nightwatchPreferences.symbol ?? "No monitor symbol"} · {record.nightwatchPreferences.playbookKey}</span><span>Signal alerts {record.nightwatchPreferences.alertOnSignal ? "on" : "off"} · fill alerts {record.nightwatchPreferences.alertOnFill ? "on" : "off"}</span></>} /> : null}
+    </RecordSection>
+    <RecordSection recordId={record.id} cursors={cursors} name="decisionsBefore" list={record.paperDecisions}>
       {record.paperDecisions.items.map(item => <Entry key={item.id} href={runId ? decisionRecordHref.nightwatch(runId, item.symbol) : null} title={`${item.symbol} · ${item.signal} · ${item.outcome}`} meta={<><code>{item.id}</code><time dateTime={item.createdAt}>{when(item.createdAt)}</time></>} />)}
-      <Earlier id={record.id} cursors={cursors} name="decisionsBefore" earlier={record.paperDecisions.earlier} title="Earlier paper decisions" />
-    </ol>
-    {record.sources.items.length || record.sources.earlier ? <section aria-labelledby="decision-record-sources"><h2 id="decision-record-sources">Research sources</h2><ol aria-label="Research sources">
+    </RecordSection>
+    <RecordSection recordId={record.id} cursors={cursors} name="sourcesBefore" list={record.sources}>
       {record.sources.items.map(item => <li className="decision-record-source" key={item.id}>
         <div>
           <h3 className="decision-record-title">{item.title}</h3>
@@ -103,9 +131,8 @@ export function DecisionRecordView({ record, cursors }: { record: DecisionRecord
           {item.excerpt ? <details><summary>Captured excerpt</summary><blockquote>{item.excerpt}</blockquote></details> : <span className="decision-record-meta">No excerpt saved</span>}
         </div>
       </li>)}
-      <Earlier id={record.id} cursors={cursors} name="sourcesBefore" earlier={record.sources.earlier} title="Earlier sources" />
-    </ol></section> : null}
-    {record.evidence.items.length || record.evidence.earlier ? <section aria-labelledby="decision-record-evidence"><h2 id="decision-record-evidence">Evidence claims</h2><ol aria-label="Evidence claims">
+    </RecordSection>
+    <RecordSection recordId={record.id} cursors={cursors} name="evidenceBefore" list={record.evidence}>
       {record.evidence.items.map(item => <li className="decision-record-source" key={item.id}>
         <div>
           <h3 className="decision-record-title">{item.claim}</h3>
@@ -122,11 +149,9 @@ export function DecisionRecordView({ record, cursors }: { record: DecisionRecord
           </details> : <span className="decision-record-meta">{item.quoteMatch === "not_reproduced" ? "Recorded passage could not be reproduced." : "No quote match recorded."}</span>}
         </div>
       </li>)}
-      <Earlier id={record.id} cursors={cursors} name="evidenceBefore" earlier={record.evidence.earlier} title="Earlier claims" />
-    </ol></section> : null}
-    {record.publicReplays.items.length || record.publicReplays.earlier ? <section aria-labelledby="decision-record-public-replays"><h2 id="decision-record-public-replays">Public research replays</h2><ol aria-label="Public research replays">
+    </RecordSection>
+    <RecordSection recordId={record.id} cursors={cursors} name="publicReplaysBefore" list={record.publicReplays}>
       {record.publicReplays.items.map(item => <Entry key={item.id} href={item.status === "active" ? `/replay/${encodeURIComponent(item.id)}` : null} title={`${item.status === "active" ? "Active" : item.status === "revoked" ? "Revoked" : "Expired"} public link`} meta={<><code>{item.id}</code><time dateTime={item.createdAt}>Created {when(item.createdAt)}</time><time dateTime={item.expiresAt}>Expires {when(item.expiresAt)}</time></>} />)}
-      <Earlier id={record.id} cursors={cursors} name="publicReplaysBefore" earlier={record.publicReplays.earlier} title="Earlier public replay links" />
-    </ol></section> : null}
+    </RecordSection>
   </main>;
 }

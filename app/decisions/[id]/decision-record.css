@@ -49,3 +49,16 @@
 .decision-analysis summary { cursor: pointer; padding-block: 5px; color: var(--text); font-size: 14px; }
 .decision-analysis summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .decision-analysis details > div { margin-top: 8px; }
+
+.decision-record section > h2 { scroll-margin-block-start: 6rem; }
+.decision-record-pagination { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.decision-record .decision-record-pagination a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 2px;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
