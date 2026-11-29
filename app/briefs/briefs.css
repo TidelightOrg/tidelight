@@ -47,3 +47,8 @@
   .briefs-toolbar input { flex-basis: 100%; }
   .briefs-count { margin-inline-start: 0; }
 }
+
+.briefs-pagination { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block-start: 20px; }
+.briefs-pagination a { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding-inline: 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-size: 14px; text-decoration: none; }
+.briefs-pagination a[rel="next"] { margin-inline-start: auto; }
+.briefs-pagination a:hover { text-decoration: underline; text-underline-offset: 3px; }
