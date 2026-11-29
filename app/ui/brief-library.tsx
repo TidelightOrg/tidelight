@@ -16,7 +16,7 @@ function briefStatus(status: string) {
   return { filter: "all", label: "Status unavailable" };
 }
 
-export default function BriefLibrary({ runs }: { runs: SavedBrief[] }) {
+export default function BriefLibrary({ runs, paged }: { runs: SavedBrief[]; paged: boolean }) {
   const { language, translate } = useLanguage();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<typeof filters[number][0]>("all");
@@ -36,12 +36,14 @@ export default function BriefLibrary({ runs }: { runs: SavedBrief[] }) {
   return <section className="briefs-library" aria-label={translate("Saved briefs")}>
     <div className="briefs-toolbar">
       <input type="search" value={query} onChange={event => { setQuery(event.target.value); setVisible(pageSize); }}
-        placeholder={translate("Search saved briefs")} aria-label={translate("Search saved briefs")} />
+        placeholder={translate(paged ? "Search this page" : "Search saved briefs")} aria-label={translate("Search saved briefs")}
+        aria-describedby={paged ? "briefs-page-filter-scope" : undefined} />
       <div className="briefs-filters" role="group" aria-label={translate("Filter briefs")}>
         {filters.map(([key, label]) => <button type="button" key={key} aria-pressed={status === key}
           onClick={() => { setStatus(key); setVisible(pageSize); }}>{translate(label)}</button>)}
       </div>
-      <span role="status" className="briefs-count">{translate(`${filtered.length} of ${runs.length} saved briefs`)}</span>
+      <span role="status" className="briefs-count">{translate(paged ? `${filtered.length} of ${runs.length} briefs on this page` : `${filtered.length} of ${runs.length} saved briefs`)}</span>
+      {paged ? <span id="briefs-page-filter-scope" className="sr-only">{translate("Search and filters apply to this page.")}</span> : null}
     </div>
     <div className="briefs-grid" id="saved-brief-history">
       {filtered.slice(0, visible).map(run => <article className="briefs-card" key={run.id}>
