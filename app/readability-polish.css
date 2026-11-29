@@ -91,9 +91,9 @@ body {
 
 :root[data-theme="dark"] .landing-page .landing-nav-links a.landing-nav-judge,
 :root[data-theme="dark"] .landing-page .landing-nav-links a.landing-nav-field-notes {
-  border-color: #54856b;
-  background: #17231d;
-  color: #c4f4d7;
+  border-color: var(--line);
+  background: var(--panel-2);
+  color: var(--mint);
 }
 
 .landing-page :is(.landing-hero p, .landing-section-lede, .landing-method p,
@@ -182,9 +182,9 @@ body {
 
   :root[data-theme="dark"] .landing-page .landing-mobile-menu-panel a.landing-mobile-menu-judge,
   :root[data-theme="dark"] .landing-page .landing-mobile-menu-panel a.landing-mobile-menu-notes {
-    border-color: #54856b;
-    background: #17231d;
-    color: #c4f4d7;
+    border-color: var(--line);
+    background: var(--panel-2);
+    color: var(--mint);
   }
 }
 

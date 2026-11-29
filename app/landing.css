@@ -202,7 +202,6 @@
 .landing-page .landing-hero-stage{overflow:hidden}
 .landing-page .landing-hero-stage .landing-hand-art .landing-tide-hand{width:100%}
 .landing-page .landing-hero-stage .landing-orbit-core{position:relative}
-:root[data-theme="night"] .landing-page .landing-hero-stage{border-color:#1b3733;background:radial-gradient(ellipse at 50% 56%,#102723 0%,#071111 45%,#030707 100%)}
 :root:is([data-theme="daylight"], [data-theme="white"]) .landing-page .landing-hero-stage{border-color:#b8d0c1;background:radial-gradient(ellipse at 50% 48%,#d4eee2 0%,#e7f1e7 42%,#cbded2 100%);box-shadow:0 20px 60px #365f4522,inset 0 1px #ffffffb3}
 :root:is([data-theme="daylight"], [data-theme="white"]) .landing-page .landing-hero-stage .landing-stage-glow{background:radial-gradient(ellipse,#6dc99a62 0%,#82cba92e 35%,transparent 72%)}
 :root:is([data-theme="daylight"], [data-theme="white"]) .landing-page .landing-hero-stage .landing-orbit-ring{border-color:#46896346;box-shadow:0 0 28px #4c9a7014}
@@ -770,4 +769,168 @@
 @media(prefers-reduced-motion:reduce){
   .landing-market-story-step{animation:none;display:none;opacity:0;transform:none}
   .landing-market-story-step:first-child{display:flex;opacity:1}
+}
+
+:root[data-theme="dark"] .landing-page {
+  --landing-panel-glow: color-mix(in srgb, var(--mint) 10%, transparent);
+  background: radial-gradient(ellipse at 82% 0, var(--landing-panel-glow), transparent 32rem), var(--bg);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .landing-page .landing-nav {
+  background: color-mix(in srgb, var(--bg) 83%, transparent);
+  border-color: var(--line);
+  box-shadow: 0 12px 34px #0003, inset 0 -1px #ffffff08;
+}
+
+:root[data-theme="dark"] .landing-page :is(
+  .landing-nav-workspace, .landing-mobile-menu > summary, .landing-mobile-menu-panel
+) {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .landing-page :is(
+  .landing-brand, .landing-signal-stage h3, .landing-stage-readout b,
+  .landing-ecosystem-link, .landing-docs-copy h2
+) {
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .landing-page :is(
+  em, .landing-brand > span:last-child > span, .landing-kicker, .landing-secondary,
+  .landing-capabilities span, .landing-workflow-meta, .landing-workflow-mode,
+  .landing-workflow-grid a, .landing-method a, .landing-signal-heading > a,
+  .landing-signal-stage > a, .landing-signal-stage-top > span, .landing-signal-connector,
+  .landing-stage-readout span, .landing-hero-stage .orbit-label, .landing-ecosystem-index,
+  .landing-ecosystem-link .landing-arrow
+) {
+  color: var(--mint);
+}
+
+:root[data-theme="dark"] .landing-page :is(
+  .landing-hero p, .landing-section-lede, .landing-capabilities p, .landing-workflow-grid p,
+  .landing-workflow-meta small, .landing-guide-link, .landing-method p, .landing-signal-heading p,
+  .landing-signal-stage p, .landing-signal-stage-top, .landing-signal-note, .landing-signal-note > small,
+  .landing-stage-readout small, .landing-ecosystem-link small, .landing-docs-copy p
+) {
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .landing-page .landing-primary {
+  background: var(--mint);
+  color: var(--bg);
+  box-shadow: 0 8px 24px #0003;
+}
+
+:root[data-theme="dark"] .landing-page :is(.landing-primary:hover, .landing-primary:focus-visible) {
+  background: var(--text);
+}
+
+:root[data-theme="dark"] .landing-page :is(
+  .landing-kicker i, .landing-trust i, .landing-signal-note i, .landing-stage-readout i,
+  .landing-signal-track span, .landing-signal-glyph > i
+) {
+  background: var(--mint-2);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--mint-2) 40%, transparent);
+}
+
+:root[data-theme="dark"] .landing-page :is(
+  .landing-hero-stage, .landing-hero-stage .landing-orbit-ring, .landing-hero-stage .orbit-label,
+  .landing-stage-readout, .landing-proof, .landing-capabilities, .landing-capabilities article,
+  .landing-workflow-grid, .landing-workflow-grid article, .landing-workflow-mode, .landing-method,
+  .landing-docs, .landing-signal-path, .landing-signal-visual, .landing-signal-stage,
+  .landing-signal-glyph, .landing-ecosystem-link
+) {
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .landing-page :is(
+  .landing-stage-readout, .landing-hero-stage .orbit-label, .landing-workflow-grid article,
+  .landing-method, .landing-signal-connector, .landing-ecosystem-link
+) {
+  background: var(--panel);
+}
+
+:root[data-theme="dark"] .landing-page :is(.landing-nav-workspace:hover, .landing-ecosystem-link:hover) {
+  border-color: var(--mint-2);
+  background: var(--panel-2);
+}
+
+:root[data-theme="dark"] .landing-page .landing-hero-stage {
+  background: radial-gradient(ellipse at 50% 42%, var(--panel-2), var(--bg) 72%);
+}
+
+:root[data-theme="dark"] .landing-page .landing-hero-stage .landing-stage-glow {
+  background: radial-gradient(ellipse, var(--landing-panel-glow), transparent 70%);
+}
+
+:root[data-theme="dark"] .landing-page .landing-hero-stage .landing-orbit-ring {
+  box-shadow: none;
+}
+
+:root[data-theme="dark"] .landing-page :is(.landing-dyor > span, .landing-dyor > small) {
+  color: var(--muted);
+  text-shadow: none;
+}
+
+:root[data-theme="dark"] .landing-page :is(.landing-dyor strong, .landing-product-word) {
+  background-image: linear-gradient(180deg, var(--text), var(--mint), var(--text));
+  filter: drop-shadow(0 0 24px var(--landing-panel-glow));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="dark"] .landing-page :is(.landing-dyor strong, .landing-product-word) {
+    animation-name: landing-dark-shimmer;
+  }
+}
+
+:root[data-theme="dark"] .landing-page .landing-dyor strong::before {
+  content: none;
+}
+
+:root[data-theme="dark"] .landing-page .landing-pointer svg {
+  fill: var(--panel);
+  stroke: var(--mint-2);
+}
+
+:root[data-theme="dark"] .landing-page .landing-hand-art {
+  filter: drop-shadow(0 18px 35px #000a);
+}
+
+:root[data-theme="dark"] .landing-page .landing-signal-path::before {
+  border-color: var(--line-soft);
+}
+
+:root[data-theme="dark"] .landing-page .landing-signal-visual {
+  background: radial-gradient(ellipse at top, var(--landing-panel-glow), transparent 65%), var(--panel);
+}
+
+:root[data-theme="dark"] .landing-page .landing-signal-track {
+  background: linear-gradient(90deg, var(--line), var(--mint-2), var(--line));
+}
+
+:root[data-theme="dark"] .landing-page .landing-signal-glyph {
+  background: var(--panel-2);
+  color: var(--mint);
+  box-shadow: inset 0 1px #ffffff08;
+}
+
+:root[data-theme="dark"] .landing-page .landing-signal-glyph svg {
+  filter: none;
+}
+
+:where(:root[data-theme="dark"] .landing-page) .landing-status-card {
+  --ls-bg: var(--panel-2);
+  --ls-panel: var(--panel);
+  --ls-line: var(--line);
+  --ls-text: var(--text);
+  --ls-muted: var(--muted);
+  --ls-accent: var(--mint);
+  --ls-warn: var(--amber);
+}
+
+@keyframes landing-dark-shimmer {
+  0%, 100% { background-position: 50% 10%; }
+  50% { background-position: 50% 92%; }
 }

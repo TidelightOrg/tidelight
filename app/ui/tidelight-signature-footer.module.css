@@ -49,3 +49,30 @@
 @media(max-width:700px){.endmark{height:clamp(76px,20vw,104px);padding:0 7px 4px;border-radius:18px 18px 0 0}}
 @media(max-width:380px){.endmark{height:76px;padding-inline:4px}}
 @media(prefers-reduced-motion:reduce){.directory a,.bottom a{transition:none}}
+
+:global(:root[data-theme="dark"] .landing-page) .footer {
+  --sf-bg: var(--bg);
+  --sf-panel: var(--panel);
+  --sf-line: var(--line);
+  --sf-text: var(--text);
+  --sf-muted: var(--muted);
+  --sf-accent: var(--mint);
+  --wordmark-accent: var(--mint);
+  background: radial-gradient(ellipse at 79% 4%, var(--landing-panel-glow), transparent 34%), var(--sf-bg);
+}
+
+:global(:root[data-theme="dark"] .landing-page) .signal,
+:global(:root[data-theme="dark"] .landing-page) .endmark {
+  --wordmark-accent: var(--mint);
+  border-color: var(--sf-line);
+  background: radial-gradient(ellipse at 50% 65%, var(--landing-panel-glow), transparent 67%), var(--sf-panel);
+  box-shadow: inset 0 1px #ffffff08;
+}
+
+:global(:root[data-theme="dark"] .landing-page) .endmark::before {
+  background: none;
+}
+
+:global(:root[data-theme="dark"] .landing-page) :is(.signal > span, .bottom) {
+  color: var(--sf-muted);
+}
