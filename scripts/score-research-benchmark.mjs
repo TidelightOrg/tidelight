@@ -212,6 +212,9 @@ export function scoreBenchmark(benchmark) {
         errors.push(`${claimLabel}.resolution must contain the adjudicated reviewer labels.`);
         continue;
       }
+      if (typeof resolution.adjudicatorId !== "string" || !resolution.adjudicatorId.trim()) {
+        errors.push(`${claimLabel}.resolution.adjudicatorId must identify the adjudicator.`);
+      }
       const capturedSource = canonicalClaimUrl ? normalizedSources.find((item) => canonicalClaimUrl === item.url) : null;
       if (resolution.quoteMatch === "exact" && (!capturedSource?.accessible || typeof capturedSource.capturedText !== "string" || !capturedSource.capturedText.includes(quote) || !quote.trim())) {
         errors.push(`${claimLabel} has an exact quote label but the quote is absent from the accessible captured source.`);
