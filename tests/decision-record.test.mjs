@@ -169,7 +169,7 @@ test("an owned research run resolves linked ids without copying stored payloads"
   assert.equal(record.schemaVersion, 1);
   assert.deepEqual(record.researchRun, { id: runId, question: "What changed for NVDA?", status: "complete", createdAt: "2026-11-02T00:00:00.000Z" });
   assert.deepEqual(record.evidenceGraph, { eventId: graphEventId, asOf: "2026-11-02T00:01:00.000Z", subjects: [{ id: graphSubjectId, ticker: "NVDA", name: "NVIDIA", subjectType: "issuer" }], instruments: [{ id: graphInstrumentId, symbol: "RNVDAUSDT", marketType: "reality_tokenized_spot" }] });
-  assert.ok(calls.some(call => call.table === "research_runs" && call.columns === "id,question,status,created_at,evidence_graph:summary->evidenceGraph"));
+  assert.ok(calls.some(call => call.table === "research_runs" && call.columns.includes("evidence_graph:summary->evidenceGraph") && !call.columns.split(",").includes("summary")));
   assert.deepEqual(record.capsule, { id: capsuleId, createdAt: "2026-11-02T01:00:00.000Z" });
   assert.deepEqual(record.strategyBacktests, { items: [{ id: backtestId, strategyKey: "sma_trend_v1", symbol: "NVDAUSDT", interval: "4H", marketCategory: "SPOT", createdAt: "2026-11-02T02:00:00.000Z", assetName: "NVIDIA", assetKind: "Reality rToken", dataStart: "2026-08-01T00:00:00.000Z", dataEnd: "2026-11-02T00:00:00.000Z", candleCount: 100, providerTimestamp: 1793577600000, candleFingerprint: "a".repeat(64), manifestDigest: "b".repeat(64), initialEquity: 10000, feeBpsPerSide: 10, slippageBpsPerSide: 5, funding: "not_applicable" }], earlier: null });
   assert.ok(calls.some(call => call.table === "strategy_backtest_runs" && call.columns.includes("market_category:parameters->>marketCategory") && call.columns.includes(",parameters,data_start,data_end,candle_count")));
@@ -455,6 +455,41 @@ test("decision records display all saved evidence claims up to the existing 2,00
     const record = await resolveDecisionRecord(readers(owner).store, runId);
     assert.equal(record.evidence.items[0].claim.length, 2000);
   } finally { rows.research_evidence[0].claim = previous; }
+});
+
+test("completed private records restore saved analysis and omit raw asset fields", async () => {
+  const run = rows.research_runs[0];
+  const originalSummary = run.summary;
+  const originalStatus = run.status;
+  try {
+    run.summary = {
+      assets: [{ ticker: "NVDA", issuer: "NVIDIA", summary: "A saved conclusion.", risks: ["Demand could soften."], nextCheck: "Read the next report.", market: { candles: [123] }, handoff: { href: "/trading" } }],
+      synthesis: { mode: "source_only", provider: "private-provider-name" },
+    };
+    const assetRecord = await resolveDecisionRecord(readers(owner).store, runId);
+    assert.deepEqual(assetRecord.savedAnalysis, { kind: "assets", sourceOnly: true, items: [{
+      ticker: "NVDA", issuer: "NVIDIA", summary: "A saved conclusion.", risks: ["Demand could soften."], nextCheck: "Read the next report.",
+    }] });
+    assert.equal(await resolveDecisionRecord(readers(other).store, runId), null);
+    assert.deepEqual((await resolveDecisionRecord(readers(owner).store, capsuleId)).savedAnalysis, assetRecord.savedAnalysis);
+    run.summary = {
+      summary: "The evidence was incomplete.", answer_status: "insufficient_evidence", upside: "", downside: null,
+      catalysts: [], what_would_change: ["A regulatory filing.", { text: "Ignored legacy data." }],
+    };
+    const briefRecord = await resolveDecisionRecord(readers(owner).store, runId);
+    assert.deepEqual(briefRecord.savedAnalysis, {
+      kind: "brief", summary: "The evidence was incomplete.", insufficientEvidence: true,
+      upside: null, downside: null, catalysts: [], conditions: ["A regulatory filing."],
+    });
+    run.status = "failed";
+    assert.equal((await resolveDecisionRecord(readers(owner).store, runId)).savedAnalysis, null);
+    run.status = "complete";
+    run.summary = { assets: [{ ticker: "NVDA", summary: " " }] };
+    assert.equal((await resolveDecisionRecord(readers(owner).store, runId)).savedAnalysis, null);
+  } finally {
+    run.summary = originalSummary;
+    run.status = originalStatus;
+  }
 });
 
 test("private decision records reproduce a saved Unicode passage and suppress broken matches", async () => {

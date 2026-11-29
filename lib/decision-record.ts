@@ -29,6 +29,9 @@ export type DecisionRecordQuery = {
 export type DecisionRecordClient = { from(table: string): DecisionRecordQuery };
 
 export type DecisionRecordResearchRun = { id: string; question: string; status: string; createdAt: string };
+export type DecisionRecordAnalysis =
+  | { kind: "brief"; summary: string; insufficientEvidence: boolean; upside: string | null; downside: string | null; catalysts: string[]; conditions: string[] }
+  | { kind: "assets"; sourceOnly: boolean; items: { ticker: string; issuer: string | null; summary: string; risks: string[]; nextCheck: string | null }[] };
 export type DecisionRecordCapsule = { id: string; createdAt: string };
 export type DecisionRecordMarket = "SPOT" | "USDT-FUTURES";
 export type DecisionRecordBacktest = {
@@ -68,6 +71,7 @@ export type DecisionRecord = {
   id: string;
   anchor: "research_run" | "decision_capsule";
   researchRun: DecisionRecordResearchRun | null;
+  savedAnalysis: DecisionRecordAnalysis | null;
   evidenceGraph: DecisionRecordGraph | null;
   capsule: DecisionRecordCapsule | null;
   strategyBacktests: DecisionRecordList<DecisionRecordBacktest>;
@@ -245,6 +249,47 @@ function researchRun(data: Record<string, unknown>): DecisionRecordResearchRun {
   };
 }
 
+const researchRunColumns = [
+  "id", "question", "status", "created_at", "evidence_graph:summary->evidenceGraph",
+  "brief_text:summary->summary", "brief_status:summary->answer_status", "brief_upside:summary->upside",
+  "brief_downside:summary->downside", "brief_catalysts:summary->catalysts", "brief_conditions:summary->what_would_change",
+  "brief_assets:summary->assets", "brief_synthesis:summary->synthesis",
+].join(",");
+
+function savedText(value: unknown, maxCodepoints: number): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  return Array.from(value).slice(0, maxCodepoints).join("");
+}
+
+function savedTextList(value: unknown, maxItems: number, maxCodepoints: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, maxItems).flatMap(item => {
+    const text = savedText(item, maxCodepoints);
+    return text === null ? [] : [text];
+  });
+}
+
+function savedAnalysis(data: Record<string, unknown>): DecisionRecordAnalysis | null {
+  if (data.status !== "complete") return null;
+  const summary = savedText(data.brief_text, 2_000);
+  if (summary) return {
+    kind: "brief", summary, insufficientEvidence: data.brief_status === "insufficient_evidence",
+    upside: savedText(data.brief_upside, 1_200),
+    downside: savedText(data.brief_downside, 1_200),
+    catalysts: savedTextList(data.brief_catalysts, 8, 400),
+    conditions: savedTextList(data.brief_conditions, 8, 400),
+  };
+  if (!Array.isArray(data.brief_assets)) return null;
+  const items = data.brief_assets.slice(0, 3).flatMap(value => {
+    const asset = object(value);
+    const ticker = typeof asset.ticker === "string" && /^[A-Z0-9.]{1,16}$/.test(asset.ticker) ? asset.ticker : null;
+    const summary = savedText(asset.summary, 2_000);
+    if (!ticker || !summary) return [];
+    return [{ ticker, summary, issuer: savedText(asset.issuer, 120), risks: savedTextList(asset.risks, 8, 400), nextCheck: savedText(asset.nextCheck, 500) }];
+  });
+  return items.length ? { kind: "assets", sourceOnly: object(data.brief_synthesis).mode === "source_only", items } : null;
+}
+
 function graphIdentity(value: unknown, kinds: readonly string[]): string | null {
   if (typeof value !== "string") return null;
   const match = value.match(/^([a-z_]+):([0-9a-f]{24})$/i);
@@ -406,22 +451,22 @@ export function decisionRecordEarlierHref(id: string, cursors: DecisionRecordWin
 
 export async function resolveDecisionRecord(read: DecisionRecordRead, id: string, window: DecisionRecordWindow = {}): Promise<DecisionRecord | null> {
   if (!UUID.test(id)) return null;
-  const runRow = await single(read.user.from("research_runs").select("id,question,status,created_at,evidence_graph:summary->evidenceGraph").eq("id", id).eq("user_id", read.userId));
+  const runRow = await single(read.user.from("research_runs").select(researchRunColumns).eq("id", id).eq("user_id", read.userId));
   if (runRow) {
     const run = researchRun(runRow);
     const links = await linked(read, run.id, null, window);
-    return { schemaVersion: 1, id: run.id, anchor: "research_run", researchRun: run, evidenceGraph: evidenceGraph(runRow.evidence_graph), ...links };
+    return { schemaVersion: 1, id: run.id, anchor: "research_run", researchRun: run, savedAnalysis: savedAnalysis(runRow), evidenceGraph: evidenceGraph(runRow.evidence_graph), ...links };
   }
 
   const capsuleRow = await single(read.capsules.from("decision_capsules").select("id,created_at,research_run_id").eq("id", id).eq("user_id", read.userId));
   if (!capsuleRow) return null;
   const saved = capsule(capsuleRow);
   if (capsuleRow.research_run_id == null) {
-    return { schemaVersion: 1, id: saved.id, anchor: "decision_capsule", researchRun: null, evidenceGraph: null, capsule: saved, strategyBacktests: emptyList(), nightwatchSchedules: emptyList(), nightwatchPreferences: null, paperDecisions: emptyList(), publicReplays: emptyList(), sources: emptyList(), evidence: emptyList() };
+    return { schemaVersion: 1, id: saved.id, anchor: "decision_capsule", researchRun: null, savedAnalysis: null, evidenceGraph: null, capsule: saved, strategyBacktests: emptyList(), nightwatchSchedules: emptyList(), nightwatchPreferences: null, paperDecisions: emptyList(), publicReplays: emptyList(), sources: emptyList(), evidence: emptyList() };
   }
-  const linkedRunRow = await single(read.user.from("research_runs").select("id,question,status,created_at,evidence_graph:summary->evidenceGraph").eq("id", uuid(capsuleRow.research_run_id)).eq("user_id", read.userId));
+  const linkedRunRow = await single(read.user.from("research_runs").select(researchRunColumns).eq("id", uuid(capsuleRow.research_run_id)).eq("user_id", read.userId));
   if (!linkedRunRow) return null;
   const run = researchRun(linkedRunRow);
   const links = await linked(read, run.id, saved, window);
-  return { schemaVersion: 1, id: run.id, anchor: "research_run", researchRun: run, evidenceGraph: evidenceGraph(linkedRunRow.evidence_graph), ...links };
+  return { schemaVersion: 1, id: run.id, anchor: "research_run", researchRun: run, savedAnalysis: savedAnalysis(linkedRunRow), evidenceGraph: evidenceGraph(linkedRunRow.evidence_graph), ...links };
 }

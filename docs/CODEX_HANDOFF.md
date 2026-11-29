@@ -1,13 +1,18 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 28 November 2026
+**Continuation refreshed:** 29 November 2026
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 28 November 2026
+## Current verified continuation point · 29 November 2026
 
 Resume here. Dated sections below are previous checkpoints.
+
+
+**Saved research and AgentKey · PRs #607–#609.** Saved Briefs opens the original private Decision Record and offers a separate Agent Flow rerun. Decision Records show saved source excerpts and reproduce claim passages from recorded quote spans. The Developer API Explorer supports AgentKey with the selected project key's request quota. Production reported deployment `e030e113dcba`. Chromium checks used synthetic accounts in Dark and White at mobile and desktop widths. The NVIDIA contract test used mocked Yahoo Finance and Google News responses. A successful signed-in production AgentKey call remains unverified.
+
+**Reopening saved analysis.** The owner-scoped Decision Record displays the completed run's existing summary and, where present, its saved scenarios, risks, or follow-up checks. Source-only and insufficient-evidence results retain their status. The record projects the fields needed for display from existing saved data and links back to Saved Briefs.
 
 **Production baseline.** At 02:54 UTC, `https://tidelight.app/api/system/health` returned HTTP 200 and reported production deployment `7a8fcd6654a9`; Bitget was available and Qwen, Supabase, and Nightwatch scheduler were configured.
 
