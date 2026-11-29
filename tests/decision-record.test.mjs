@@ -118,14 +118,14 @@ function clientFor(source, calls, { fail } = {}) {
       function project(row) {
         if (!state.columns) return { ...row };
         const out = {};
-        const projection = state.columns.replace("source:research_sources!research_evidence_source_run_fkey(id,title,publisher,url)", "source:research_sources!research_evidence_source_run_fkey");
+        const projection = state.columns.replace("source:research_sources!research_evidence_source_run_fkey(id,title,publisher,url,excerpt)", "source:research_sources!research_evidence_source_run_fkey");
         for (const part of projection.split(",")) {
           const piece = part.trim();
           const alias = piece.match(/^([A-Za-z_][A-Za-z0-9_]*):([A-Za-z_][A-Za-z0-9_]*)(->>|->)([A-Za-z_][A-Za-z0-9_]*)$/);
           if (alias) out[alias[1]] = row[alias[2]]?.[alias[4]] ?? null;
           else if (piece === "source:research_sources!research_evidence_source_run_fkey") {
             const source = rows.research_sources?.find(item => item.id === row.source_id && item.research_run_id === row.research_run_id);
-            out.source = source ? { id: source.id, title: source.title, publisher: source.publisher, url: source.url } : null;
+            out.source = source ? { id: source.id, title: source.title, publisher: source.publisher, url: source.url, excerpt: source.excerpt } : null;
           }
           else out[piece] = row[piece];
         }
@@ -183,10 +183,9 @@ test("an owned research run resolves linked ids without copying stored payloads"
   assert.ok(calls.some(call => call.table === "nightwatch_preferences" && call.source === "user"));
   assert.equal(JSON.stringify(record).includes('"private":true'), false);
   assert.deepEqual(record.paperDecisions, { items: [{ id: paperId, symbol: "RNVDAUSDT", signal: "buy", outcome: "executed", createdAt: "2026-11-02T04:00:00.000Z" }], earlier: null });
-  assert.deepEqual(record.sources, { items: [{ id: sourceId, title: "NVIDIA earnings release", publisher: "NVIDIA", sourceType: "filing", href: "https://investor.example/release", publishedAt: "2026-11-01T12:00:00.000Z", retrievedAt: "2026-11-02T00:02:00.000Z" }], earlier: null });
-  assert.deepEqual(record.evidence, { items: [{ id: evidenceId, sourceId, source: { id: sourceId, title: "NVIDIA earnings release", publisher: "NVIDIA", href: "https://investor.example/release" }, claim: "Revenue guidance increased year over year.", stance: "supports", confidence: 0.875, createdAt: "2026-11-02T00:03:00.000Z" }], earlier: null });
+  assert.deepEqual(record.sources, { items: [{ id: sourceId, title: "NVIDIA earnings release", publisher: "NVIDIA", sourceType: "filing", href: "https://investor.example/release", publishedAt: "2026-11-01T12:00:00.000Z", retrievedAt: "2026-11-02T00:02:00.000Z", excerpt: "private excerpt" }], earlier: null });
+  assert.deepEqual(record.evidence, { items: [{ id: evidenceId, sourceId, source: { id: sourceId, title: "NVIDIA earnings release", publisher: "NVIDIA", href: "https://investor.example/release" }, claim: "Revenue guidance increased year over year.", stance: "supports", confidence: 0.875, createdAt: "2026-11-02T00:03:00.000Z", passage: null, quoteMatch: "not_recorded" }], earlier: null });
   assert.equal("summary" in record.researchRun, false);
-  assert.equal(JSON.stringify(record).includes("private excerpt"), false);
   assert.equal(JSON.stringify(record).includes("123"), false);
   assert.equal(JSON.stringify(record).includes("experimentManifest"), false);
   assert.equal(JSON.stringify(record).includes("researchRunId"), false);
@@ -194,7 +193,11 @@ test("an owned research run resolves linked ids without copying stored payloads"
   assert.equal(JSON.stringify(record).includes("referencePrice"), false);
   assert.equal(JSON.stringify(record).includes("private quote"), false);
   assert.equal(JSON.stringify(record).includes("?token=secret"), false);
-  for (const call of calls) assert.doesNotMatch(call.columns, forbiddenSelect);
+  for (const call of calls) {
+    const columns = ["research_sources", "research_evidence"].includes(call.table)
+      ? call.columns.replace(/\b(excerpt|supporting_quote)\b/g, "") : call.columns;
+    assert.doesNotMatch(columns, forbiddenSelect);
+  }
   assert.deepEqual(calls.filter(call => call.table === "decision_capsules").map(call => call.source), ["capsules"]);
   assert.ok(calls.filter(call => !["decision_capsules", "public_research_replays"].includes(call.table)).every(call => call.source === "user"));
   assert.ok(calls.filter(call => call.source === "capsules").every(call => ["decision_capsules", "public_research_replays"].includes(call.table)));
@@ -454,6 +457,36 @@ test("decision records display all saved evidence claims up to the existing 2,00
   } finally { rows.research_evidence[0].claim = previous; }
 });
 
+test("private decision records reproduce a saved Unicode passage and suppress broken matches", async () => {
+  const source = rows.research_sources[0];
+  const claim = rows.research_evidence[0];
+  const originalExcerpt = source.excerpt;
+  const originalClaim = { ...claim };
+  try {
+    source.excerpt = "🌊 Revenue   guidance increased.";
+    Object.assign(claim, {
+      supporting_quote: "revenue guidance increased.",
+      quote_match_status: "matched_to_captured_text",
+      passage_start_codepoint: 2,
+      passage_end_codepoint: Array.from(source.excerpt).length,
+    });
+    const record = await resolveDecisionRecord(readers(owner).store, runId);
+    assert.equal(record.evidence.items[0].passage, "Revenue   guidance increased.");
+    assert.equal(record.evidence.items[0].quoteMatch, "reproduced");
+    assert.equal(await resolveDecisionRecord(readers(other).store, runId), null);
+    claim.passage_start_codepoint = 3;
+    const invalid = await resolveDecisionRecord(readers(owner).store, runId);
+    assert.equal(invalid.evidence.items[0].passage, null);
+    assert.equal(invalid.evidence.items[0].quoteMatch, "not_reproduced");
+    source.excerpt = "x".repeat(6_001);
+    const oversized = await resolveDecisionRecord(readers(owner).store, runId);
+    assert.equal(oversized.sources.items[0].excerpt, null);
+  } finally {
+    source.excerpt = originalExcerpt;
+    rows.research_evidence[0] = originalClaim;
+  }
+});
+
 test("the decision record page only reads and the research result links to it", async () => {
   const [page, workspace, intelligence, flow, strategies, lab] = await Promise.all([
     readFile(new URL("../app/decisions/[id]/page.tsx", import.meta.url), "utf8"),
@@ -490,7 +523,7 @@ test("the decision record page only reads and the research result links to it", 
   assert.match(decisionView, /candleFingerprint/);
   assert.match(decisionView, /savedStrategyRun/);
   assert.match(decisionView, /rel: "noreferrer noopener"/);
-  assert.match(decisionView, /item\.source\.title/);
+  assert.match(decisionView, /item\.source[?]?\.title/);
   assert.match(decisionView, /Public research replays/);
   assert.match(decisionView, /Nightwatch preferences/);
 });

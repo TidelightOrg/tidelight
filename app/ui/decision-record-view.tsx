@@ -48,11 +48,38 @@ export function DecisionRecordView({ record, cursors }: { record: DecisionRecord
       <Earlier id={record.id} cursors={cursors} name="decisionsBefore" earlier={record.paperDecisions.earlier} title="Earlier paper decisions" />
     </ol>
     {record.sources.items.length || record.sources.earlier ? <section aria-labelledby="decision-record-sources"><h2 id="decision-record-sources">Research sources</h2><ol aria-label="Research sources">
-      {record.sources.items.map(item => <Entry key={item.id} href={item.href} external title={item.title} meta={<><code>{item.id}</code><span>{item.publisher ?? item.sourceType}</span>{item.publishedAt ? <time dateTime={item.publishedAt}>Published {when(item.publishedAt)}</time> : null}<time dateTime={item.retrievedAt}>Captured {when(item.retrievedAt)}</time></>} />)}
+      {record.sources.items.map(item => <li className="decision-record-source" key={item.id}>
+        <div>
+          <h3 className="decision-record-title">{item.title}</h3>
+          <span className="decision-record-meta">
+            {item.publisher ? <span>{item.publisher}</span> : null}
+            <span>{{ web: "Web source", filing: "Filing", market_data: "Market data", user_note: "User note" }[item.sourceType]}</span>
+            {item.publishedAt ? <time dateTime={item.publishedAt}>Published {when(item.publishedAt)}</time> : <span>Publication date unavailable</span>}
+            <time dateTime={item.retrievedAt}>Captured {when(item.retrievedAt)}</time>
+          </span>
+          {item.href ? <a className="decision-record-source-link" href={item.href} target="_blank" rel="noreferrer noopener" aria-label={`Open original source: ${item.title}`}>Open original source <span aria-hidden="true">↗</span></a> : <span className="decision-record-meta">Source link unavailable</span>}
+          {item.excerpt ? <details><summary>Captured excerpt</summary><blockquote>{item.excerpt}</blockquote></details> : <span className="decision-record-meta">No excerpt saved</span>}
+        </div>
+      </li>)}
       <Earlier id={record.id} cursors={cursors} name="sourcesBefore" earlier={record.sources.earlier} title="Earlier sources" />
     </ol></section> : null}
     {record.evidence.items.length || record.evidence.earlier ? <section aria-labelledby="decision-record-evidence"><h2 id="decision-record-evidence">Evidence claims</h2><ol aria-label="Evidence claims">
-      {record.evidence.items.map(item => <Entry key={item.id} href={item.source?.href ?? null} external title={item.claim} meta={<><span>{item.stance}</span>{item.confidence === null ? null : <span>{Math.round(item.confidence * 100)}% confidence</span>}<time dateTime={item.createdAt}>{when(item.createdAt)}</time>{item.source ? <span>Source: {item.source.title} {item.source.publisher ? `· ${item.source.publisher}` : ""} <code>{item.source.id}</code></span> : <span>Source not retained</span>}</>} />)}
+      {record.evidence.items.map(item => <li className="decision-record-source" key={item.id}>
+        <div>
+          <h3 className="decision-record-title">{item.claim}</h3>
+          <span className="decision-record-meta">
+            <span>{{ supports: "Supports", contradicts: "Contradicts", context: "Context" }[item.stance]}</span>
+            {item.confidence === null ? null : <span>{Math.round(item.confidence * 100)}% confidence</span>}
+            <time dateTime={item.createdAt}>{when(item.createdAt)}</time>
+          </span>
+          {item.source?.href ? <a className="decision-record-source-link" href={item.source.href} target="_blank" rel="noreferrer noopener">{item.source.title}</a> : <span className="decision-record-meta">{item.source?.title ?? "Source not retained"}</span>}
+          {item.passage ? <details>
+            <summary>Reproduced passage</summary>
+            <blockquote>{item.passage}</blockquote>
+            <span className="decision-record-meta">Claim support has not been independently verified.</span>
+          </details> : <span className="decision-record-meta">{item.quoteMatch === "not_reproduced" ? "Recorded passage could not be reproduced." : "No quote match recorded."}</span>}
+        </div>
+      </li>)}
       <Earlier id={record.id} cursors={cursors} name="evidenceBefore" earlier={record.evidence.earlier} title="Earlier claims" />
     </ol></section> : null}
     {record.publicReplays.items.length || record.publicReplays.earlier ? <section aria-labelledby="decision-record-public-replays"><h2 id="decision-record-public-replays">Public research replays</h2><ol aria-label="Public research replays">

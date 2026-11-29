@@ -1,5 +1,5 @@
 import { isPersistableResearchSourceUrl } from "./research-source-limits.js";
-import { normalizeQuote } from "@/lib/evidence";
+import { reproduceCapturedPassage } from "@/lib/evidence";
 
 export type SavedGraphRun = {
   id: string;
@@ -134,15 +134,6 @@ function stringRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
-function matchedPassage(evidence: SavedGraphEvidence, source: SavedGraphSource | undefined, excerptCodepoints: string[] | undefined): string | null {
-  if (!source?.excerpt || !excerptCodepoints || evidence.quote_match_status !== "matched_to_captured_text" ||
-      !Number.isInteger(evidence.passage_start_codepoint) || !Number.isInteger(evidence.passage_end_codepoint) ||
-      evidence.passage_start_codepoint! < 0 || evidence.passage_end_codepoint! <= evidence.passage_start_codepoint!) return null;
-  if (evidence.passage_end_codepoint! > excerptCodepoints.length) return null;
-  const passage = excerptCodepoints.slice(evidence.passage_start_codepoint!, evidence.passage_end_codepoint!).join("");
-  return passage && passage.length <= SAVED_GRAPH_INPUT_LIMITS.passageCodeUnits && evidence.supporting_quote && normalizeQuote(passage) === normalizeQuote(evidence.supporting_quote) ? passage : null;
-}
-
 export function buildSavedEvidenceGraph(input: { run: SavedGraphRun; sources: SavedGraphSource[]; evidence: SavedGraphEvidence[] }): SavedEvidenceGraph {
   if (!savedGraphInputsWithinLimits(input.sources, input.evidence)) throw new Error("saved-evidence-graph-input-too-large");
   const asOfMs = validInstant(input.run.completed_at);
@@ -226,7 +217,12 @@ export function buildSavedEvidenceGraph(input: { run: SavedGraphRun; sources: Sa
     const source = evidence.source_id ? sourceByRecordId.get(evidence.source_id) : undefined;
     if (evidence.source_id && input.sources.some((candidate) => candidate.id === evidence.source_id) && !source) continue;
     const sourceNodeId = source ? stableId("source", source.id) : null;
-    const passage = matchedPassage(evidence, source, source ? excerptCodepointsByRecordId.get(source.id) : undefined);
+    const passage = reproduceCapturedPassage(source ? excerptCodepointsByRecordId.get(source.id) : undefined, {
+      status: evidence.quote_match_status,
+      quote: evidence.supporting_quote,
+      start: evidence.passage_start_codepoint,
+      end: evidence.passage_end_codepoint,
+    });
     const id = stableId("claim", evidence.id);
     const validConfidence = typeof evidence.confidence === "number" && Number.isFinite(evidence.confidence) && evidence.confidence >= 0 && evidence.confidence <= 1 ? evidence.confidence : null;
     const quoteMatchStatus = evidence.quote_match_status !== "matched_to_captured_text"

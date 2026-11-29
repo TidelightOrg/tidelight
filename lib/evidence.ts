@@ -26,6 +26,18 @@ export function normalizeQuote(value: string) {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+export function reproduceCapturedPassage(
+  excerpt: readonly string[] | undefined,
+  match: { status: unknown; quote: unknown; start: unknown; end: unknown },
+): string | null {
+  const { status, quote, start, end } = match;
+  if (!excerpt || status !== "matched_to_captured_text" || typeof quote !== "string" ||
+      typeof start !== "number" || typeof end !== "number" || !Number.isInteger(start) || !Number.isInteger(end) ||
+      start < 0 || end <= start || end > excerpt.length) return null;
+  const passage = excerpt.slice(start, end).join("");
+  return normalizeQuote(quote) && normalizeQuote(passage) === normalizeQuote(quote) ? passage : null;
+}
+
 function normalizeWithOffsets(value: string) {
   const codepoints = Array.from(value);
   const sourceOffsets: number[] = [];
