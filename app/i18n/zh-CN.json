@@ -4510,6 +4510,8 @@
   "Webhook secret": "Webhook 密钥",
   "Build from source": "从源代码构建",
   "Copy": "复制",
+  "Copy integration example": "复制集成示例",
+  "Copied integration example": "已复制集成示例",
   "Authentication stays on your server.": "身份验证凭证保留在服务器端。",
   "in your server environment. Never expose it in browser bundles, public examples, or client-side React components.": "应在服务器环境中设置。切勿将其暴露在浏览器代码包、公开示例或客户端 React 组件中。",
   "03 / API SURFACE": "03 / API 功能范围",
