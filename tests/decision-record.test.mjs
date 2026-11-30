@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   DecisionRecordUnavailable,
+  decisionRecordClaimId,
+  decisionRecordClaimSourceHref,
   decisionRecordCompositeCursor,
   decisionRecordHref,
   decisionRecordPageHref,
@@ -119,14 +121,16 @@ function clientFor(source, calls, { fail } = {}) {
       function project(row) {
         if (!state.columns) return { ...row };
         const out = {};
-        const projection = state.columns.replace("source:research_sources!research_evidence_source_run_fkey(id,title,publisher,url,excerpt)", "source:research_sources!research_evidence_source_run_fkey");
+        const sourceJoin = "source:research_sources!research_evidence_source_run_fkey";
+        const sourceProjection = state.columns.match(/source:research_sources!research_evidence_source_run_fkey\(([^)]+)\)/);
+        const projection = sourceProjection ? state.columns.replace(sourceProjection[0], sourceJoin) : state.columns;
         for (const part of projection.split(",")) {
           const piece = part.trim();
           const alias = piece.match(/^([A-Za-z_][A-Za-z0-9_]*):([A-Za-z_][A-Za-z0-9_]*)(->>|->)([A-Za-z_][A-Za-z0-9_]*)$/);
           if (alias) out[alias[1]] = row[alias[2]]?.[alias[4]] ?? null;
-          else if (piece === "source:research_sources!research_evidence_source_run_fkey") {
+          else if (piece === sourceJoin) {
             const source = rows.research_sources?.find(item => item.id === row.source_id && item.research_run_id === row.research_run_id);
-            out.source = source ? { id: source.id, title: source.title, publisher: source.publisher, url: source.url, excerpt: source.excerpt } : null;
+            out.source = source && sourceProjection ? Object.fromEntries(sourceProjection[1].split(",").map(column => [column, source[column]])) : null;
           }
           else out[piece] = row[piece];
         }
@@ -523,6 +527,38 @@ test("private decision records reproduce a saved Unicode passage and suppress br
   }
 });
 
+test("a claim can inspect its captured source even when the source is outside the current page", async () => {
+  const window = { sourcesBefore: `2026-11-02T00:02:00.000Z~${sourceId}` };
+  const ordinary = await resolveDecisionRecord(readers(owner).store, runId, window);
+  assert.equal(ordinary.evidence.items[0].capturedSource, undefined);
+
+  const { store, calls } = readers(owner);
+  const open = await resolveDecisionRecord(store, runId, window, evidenceId);
+  assert.equal(open.sources.items.length, 0);
+  assert.deepEqual(open.evidence.items[0].capturedSource, {
+    id: sourceId, title: "NVIDIA earnings release", publisher: "NVIDIA", sourceType: "filing",
+    href: "https://investor.example/release", publishedAt: "2026-11-01T12:00:00.000Z",
+    retrievedAt: "2026-11-02T00:02:00.000Z", excerpt: "private excerpt",
+  });
+  assert.equal(calls.filter(call => call.table === "research_sources").length, 1);
+  assert.equal(await resolveDecisionRecord(readers(other).store, runId, window, evidenceId), null);
+  const foreignClaim = await resolveDecisionRecord(readers(owner).store, runId, window, rows.research_evidence[1].id);
+  assert.equal(foreignClaim.evidence.items[0].capturedSource, undefined);
+});
+
+test("captured-source links keep the current cursors and target the selected claim", () => {
+  assert.equal(decisionRecordClaimId(evidenceId.toUpperCase()), evidenceId);
+  assert.equal(decisionRecordClaimId([evidenceId, evidenceId]), null);
+  assert.equal(decisionRecordClaimId("not-a-claim"), null);
+  const evidenceBefore = `2026-11-02T02:00:00.000Z~${evidenceId}`;
+  const open = new URL(decisionRecordClaimSourceHref(runId, { evidenceBefore }, evidenceId, true), "https://example.test");
+  assert.deepEqual(Object.fromEntries(open.searchParams), { evidenceBefore, sourceFor: evidenceId });
+  assert.equal(open.hash, `#decision-record-capture-${evidenceId}`);
+  const close = new URL(decisionRecordClaimSourceHref(runId, { evidenceBefore }, evidenceId, false), "https://example.test");
+  assert.deepEqual(Object.fromEntries(close.searchParams), { evidenceBefore });
+  assert.equal(close.hash, `#decision-record-claim-${evidenceId}`);
+});
+
 test("decision record paging changes only the selected collection's cursor", () => {
   const sourcesBefore = `2026-11-02T01:00:00.000Z~${sourceId}`;
   const evidenceBefore = `2026-11-02T02:00:00.000Z~${evidenceId}`;
@@ -550,7 +586,7 @@ test("the decision record page only reads and the research result links to it", 
   assert.match(page, /publicReplaysBefore/);
   assert.match(page, /decisionRecordCompositeCursor/);
   assert.match(page, /evidenceBefore/);
-  assert.match(page, /resolveDecisionRecord\(\{ userId: auth\.user\.id, user: records, capsules: records \}, id, cursors\)/);
+  assert.match(page, /resolveDecisionRecord\(\{ userId: auth\.user\.id, user: records, capsules: records \}, id, cursors, inspectedClaimId\)/);
   assert.match(page, /records = createAdminClient\(\)/);
   assert.doesNotMatch(page, /createClient\(/);
   assert.doesNotMatch(page, /\.insert\(|\.update\(|\.delete\(/);
