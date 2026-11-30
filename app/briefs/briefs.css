@@ -1,13 +1,13 @@
 .briefs-page .page-heading { align-items: center; flex-wrap: wrap; gap: 16px; }
 .briefs-page .page-heading .primary-link, .briefs-state .primary-link { font-size: 13px; }
 .briefs-library { display: grid; gap: 16px; }
-.briefs-toolbar, .briefs-filters, .briefs-actions, .briefs-meta {
+.briefs-toolbar, .briefs-search-pages, .briefs-actions, .briefs-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
 }
-.briefs-toolbar input, .briefs-toolbar button, .briefs-more, .briefs-state button {
+.briefs-toolbar :is(input, select, button), .briefs-more, .briefs-state button, .briefs-pagination button {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: transparent;
@@ -20,9 +20,11 @@
 .briefs-toolbar input { flex: 1 1 13rem; min-width: 0; }
 .briefs-toolbar input::placeholder { color: var(--muted); }
 .briefs-page button { cursor: pointer; }
-.briefs-filters button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.briefs-toolbar select { background: var(--panel); }
+.briefs-toolbar button[type="submit"] { background: var(--text); color: var(--bg); }
+.briefs-page button:disabled { cursor: wait; opacity: .65; }
 .briefs-count, .briefs-meta { color: var(--muted); font-size: 13px; }
-.briefs-count { margin-inline-start: auto; }
+.briefs-count:empty { display: none; }
 .briefs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 12px; }
 .briefs-card, .briefs-state {
   display: flex;
@@ -42,13 +44,12 @@
 .briefs-actions a:first-child { font-weight: 650; }
 .briefs-state { align-items: flex-start; }
 .briefs-more { justify-self: center; }
-.briefs-page :is(a, button, input):focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.briefs-page :is(a, button, input, select):focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 @media (max-width: 600px) {
   .briefs-toolbar input { flex-basis: 100%; }
-  .briefs-count { margin-inline-start: 0; }
 }
 
 .briefs-pagination { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block-start: 20px; }
 .briefs-pagination a { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding-inline: 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-size: 14px; text-decoration: none; }
 .briefs-pagination a[rel="next"] { margin-inline-start: auto; }
-.briefs-pagination a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.briefs-pagination :is(a, button):hover { text-decoration: underline; text-underline-offset: 3px; }
