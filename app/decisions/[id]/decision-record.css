@@ -81,3 +81,25 @@
   gap: 6px 12px;
 }
 .decision-record-capture-heading h4 { margin: 0; }
+
+.decision-record-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.decision-record .decision-record-index a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 600;
+}
+.decision-record .decision-record-index a:hover {
+  background: var(--panel-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
