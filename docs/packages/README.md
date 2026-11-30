@@ -18,7 +18,7 @@ Install reproducibly by pinning `0.1.2` in application manifests and lockfiles. 
 
 ## AgentKey release compatibility
 
-The published TypeScript SDK, Python SDK, and CLI are at `0.1.2`. AgentKey client methods and the `research agentkey` command are available in the current repository source. For an integration using published artifacts, call the [hosted AgentKey REST endpoint](https://dev.tidelight.app/#agentkey) directly with a key that has `research:run`. The published MCP stdio proxy discovers tools from the hosted MCP server at runtime.
+The published TypeScript SDK, Python SDK, and CLI are at `0.1.2`. For AgentKey methods, build the [TypeScript SDK](../../sdk/typescript/README.md#build-and-test-from-source) or [Python SDK](../../sdk/python/README.md#build-and-test-from-source) from source. For the `research agentkey` command, build the [CLI](../../packages/cli/README.md#local-source-setup) from source. For an integration using published artifacts, call the [hosted AgentKey REST endpoint](https://dev.tidelight.app/#agentkey) directly with a key that has `research:run`. The published MCP stdio proxy discovers tools from the hosted MCP server at runtime.
 
 ## MCP container
 

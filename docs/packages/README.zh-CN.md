@@ -18,7 +18,7 @@ English version: [README.md](README.md)
 
 ## AgentKey 发布版本兼容性
 
-已发布的 TypeScript SDK、Python SDK 和 CLI 版本均为 `0.1.2`。AgentKey 客户端方法和 `research agentkey` 命令可在当前仓库源码中使用。使用已发布软件包时，可以用具有 `research:run` 权限的密钥直接调用[托管 AgentKey REST 端点](https://dev.tidelight.app/#agentkey)。已发布的 MCP stdio 代理会在运行时从托管 MCP 服务器发现工具。
+已发布的 TypeScript SDK、Python SDK 和 CLI 版本均为 `0.1.2`。如需 AgentKey 客户端方法，请从源码构建 [TypeScript SDK](../../sdk/typescript/README.zh-CN.md#从源代码构建与测试) 或 [Python SDK](../../sdk/python/README.zh-CN.md#从源代码构建与测试)。如需 `research agentkey` 命令，请从源码构建 [CLI](../../packages/cli/README.zh-CN.md#本地源代码设置)。使用已发布软件包时，可以用具有 `research:run` 权限的密钥直接调用[托管 AgentKey REST 端点](https://dev.tidelight.app/#agentkey)。已发布的 MCP stdio 代理会在运行时从托管 MCP 服务器发现工具。
 
 ## MCP 容器
 
