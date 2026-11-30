@@ -204,8 +204,9 @@ export function useLanguage() {
 export function LanguageToggle({ className = "" }: { className?: string }) {
   const { language, setLanguage } = useLanguage();
   const next: Language = language === "en" ? "zh-CN" : "en";
-  const label = language === "en" ? "Switch to Simplified Chinese" : "Switch to English";
-  return <button type="button" className={className} aria-label={label} title={label} onClick={() => setLanguage(next)}>{language === "en" ? "中文" : "EN"}</button>;
+  const abbreviation = language === "en" ? "中文" : "EN";
+  const description = language === "en" ? "Switch to Simplified Chinese" : "切换为英文";
+  return <button type="button" className={className} aria-label={`${abbreviation} — ${description}`} title={description} onClick={() => setLanguage(next)}>{abbreviation}</button>;
 }
 
 export function LanguagePicker() {
