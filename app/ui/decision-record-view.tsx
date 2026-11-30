@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { decisionRecordPageHref, decisionRecordHref, type DecisionRecord, type DecisionRecordAnalysis, type DecisionRecordList, type DecisionRecordWindow } from "@/lib/decision-record";
+import { decisionRecordClaimAnchor, decisionRecordClaimSourceHref, decisionRecordPageHref, decisionRecordHref, type DecisionRecord, type DecisionRecordAnalysis, type DecisionRecordList, type DecisionRecordSource, type DecisionRecordWindow } from "@/lib/decision-record";
 
 function when(value: string) {
   const date = new Date(value);
@@ -80,6 +80,21 @@ function SavedAnalysis({ analysis }: { analysis: DecisionRecordAnalysis }) {
   </section>;
 }
 
+function SourceCapture({ source, showExcerpt = false }: { source: DecisionRecordSource; showExcerpt?: boolean }) {
+  return <>
+    <span className="decision-record-meta">
+      {source.publisher ? <span>{source.publisher}</span> : null}
+      <span>{{ web: "Web source", filing: "Filing", market_data: "Market data", user_note: "User note" }[source.sourceType]}</span>
+      {source.publishedAt ? <time dateTime={source.publishedAt}>Published {when(source.publishedAt)}</time> : <span>Publication date unavailable</span>}
+      <time dateTime={source.retrievedAt}>Captured {when(source.retrievedAt)}</time>
+    </span>
+    {source.href ? <a className="decision-record-source-link" href={source.href} target="_blank" rel="noreferrer noopener" aria-label={`Open original source: ${source.title}`}>Open original source <span aria-hidden="true">↗</span></a> : <span className="decision-record-meta">Source link unavailable</span>}
+    {source.excerpt
+      ? showExcerpt ? <blockquote>{source.excerpt}</blockquote> : <details><summary>Captured excerpt</summary><blockquote>{source.excerpt}</blockquote></details>
+      : <span className="decision-record-meta">No excerpt saved</span>}
+  </>;
+}
+
 export function DecisionRecordView({ record, cursors }: { record: DecisionRecord; cursors: DecisionRecordWindow }) {
   const runId = record.researchRun?.id ?? null;
   return <main className="decision-record">
@@ -121,27 +136,29 @@ export function DecisionRecordView({ record, cursors }: { record: DecisionRecord
       {record.sources.items.map(item => <li className="decision-record-source" key={item.id}>
         <div>
           <h3 className="decision-record-title">{item.title}</h3>
-          <span className="decision-record-meta">
-            {item.publisher ? <span>{item.publisher}</span> : null}
-            <span>{{ web: "Web source", filing: "Filing", market_data: "Market data", user_note: "User note" }[item.sourceType]}</span>
-            {item.publishedAt ? <time dateTime={item.publishedAt}>Published {when(item.publishedAt)}</time> : <span>Publication date unavailable</span>}
-            <time dateTime={item.retrievedAt}>Captured {when(item.retrievedAt)}</time>
-          </span>
-          {item.href ? <a className="decision-record-source-link" href={item.href} target="_blank" rel="noreferrer noopener" aria-label={`Open original source: ${item.title}`}>Open original source <span aria-hidden="true">↗</span></a> : <span className="decision-record-meta">Source link unavailable</span>}
-          {item.excerpt ? <details><summary>Captured excerpt</summary><blockquote>{item.excerpt}</blockquote></details> : <span className="decision-record-meta">No excerpt saved</span>}
+          <SourceCapture source={item} />
         </div>
       </li>)}
     </RecordSection>
     <RecordSection recordId={record.id} cursors={cursors} name="evidenceBefore" list={record.evidence}>
       {record.evidence.items.map(item => <li className="decision-record-source" key={item.id}>
         <div>
-          <h3 className="decision-record-title">{item.claim}</h3>
+          <h3 id={decisionRecordClaimAnchor(item.id)} tabIndex={-1} className="decision-record-title">{item.claim}</h3>
           <span className="decision-record-meta">
             <span>{{ supports: "Supports", contradicts: "Contradicts", context: "Context" }[item.stance]}</span>
             {item.confidence === null ? null : <span>{Math.round(item.confidence * 100)}% confidence</span>}
             <time dateTime={item.createdAt}>{when(item.createdAt)}</time>
           </span>
-          {item.source?.href ? <a className="decision-record-source-link" href={item.source.href} target="_blank" rel="noreferrer noopener">{item.source.title}</a> : <span className="decision-record-meta">{item.source?.title ?? "Source not retained"}</span>}
+          {item.capturedSource ? <div className="decision-record-claim-capture">
+            <div className="decision-record-capture-heading">
+              <h4 id={decisionRecordClaimAnchor(item.id, true)} tabIndex={-1} className="decision-record-title">{item.capturedSource.title}</h4>
+              <a className="decision-record-source-link" href={decisionRecordClaimSourceHref(record.id, cursors, item.id, false)}>Hide captured source</a>
+            </div>
+            <SourceCapture source={item.capturedSource} showExcerpt />
+          </div> : <>
+            {item.source?.href ? <a className="decision-record-source-link" href={item.source.href} target="_blank" rel="noreferrer noopener">{item.source.title}</a> : <span className="decision-record-meta">{item.source?.title ?? "Source not retained"}</span>}
+            {item.source ? <a className="decision-record-source-link" href={decisionRecordClaimSourceHref(record.id, cursors, item.id, true)}>View captured source</a> : null}
+          </>}
           {item.passage ? <details>
             <summary>Reproduced passage</summary>
             <blockquote>{item.passage}</blockquote>

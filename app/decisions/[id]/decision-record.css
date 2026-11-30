@@ -62,3 +62,22 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.decision-record-source :is(h3, h4)[id] { scroll-margin-block-start: 6rem; }
+.decision-record-claim-capture {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.decision-record-capture-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.decision-record-capture-heading h4 { margin: 0; }
