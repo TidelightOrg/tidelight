@@ -16,6 +16,10 @@
 
 Install reproducibly by pinning `0.1.2` in application manifests and lockfiles. Do not expose Tidelight API keys in browser code, public repositories, client logs, or shared MCP config; use a trusted server or protected process environment. The React package takes a server-provided client interface and never accepts privileged credentials.
 
+## AgentKey release compatibility
+
+The published TypeScript SDK, Python SDK, and CLI are at `0.1.2`. AgentKey client methods and the `research agentkey` command are available in the current repository source. For an integration using published artifacts, call the [hosted AgentKey REST endpoint](https://dev.tidelight.app/#agentkey) directly with a key that has `research:run`. The published MCP stdio proxy discovers tools from the hosted MCP server at runtime.
+
 ## MCP container
 
 The deployable stdio MCP bridge is also distributed as a multi-architecture OCI image from GHCR. The image is built from the same canonical MCP source as the npm package and runs as the unprivileged `node` user. Its build includes provenance and an SBOM; the API key is supplied at container runtime.

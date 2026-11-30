@@ -16,6 +16,10 @@ English version: [README.md](README.md)
 
 为确保可复现安装，请在应用清单和锁文件中固定 `0.1.2`。不要在浏览器代码、公开仓库、客户端日志或共享 MCP 配置中暴露 Tidelight API 密钥；请使用可信服务器或受保护的进程环境。React 软件包使用服务器提供的客户端接口，不接受特权凭据。
 
+## AgentKey 发布版本兼容性
+
+已发布的 TypeScript SDK、Python SDK 和 CLI 版本均为 `0.1.2`。AgentKey 客户端方法和 `research agentkey` 命令可在当前仓库源码中使用。使用已发布软件包时，可以用具有 `research:run` 权限的密钥直接调用[托管 AgentKey REST 端点](https://dev.tidelight.app/#agentkey)。已发布的 MCP stdio 代理会在运行时从托管 MCP 服务器发现工具。
+
 ## MCP 容器
 
 可部署的 stdio MCP bridge 也以多架构 OCI 镜像发布在 GHCR。该镜像与 npm 软件包使用相同的规范 MCP 源码，并以非特权 `node` 用户运行。构建包含来源证明和 SBOM；API 密钥在容器运行时提供。
