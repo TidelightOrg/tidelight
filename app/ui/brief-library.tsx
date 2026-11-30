@@ -48,6 +48,7 @@ export default function BriefLibrary({ initial }: { initial: BriefResults }) {
   const [status, setStatus] = useState(initial.search.status);
   const search = results.search;
   const filtered = Boolean(search.term || search.status !== "all");
+  const usePageLinks = !filtered && search.before === initial.search.before;
   const ready = results.kind === "ready";
   const earlier = ready ? results.earlier : null;
   const count = ready ? results.runs.length : 0;
@@ -89,20 +90,18 @@ export default function BriefLibrary({ initial }: { initial: BriefResults }) {
           </form> : null}
         </section>}
     {filtered || search.before || earlier ? <nav className="briefs-pagination" aria-label={translate("Saved brief pages")}>
-      {filtered ? <>
-        <form action={submit}>
-          <button type="submit" onClick={() => { setTerm(""); setStatus("all"); }} disabled={pending}>{translate("Clear filters")}</button>
-        </form>
-        {search.before || earlier ? <form className="briefs-search-pages" action={submit}>
-          <input type="hidden" name="term" value={search.term} />
-          <input type="hidden" name="status" value={search.status} />
-          {search.before ? <button type="submit" name="before" value="" disabled={pending}>{translate("Latest briefs")}</button> : null}
-          {earlier ? <button type="submit" name="before" value={earlier} disabled={pending}>{translate("Older briefs")} <span aria-hidden="true">→</span></button> : null}
-        </form> : null}
-      </> : <>
+      {filtered ? <form action={submit}>
+        <button type="submit" onClick={() => { setTerm(""); setStatus("all"); }} disabled={pending}>{translate("Clear filters")}</button>
+      </form> : null}
+      {usePageLinks ? <>
         {search.before ? <Link href="/briefs" prefetch={false}>{translate("Latest briefs")}</Link> : null}
         {earlier ? <Link href={briefLibraryHref(earlier)} prefetch={false} rel="next">{translate("Older briefs")} <span aria-hidden="true">→</span></Link> : null}
-      </>}
+      </> : search.before || earlier ? <form className="briefs-search-pages" action={submit}>
+        <input type="hidden" name="term" value={search.term} />
+        <input type="hidden" name="status" value={search.status} />
+        {search.before ? <button type="submit" name="before" value="" disabled={pending}>{translate("Latest briefs")}</button> : null}
+        {earlier ? <button type="submit" name="before" value={earlier} disabled={pending}>{translate("Older briefs")} <span aria-hidden="true">→</span></button> : null}
+      </form> : null}
     </nav> : null}
   </section>;
 }
