@@ -62,7 +62,7 @@ export default function LandingSystemStatus() {
   return <section className={`landing-status-card${status ? ` is-${status.status}` : unavailable ? " is-unavailable" : " is-loading"}`} aria-labelledby="landing-status-title">
     <div className="landing-status-card-head">
       <span className="landing-status-kicker"><i aria-hidden="true" /> {language === "zh-CN" ? "TIDELIGHT 服务状态" : "TIDELIGHT STATUS"}</span>
-      <a href="https://status.tidelight.app" aria-label={language === "zh-CN" ? "打开 Tidelight 服务状态" : "Open Tidelight service status"}>{language === "zh-CN" ? "完整状态" : "Full status"} <span aria-hidden="true">↗</span></a>
+      <a href="https://status.tidelight.app" aria-label={language === "zh-CN" ? "完整状态 — 打开 Tidelight 服务状态" : "Full status — open Tidelight service status"}>{language === "zh-CN" ? "完整状态" : "Full status"} <span aria-hidden="true">↗</span></a>
     </div>
     <div className="landing-status-visual" aria-hidden="true">
       <svg viewBox="0 0 560 180" preserveAspectRatio="none">

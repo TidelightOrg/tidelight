@@ -17,7 +17,7 @@ export function TidelightSignatureFooter({ surface }: { surface: Surface }) {
       <div className={styles.brandPanel}>
         <Link className={styles.brand} href={destinations[surface].href} aria-label={`Tidelight ${destinations[surface].label}`}>
           <Image src="/tidelight-mark.svg" alt="" width={34} height={34} />
-          <span><b>tide<span>light</span></b><small>{destinations[surface].label}</small></span>
+          <span><b>tide<span>light</span></b>{" "}<small>{destinations[surface].label}</small></span>
         </Link>
         <p>Clarity when the bell is quiet.</p>
         <span className={styles.signature}><i/> SOURCE · SIGNAL · CONTEXT</span>
