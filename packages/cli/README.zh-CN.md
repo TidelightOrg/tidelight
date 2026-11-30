@@ -9,6 +9,8 @@
 
 官方 Tidelight 命令行客户端支持 API v1 中可用的工作流。全局安装：`npm install --global @tidelight/cli@0.1.2`。
 
+npm 发布版 `0.1.2` 早于 `research agentkey` 命令。按以下步骤构建后，在 `packages/cli` 目录运行示例。
+
 ## 本地源代码设置
 
 此 CLI 调用规范 TypeScript SDK，不会自行实现 HTTP 传输。先构建 SDK，再构建 CLI：
@@ -23,6 +25,10 @@ node dist/bin.js --help
 
 需要 Node.js 22 或更高版本。请使用仅含命令所需权限范围的 Tidelight 项目 API 密钥。可在开发者中心创建和撤销 API 密钥。
 
+```sh
+node dist/bin.js research agentkey "Explain NVIDIA's stock reaction to its latest earnings using Yahoo Finance and Google News." --ticker NVDA --json
+```
+
 ## 身份验证
 
 `tidelight auth login` 会在不回显密钥的情况下读取密钥，并将其保存在操作系统凭证存储中（macOS Keychain、Windows Credential Manager 或 Linux Secret Service）。Linux 需要已解锁的 Secret Service 提供程序，例如 GNOME Keyring 或 KWallet。如果凭证存储不可用，可在当前进程或 Shell 中设置 `TIDELIGHT_API_KEY`；CLI 不会写入明文凭证文件。环境变量凭证优先于钥匙串。`auth status` 仅显示凭证来源，不显示密钥；`auth logout` 会删除钥匙串中的值，但不会修改 Shell 环境变量。
@@ -35,7 +41,6 @@ tidelight market instruments --json
 
 tidelight research start NVDA
 tidelight research start NVDA --wait --timeout-ms 120000
-tidelight research agentkey "Explain NVIDIA's stock reaction to its latest earnings using Yahoo Finance and Google News." --ticker NVDA --json
 tidelight research get 00000000-0000-4000-8000-000000000000 --json
 tidelight research cancel 00000000-0000-4000-8000-000000000000
 

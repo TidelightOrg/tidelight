@@ -10,6 +10,8 @@
 
 The official Tidelight command-line client for supported API v1 workflows. Install globally with `npm install --global @tidelight/cli@0.1.2`.
 
+The npm release `0.1.2` predates `research agentkey`. After building the source CLI below, run the example from `packages/cli`.
+
 ## Local source setup
 
 The source CLI calls the canonical TypeScript SDK and does not reimplement its HTTP transport. Build the SDK first so its package exports are available, then build the CLI:
@@ -24,6 +26,10 @@ node dist/bin.js --help
 
 Node.js 22 or newer is required. Use a Tidelight project API key with only the scopes needed by the command. API keys are created and revoked in the Developer Center.
 
+```sh
+node dist/bin.js research agentkey "Explain NVIDIA's stock reaction to its latest earnings using Yahoo Finance and Google News." --ticker NVDA --json
+```
+
 ## Authentication
 
 `tidelight auth login` reads the key without echoing it and stores it in the operating-system credential store (macOS Keychain, Windows Credential Manager, or Linux Secret Service). Linux requires an unlocked Secret Service provider such as GNOME Keyring or KWallet. If the credential store is unavailable, set `TIDELIGHT_API_KEY` for the current process or shell instead; the CLI never writes a plaintext credential file. Environment credentials take precedence over the keychain. `auth status` shows only the source, never the credential; `auth logout` deletes the keychain value but does not modify the shell environment.
@@ -36,7 +42,6 @@ tidelight market instruments --json
 
 tidelight research start NVDA
 tidelight research start NVDA --wait --timeout-ms 120000
-tidelight research agentkey "Explain NVIDIA's stock reaction to its latest earnings using Yahoo Finance and Google News." --ticker NVDA --json
 tidelight research get 00000000-0000-4000-8000-000000000000 --json
 tidelight research cancel 00000000-0000-4000-8000-000000000000
 

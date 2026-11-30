@@ -9,6 +9,8 @@
 
 官方 Python 客户端支持代币化股票行情列表、异步公司研究任务、同步 AgentKey 研究、研究 Webhook 和只读公开决策胶囊验证。客户端保留数据提供方来源、稳定错误代码和请求 ID，并使用有界超时与重试。
 
+PyPI 发布版 `0.1.2` 早于 `research_with_agentkey` 和公开决策胶囊验证功能。使用下方的源码构建来调用这些方法，或使用具有相应权限的密钥调用[托管 AgentKey API](https://dev.tidelight.app/#agentkey)。
+
 ## 安装
 
 ```sh
