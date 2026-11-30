@@ -18,6 +18,16 @@ test("ecosystem status groups real service checks and labels unmonitored workloa
   assert.doesNotMatch(page, /\b(?:99\.\d+%|90-day uptime)\b/);
 });
 
+test("API status links point to existing sections in the developer documentation", async () => {
+  const [status, docs] = await Promise.all([
+    readFile(new URL("../lib/tic/system-status.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/developers/docs/page.tsx", import.meta.url), "utf8"),
+  ]);
+  const links = [...status.matchAll(/href: "https:\/\/dev\.tidelight\.app\/#([\w-]+)"/g)];
+  assert.deepEqual(links.map(([, anchor]) => anchor), ["research", "mcp"]);
+  for (const [, anchor] of links) assert.ok(docs.includes(`id="${anchor}"`), `Missing documentation section ${anchor}`);
+});
+
 test("status navigation exposes current status, maintenance, and incident history", async () => {
   const page = await readFile(new URL("../app/status/page.tsx", import.meta.url), "utf8");
   const incidents = await readFile(new URL("../app/status/incidents/page.tsx", import.meta.url), "utf8");
