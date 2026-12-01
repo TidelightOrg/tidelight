@@ -6,12 +6,17 @@ const MAX_RESPONSE_BYTES = 1_000_000;
 
 type JsonRpcResponse = { jsonrpc?: string; id?: number; result?: unknown; error?: { code?: number; message?: string } };
 type FetchLike = typeof fetch;
+type AgentKeyToolOperation = "find_tools" | "describe_tool" | "execute_tool";
+type AgentKeyOperation = "initialize" | "notifications/initialized" | AgentKeyToolOperation;
+type AgentKeyFailure = { operation: AgentKeyOperation; httpStatus?: number; rpcCode?: number; toolError?: true };
 
 export class AgentKeyError extends Error {
   readonly code: "unavailable" | "unauthorized" | "upstream" | "protocol" | "timeout";
-  constructor(code: "unavailable" | "unauthorized" | "upstream" | "protocol" | "timeout") {
+  readonly diagnostic?: AgentKeyFailure;
+  constructor(code: AgentKeyError["code"], diagnostic?: AgentKeyFailure) {
     super(`agentkey-${code}`);
     this.code = code;
+    this.diagnostic = diagnostic;
   }
 }
 
@@ -79,9 +84,13 @@ export class AgentKeyClient {
     this.deadlineAt = totalBudgetMs ? Date.now() + totalBudgetMs : null;
   }
 
-  private async request(method: string, params?: Record<string, unknown>, notification = false): Promise<unknown> {
+  private async request(operation: AgentKeyOperation, args?: Record<string, unknown>): Promise<unknown> {
+    const direct = operation === "initialize" || operation === "notifications/initialized";
+    const method = direct ? operation : "tools/call";
+    const notification = operation === "notifications/initialized";
+    const params = direct ? args : { name: operation, arguments: args };
     const remaining = this.deadlineAt === null ? this.timeoutMs : Math.min(this.timeoutMs, this.deadlineAt - Date.now());
-    if (remaining <= 0) throw new AgentKeyError("timeout");
+    if (remaining <= 0) throw new AgentKeyError("timeout", { operation });
     const id = this.nextId++;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), remaining);
@@ -99,18 +108,22 @@ export class AgentKeyClient {
         signal: controller.signal,
         cache: "no-store",
       });
-      if (response.status === 401 || response.status === 403) throw new AgentKeyError("unauthorized");
-      if (!response.ok) throw new AgentKeyError("upstream");
+      if (!response.ok) {
+        const code = response.status === 401 || response.status === 403 ? "unauthorized" : "upstream";
+        throw new AgentKeyError(code, { operation, httpStatus: response.status });
+      }
       if (method === "initialize") this.sessionId = response.headers.get("Mcp-Session-Id") || undefined;
       if (notification) return undefined;
       const payload = await readResponse(response, id);
-      if (payload.error) throw new AgentKeyError("upstream");
+      if (payload.error) throw new AgentKeyError("upstream", {
+        operation, rpcCode: Number.isSafeInteger(payload.error.code) ? payload.error.code : undefined,
+      });
       if (!Object.hasOwn(payload, "result")) throw new AgentKeyError("protocol");
       return payload.result;
     } catch (error) {
-      if (error instanceof AgentKeyError) throw error;
-      if (controller.signal.aborted) throw new AgentKeyError("timeout");
-      throw new AgentKeyError("upstream");
+      if (error instanceof AgentKeyError) throw error.diagnostic ? error : new AgentKeyError(error.code, { operation });
+      if (controller.signal.aborted) throw new AgentKeyError("timeout", { operation });
+      throw new AgentKeyError("upstream", { operation });
     } finally {
       clearTimeout(timeout);
     }
@@ -123,14 +136,14 @@ export class AgentKeyClient {
       capabilities: {},
       clientInfo: { name: "tidelight-server", version: "1.0.0" },
     });
-    await this.request("notifications/initialized", undefined, true);
+    await this.request("notifications/initialized");
     this.initialized = true;
   }
 
-  private async callTool(name: "find_tools" | "describe_tool" | "execute_tool", args: Record<string, unknown>): Promise<unknown> {
+  private async callTool(name: AgentKeyToolOperation, args: Record<string, unknown>): Promise<unknown> {
     await this.initialize();
-    const result = await this.request("tools/call", { name, arguments: args }) as { isError?: boolean } | null;
-    if (!result || result.isError) throw new AgentKeyError("upstream");
+    const result = await this.request(name, args) as { isError?: boolean } | null;
+    if (!result || result.isError) throw new AgentKeyError("upstream", { operation: name, toolError: true });
     return result;
   }
 
