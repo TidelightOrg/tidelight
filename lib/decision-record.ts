@@ -31,9 +31,10 @@ export type DecisionRecordQuery = {
 export type DecisionRecordClient = { from(table: string): DecisionRecordQuery };
 
 export type DecisionRecordResearchRun = { id: string; question: string; status: string; createdAt: string };
+export type DecisionRecordAnalysisPoint = { text: string; sources: { title: string; href: string }[] };
 export type DecisionRecordAnalysis =
   | { kind: "brief"; summary: string; insufficientEvidence: boolean; upside: string | null; downside: string | null; catalysts: string[]; conditions: string[] }
-  | { kind: "assets"; sourceOnly: boolean; items: { ticker: string; issuer: string | null; summary: string; risks: string[]; nextCheck: string | null }[] };
+  | { kind: "assets"; sourceOnly: boolean; items: { ticker: string; issuer: string | null; summary: string; risks: string[]; nextCheck: string | null; evidence?: { supporting: DecisionRecordAnalysisPoint[]; counter: DecisionRecordAnalysisPoint[] } }[] };
 export type DecisionRecordCapsule = { id: string; createdAt: string };
 export type DecisionRecordMarket = "SPOT" | "USDT-FUTURES";
 export type DecisionRecordBacktest = {
@@ -306,6 +307,33 @@ function savedTextList(value: unknown, maxItems: number, maxCodepoints: number):
   });
 }
 
+function savedAnalysisEvidence(asset: Record<string, unknown>) {
+  if (!Array.isArray(asset.sources)) return;
+  const balance = object(asset.evidenceBalance);
+  const byUrl = new Map<string, DecisionRecordAnalysisPoint["sources"][number]>();
+  for (const raw of asset.sources.slice(0, 30)) {
+    const { url, title } = object(raw);
+    if (typeof url !== "string") continue;
+    const href = sourceHref(url);
+    const label = savedText(title, 300);
+    if (href && label) byUrl.set(url, { title: label, href });
+  }
+  function points(raw: unknown): DecisionRecordAnalysisPoint[] {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(0, 8).flatMap(item => {
+      const point = object(item);
+      const text = savedText(point.text, 700);
+      if (!text || !Array.isArray(point.citedUrls)) return [];
+      const urls = new Set(point.citedUrls.slice(0, 6));
+      const sources = [...urls].flatMap(url => typeof url === "string" ? byUrl.get(url) ?? [] : []);
+      return sources.length ? [{ text, sources }] : [];
+    });
+  }
+  const supporting = points(balance.supporting);
+  const counter = points(balance.counter);
+  return supporting.length || counter.length ? { supporting, counter } : undefined;
+}
+
 function savedAnalysis(data: Record<string, unknown>): DecisionRecordAnalysis | null {
   if (data.status !== "complete") return null;
   const summary = savedText(data.brief_text, 2_000);
@@ -322,7 +350,8 @@ function savedAnalysis(data: Record<string, unknown>): DecisionRecordAnalysis | 
     const ticker = typeof asset.ticker === "string" && /^[A-Z0-9.]{1,16}$/.test(asset.ticker) ? asset.ticker : null;
     const summary = savedText(asset.summary, 2_000);
     if (!ticker || !summary) return [];
-    return [{ ticker, summary, issuer: savedText(asset.issuer, 120), risks: savedTextList(asset.risks, 8, 400), nextCheck: savedText(asset.nextCheck, 500) }];
+    const evidence = savedAnalysisEvidence(asset);
+    return [{ ticker, summary, issuer: savedText(asset.issuer, 120), risks: savedTextList(asset.risks, 8, 400), nextCheck: savedText(asset.nextCheck, 500), ...(evidence ? { evidence } : {}) }];
   });
   return items.length ? { kind: "assets", sourceOnly: object(data.brief_synthesis).mode === "source_only", items } : null;
 }

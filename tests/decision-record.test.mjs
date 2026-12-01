@@ -462,6 +462,39 @@ test("decision records display all saved evidence claims up to the existing 2,00
   } finally { rows.research_evidence[0].claim = previous; }
 });
 
+test("saved analysis restores both sides using exact captured source links only", async t => {
+  const run = rows.research_runs[0];
+  const original = run.summary;
+  t.after(() => { run.summary = original; });
+  const url = "https://investor.example/report?access=private-query#part";
+  const dated = "https://news.example/coverage";
+  run.summary = { assets: [{
+    ticker: "NVDA", summary: "Saved assessment.",
+    sources: [
+      { title: "Issuer release", url },
+      { title: "Independent coverage", url: dated },
+      { title: "Unsafe source", url: "https://me:private-password@host.example/report" },
+    ],
+    evidenceBalance: {
+      supporting: [
+        { text: "The issuer raised guidance.", citedUrls: [url, url] },
+        { text: "An uncaptured variant should be omitted.", citedUrls: ["https://investor.example/report?access=other"] },
+      ],
+      counter: [
+        { text: "Analysts noted weaker demand.", citedUrls: [dated, "https://me:private-password@host.example/report"] },
+        { text: "Unlinked claim.", citedUrls: [] },
+      ],
+    },
+  }] };
+  const record = await resolveDecisionRecord(readers(owner).store, runId);
+  assert.deepEqual(record.savedAnalysis.items[0].evidence, {
+    supporting: [{ text: "The issuer raised guidance.", sources: [{ title: "Issuer release", href: "https://investor.example/report" }] }],
+    counter: [{ text: "Analysts noted weaker demand.", sources: [{ title: "Independent coverage", href: dated }] }],
+  });
+  assert.doesNotMatch(JSON.stringify(record.savedAnalysis), /private-query|private-password|uncaptured variant|Unlinked claim/);
+  assert.equal(await resolveDecisionRecord(readers(other).store, runId), null);
+});
+
 test("completed private records restore saved analysis and omit raw asset fields", async () => {
   const run = rows.research_runs[0];
   const originalSummary = run.summary;
