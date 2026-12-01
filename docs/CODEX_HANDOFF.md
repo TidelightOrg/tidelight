@@ -1,11 +1,19 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 29 November 2026
+**Continuation refreshed:** 1 December 2026
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 29 November 2026
+## Current verified continuation point · 1 December 2026
+
+**Production baseline.** Deployment `c848b47cc429` includes the AgentKey transport diagnostics, operator account check, and Research reference selection from PRs #631–#633. At 08:41 UTC, the NVIDIA earnings prompt ran in production Chromium using `Serper/searchNews` and `yfinance/getChart`. Gemini returned synthesis and the browser showed three dated AgentKey references. The root suite passed 675 tests. Eight signed-in operator fixture cases and twelve public production browser cases passed. Live signed-in operator access and independent benchmark quality still require their own evidence.
+
+**Developer and package releases.** Version `0.1.3` is public for the TypeScript SDK, Python SDK, React, CLI, and MCP bridge. The npm downloads and PyPI wheel matched the registry hashes in fresh-install checks. The multi-architecture MCP image passed its anonymous pull and startup checks. Saved Briefs now restores the submitted search, filter, page, and focus when returning from a Decision Record.
+
+**Capacity.** Production remains at one research claim per tick. The two-claim option completed 1.6–2.0× as many jobs per worker minute in isolated PostgreSQL trials. The isolated live-provider pilot in the [operations runbook](OPERATIONS_RUNBOOK.md#research-queue-capacity-pilot) is pending.
+
+## Previous continuation point · 29 November 2026
 
 Resume here. Dated sections below are previous checkpoints.
 

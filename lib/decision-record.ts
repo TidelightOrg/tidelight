@@ -1,4 +1,5 @@
 import { reproduceCapturedPassage } from "./evidence.ts";
+import type { FlowSource } from "./agent-flow-policy.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STRATEGY_SYMBOL = /^[A-Z0-9]{2,32}$/;
@@ -57,7 +58,8 @@ export type DecisionRecordBacktest = {
 };
 export type DecisionRecordSchedule = { id: string; label: string; symbol: string; playbookKey: string; enabled: boolean };
 export type DecisionRecordPaperDecision = { id: string; symbol: string; signal: string; outcome: string; createdAt: string };
-export type DecisionRecordSource = { id: string; title: string; publisher: string | null; sourceType: "web" | "market_data" | "filing" | "user_note"; href: string | null; publishedAt: string | null; retrievedAt: string; excerpt: string | null };
+type DiscoveryMethod = NonNullable<FlowSource["via"]>;
+export type DecisionRecordSource = { id: string; title: string; publisher: string | null; sourceType: "web" | "market_data" | "filing" | "user_note"; href: string | null; publishedAt: string | null; retrievedAt: string; excerpt: string | null; discoveredVia?: DiscoveryMethod[] };
 export type DecisionRecordEvidence = { id: string; sourceId: string | null; source: { id: string; title: string; publisher: string | null; href: string | null } | null; capturedSource?: DecisionRecordSource; claim: string; stance: "supports" | "contradicts" | "context"; confidence: number | null; createdAt: string; passage: string | null; quoteMatch: "not_recorded" | "reproduced" | "not_reproduced" };
 export type DecisionRecordExposure = { id: string; ticker: string; name: string; subjectType: "issuer" | "macro_topic" };
 export type DecisionRecordInstrument = { id: string; symbol: string; marketType: "reality_tokenized_spot" | "us_stock_perpetual" };
@@ -223,7 +225,27 @@ function capturedExcerpt(value: unknown): string | null {
   return typeof value === "string" && value.length <= 6_000 && value.trim() ? value : null;
 }
 
-function sourceCapture(item: Record<string, unknown>): DecisionRecordSource {
+const discoveryMethods: DiscoveryMethod[] = ["AgentKey", "Public feeds", "Issuer primary source", "Official source", "Independent reporting"];
+
+function savedSourceDiscovery(data: Record<string, unknown>) {
+  const methods = new Map<string, DiscoveryMethod[]>();
+  if (data.status !== "complete" || !Array.isArray(data.brief_assets)) return methods;
+  for (const asset of data.brief_assets.slice(0, 3)) {
+    const { sources } = object(asset);
+    if (!Array.isArray(sources)) continue;
+    for (const raw of sources.slice(0, 30)) {
+      const { url, via } = object(raw);
+      const method = discoveryMethods.find(candidate => candidate === via);
+      if (typeof url !== "string" || !method || !sourceHref(url)) continue;
+      const recorded = methods.get(url) ?? [];
+      if (!recorded.includes(method)) methods.set(url, [...recorded, method]);
+    }
+  }
+  return methods;
+}
+
+function sourceCapture(item: Record<string, unknown>, discovery: ReadonlyMap<string, DiscoveryMethod[]>): DecisionRecordSource {
+  const discoveredVia = typeof item.url === "string" ? discovery.get(item.url) : undefined;
   return {
     id: uuid(item.id),
     title: displayText(item.title, 300),
@@ -233,6 +255,7 @@ function sourceCapture(item: Record<string, unknown>): DecisionRecordSource {
     publishedAt: optionalText(item.published_at, 80),
     retrievedAt: text(item.retrieved_at, 80),
     excerpt: capturedExcerpt(item.excerpt),
+    ...(discoveredVia ? { discoveredVia } : {}),
   };
 }
 
@@ -342,7 +365,7 @@ function emptyList<T>(): DecisionRecordList<T> {
   return { items: [], earlier: null };
 }
 
-async function linked(read: DecisionRecordRead, researchRunId: string, saved: DecisionRecordCapsule | null, window: DecisionRecordWindow, inspectedClaimId: string | null): Promise<Pick<DecisionRecord, "capsule" | "strategyBacktests" | "nightwatchSchedules" | "nightwatchPreferences" | "paperDecisions" | "publicReplays" | "sources" | "evidence">> {
+async function linked(read: DecisionRecordRead, researchRunId: string, saved: DecisionRecordCapsule | null, window: DecisionRecordWindow, inspectedClaimId: string | null, discovery: ReadonlyMap<string, DiscoveryMethod[]>): Promise<Pick<DecisionRecord, "capsule" | "strategyBacktests" | "nightwatchSchedules" | "nightwatchPreferences" | "paperDecisions" | "publicReplays" | "sources" | "evidence">> {
   const [savedCapsule, backtests, schedules, preferences, decisions, sources, evidence, replays] = await Promise.all([
     saved ? Promise.resolve(saved) : single(read.capsules.from("decision_capsules").select("id,created_at").eq("user_id", read.userId).eq("research_run_id", researchRunId)).then(item => item ? capsule(item) : null),
     many(before(read.user.from("strategy_backtest_runs").select("id,strategy_key,symbol,interval,created_at,market_category:parameters->>marketCategory,parameters,data_start,data_end,candle_count").eq("user_id", read.userId).filter("parameters->>researchRunId", "ilike", researchRunId), window.strategiesBefore, "created_at")),
@@ -411,7 +434,7 @@ async function linked(read: DecisionRecordRead, researchRunId: string, saved: De
       earlier: replays.earlier,
     },
     sources: {
-      items: sources.rows.map(sourceCapture),
+      items: sources.rows.map(item => sourceCapture(item, discovery)),
       earlier: sources.earlier,
     },
     evidence: {
@@ -428,7 +451,7 @@ async function linked(read: DecisionRecordRead, researchRunId: string, saved: De
           id: uuid(item.id),
           sourceId: item.source_id == null ? null : uuid(item.source_id),
           source,
-          ...(source && item.id === inspectedClaimId ? { capturedSource: sourceCapture(row(item.source)) } : {}),
+          ...(source && item.id === inspectedClaimId ? { capturedSource: sourceCapture(row(item.source), discovery) } : {}),
           claim: displayText(item.claim, 2000),
           stance: oneOf(item.stance, ["supports", "contradicts", "context"]) as DecisionRecordEvidence["stance"],
           confidence: confidence(item.confidence),
@@ -477,7 +500,7 @@ export async function resolveDecisionRecord(read: DecisionRecordRead, id: string
   const runRow = await single(read.user.from("research_runs").select(researchRunColumns).eq("id", id).eq("user_id", read.userId));
   if (runRow) {
     const run = researchRun(runRow);
-    const links = await linked(read, run.id, null, window, inspectedClaimId);
+    const links = await linked(read, run.id, null, window, inspectedClaimId, savedSourceDiscovery(runRow));
     return { schemaVersion: 1, id: run.id, anchor: "research_run", researchRun: run, savedAnalysis: savedAnalysis(runRow), evidenceGraph: evidenceGraph(runRow.evidence_graph), ...links };
   }
 
@@ -490,6 +513,6 @@ export async function resolveDecisionRecord(read: DecisionRecordRead, id: string
   const linkedRunRow = await single(read.user.from("research_runs").select(researchRunColumns).eq("id", uuid(capsuleRow.research_run_id)).eq("user_id", read.userId));
   if (!linkedRunRow) return null;
   const run = researchRun(linkedRunRow);
-  const links = await linked(read, run.id, saved, window, inspectedClaimId);
+  const links = await linked(read, run.id, saved, window, inspectedClaimId, savedSourceDiscovery(linkedRunRow));
   return { schemaVersion: 1, id: run.id, anchor: "research_run", researchRun: run, savedAnalysis: savedAnalysis(linkedRunRow), evidenceGraph: evidenceGraph(linkedRunRow.evidence_graph), ...links };
 }

@@ -546,6 +546,29 @@ test("a claim can inspect its captured source even when the source is outside th
   assert.equal(foreignClaim.evidence.items[0].capturedSource, undefined);
 });
 
+test("saved source discovery only follows exact run-owned URLs and stays visible with a selected claim", async t => {
+  const run = rows.research_runs[0];
+  const original = run.summary;
+  t.after(() => { run.summary = original; });
+  const { url } = rows.research_sources[0];
+  run.summary = { ...original, assets: [
+    { ticker: "NVDA", sources: [{ url, via: "AgentKey" }, { url, via: "AgentKey" }, { url, via: "other-private-label" }] },
+    { ticker: "OTHER", sources: [{ url, via: "Public feeds" }, { url: "https://investor.example/release?token=different", via: "Official source" }] },
+  ] };
+
+  const record = await resolveDecisionRecord(readers(owner).store, runId, {}, evidenceId);
+  assert.deepEqual(record.sources.items[0].discoveredVia, ["AgentKey", "Public feeds"]);
+  assert.deepEqual(record.evidence.items[0].capturedSource.discoveredVia, ["AgentKey", "Public feeds"]);
+  assert.equal(record.sources.items[0].href, "https://investor.example/release");
+  assert.doesNotMatch(JSON.stringify(record), /token=|other-private-label/);
+  assert.equal(await resolveDecisionRecord(readers(other).store, runId), null);
+
+  const window = { sourcesBefore: `2026-11-02T00:02:00.000Z~${sourceId}` };
+  const linked = await resolveDecisionRecord(readers(owner).store, capsuleId, window, evidenceId);
+  assert.equal(linked.sources.items.length, 0);
+  assert.deepEqual(linked.evidence.items[0].capturedSource.discoveredVia, ["AgentKey", "Public feeds"]);
+});
+
 test("captured-source links keep the current cursors and target the selected claim", () => {
   assert.equal(decisionRecordClaimId(evidenceId.toUpperCase()), evidenceId);
   assert.equal(decisionRecordClaimId([evidenceId, evidenceId]), null);
