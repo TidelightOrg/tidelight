@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { decisionRecordClaimAnchor, decisionRecordClaimSourceHref, decisionRecordPageHref, decisionRecordHref, type DecisionRecord, type DecisionRecordAnalysis, type DecisionRecordList, type DecisionRecordSource, type DecisionRecordWindow } from "@/lib/decision-record";
+import { decisionRecordClaimAnchor, decisionRecordClaimSourceHref, decisionRecordPageHref, decisionRecordHref, type DecisionRecord, type DecisionRecordAnalysis, type DecisionRecordAnalysisPoint, type DecisionRecordList, type DecisionRecordSource, type DecisionRecordWindow } from "@/lib/decision-record";
 
 function when(value: string) {
   const date = new Date(value);
@@ -71,6 +71,19 @@ function SavedPoints({ title, points, nested = false }: { title: string; points:
   </div>;
 }
 
+function SavedEvidence({ title, points }: { title: string; points: DecisionRecordAnalysisPoint[] }) {
+  if (!points.length) return null;
+  return <div className="decision-analysis-points">
+    <h4>{title}</h4>
+    <ul>{points.map(({ text, sources }, index) => <li key={index}>
+      <span>{text}</span>
+      <ul aria-label="Source links">{sources.map(({ href, title }, sourceIndex) => <li key={`${href}-${sourceIndex}`}>
+        <a className="decision-record-source-link" href={href} target="_blank" rel="noreferrer noopener">{title} <span aria-hidden="true">↗</span></a>
+      </li>)}</ul>
+    </li>)}</ul>
+  </div>;
+}
+
 function SavedAnalysis({ analysis }: { analysis: DecisionRecordAnalysis }) {
   return <section className="decision-analysis" aria-labelledby={analysisSection.id}>
     <h2 id={analysisSection.id} tabIndex={-1}>{analysisSection.title}</h2>
@@ -89,6 +102,12 @@ function SavedAnalysis({ analysis }: { analysis: DecisionRecordAnalysis }) {
       {analysis.items.map((item, index) => <article className="decision-analysis-group" key={`${item.ticker}-${index}`}>
         <h3>{item.issuer && item.issuer !== item.ticker && item.ticker !== "MACRO" ? `${item.issuer} · ${item.ticker}` : item.issuer ?? item.ticker}</h3>
         <p>{item.summary}</p>
+        {item.evidence && <details>
+          <summary>Supporting and counter-evidence</summary>
+          <p className="decision-record-meta">The model assigned these links. Source support is unverified.</p>
+          <SavedEvidence title="Supporting evidence" points={item.evidence.supporting} />
+          <SavedEvidence title="Counter-evidence" points={item.evidence.counter} />
+        </details>}
         {item.risks.length || item.nextCheck ? <details>
           <summary>Risks and follow-up</summary>
           <SavedPoints title="Risks" points={item.risks} nested />
