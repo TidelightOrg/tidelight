@@ -86,7 +86,7 @@ function BriefLibraryForm({ initial, target, scrollY }: { initial: BriefResults;
   const [status, setStatus] = useState(initial.search.status);
   const search = results.search;
   const filtered = Boolean(search.term || search.status !== "all");
-  const usePageLinks = !filtered && search.before === initial.search.before;
+  const usePageLinks = !target && !filtered && search.before === initial.search.before;
   const ready = results.kind === "ready";
   const earlier = ready ? results.earlier : null;
   const count = ready ? results.runs.length : 0;
