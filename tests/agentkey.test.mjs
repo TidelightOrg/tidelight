@@ -71,6 +71,44 @@ test("upstream diagnostics keep only the operation and sanitized status", async 
   assert.doesNotMatch(JSON.stringify(error), /private/);
 });
 
+test("AgentKey classifies documented tool errors without surfacing upstream bodies", async () => {
+  const text = value => ({ type: "text", text: JSON.stringify(value) });
+  const fixtures = [
+    [{ isError: true, content: [text({ error: "private account details", code: 402, error_type: "insufficient_credits" })] }, "insufficient_credits"],
+    [{ structuredContent: { error: "private throttle details", code: 429 } }, "rate_limit"],
+    [{ content: [text({ disabled: true, category: "finance", message: "private disabled details" })] }, "category_disabled"],
+    [{ isError: true, structuredContent: { code: 400, error: "private validation details" } }, "invalid_parameters"],
+    [{ isError: true, content: [{ type: "text", text: "private unstructured message mentions 402" }] }, undefined],
+  ];
+  for (const [result, toolFailure] of fixtures) {
+    const transport = async (_url, init) => {
+      const { id, method } = JSON.parse(init.body);
+      if (method === "notifications/initialized") return new Response(null, { status: 202 });
+      return Response.json({ jsonrpc: "2.0", id, result: method === "initialize" ? {} : result });
+    };
+    await assert.rejects(new AgentKeyClient("fixture", transport).executeTool("Serper/searchNews", { q: "NVDA" }), error => {
+      assert.equal(error.code, "upstream");
+      assert.equal(error.diagnostic.toolFailure, toolFailure);
+      assert.equal(error.diagnostic.operation, "execute_tool");
+      assert.doesNotMatch(JSON.stringify(error), /private/);
+      return true;
+    });
+  }
+});
+
+test("provider data inside a successful AgentKey envelope is left intact", async () => {
+  const result = { structuredContent: {
+    provider: "Serper",
+    data: { error: "Article headline", code: 402, disabled: true, category: "finance" },
+  } };
+  const transport = async (_url, init) => {
+    const { id, method } = JSON.parse(init.body);
+    return method === "notifications/initialized" ? new Response(null, { status: 202 })
+      : Response.json({ jsonrpc: "2.0", id, result: method === "initialize" ? {} : result });
+  };
+  assert.deepEqual(await new AgentKeyClient("fixture", transport).executeTool("Serper/searchNews", { q: "NVDA" }), result);
+});
+
 test("SSE returns a split reply while the upstream stream stays open", { timeout: 2000 }, async () => {
   let cancelled = false;
   const bytes = new TextEncoder();

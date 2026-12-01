@@ -382,6 +382,7 @@ export async function gatherAgentKeyResearch(
   if (!client) return empty("unavailable");
   if (!normalized || normalized.length > MAX_QUERY_LENGTH) return empty("unsupported", "invalid-query");
   const activeClient = client;
+  let executingTool: string | undefined;
 
   try {
     const discovery = await client.findTools(normalized);
@@ -446,7 +447,9 @@ export async function gatherAgentKeyResearch(
     let sourceRecords = 0;
     let rejectedSourceRecords = 0;
     for (const { candidate, cost, params } of prepared) {
+      executingTool = candidate.name;
       const result = await client.executeTool(candidate.name, params);
+      executingTool = undefined;
       const data = boundedJson(unwrap(result));
       if (data === null) {
         if (requestedProviders.length) return empty("unsupported", "no-tool-executed");
@@ -465,7 +468,9 @@ export async function gatherAgentKeyResearch(
     const context = contextForTools(tools);
     return { state: "used", reason: null, query: normalized, tools, sources: sources.slice(0, 40), context };
   } catch (cause) {
-    if (cause instanceof AgentKeyError) console.warn("agentkey-research-unavailable", cause.code, cause.diagnostic);
+    if (cause instanceof AgentKeyError) console.warn("agentkey-research-unavailable", cause.code, {
+      ...cause.diagnostic, ...(executingTool ? { tool: executingTool } : {}),
+    });
     else console.warn("agentkey-research-unavailable", "unexpected");
     return empty("unavailable");
   }
