@@ -465,7 +465,7 @@ export async function gatherAgentKeyResearch(
     const context = contextForTools(tools);
     return { state: "used", reason: null, query: normalized, tools, sources: sources.slice(0, 40), context };
   } catch (cause) {
-    if (!(cause instanceof AgentKeyError)) console.warn("agentkey-research-unavailable", cause instanceof Error ? cause.name : "unknown");
+    console.warn("agentkey-research-unavailable", cause instanceof AgentKeyError ? cause.code : "unexpected");
     return empty("unavailable");
   }
 }

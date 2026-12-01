@@ -15,25 +15,50 @@ export class AgentKeyError extends Error {
   }
 }
 
-function parseResponse(raw: string, contentType: string, id: number): JsonRpcResponse {
-  if (contentType.includes("text/event-stream")) {
-    for (const event of raw.split(/\r?\n\r?\n/)) {
-      const data = event.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trimStart()).join("\n");
-      if (!data || data === "[DONE]") continue;
-      try {
-        const message = JSON.parse(data) as JsonRpcResponse;
-        if (message.id === id) return message;
-      } catch { }
-    }
-    throw new AgentKeyError("protocol");
-  }
+function matchingResponse(raw: string, id: number): JsonRpcResponse | null {
   try {
-    const message = JSON.parse(raw) as JsonRpcResponse;
-    if (message.id !== id) throw new AgentKeyError("protocol");
-    return message;
-  } catch (error) {
-    if (error instanceof AgentKeyError) throw error;
-    throw new AgentKeyError("protocol");
+    const message = JSON.parse(raw) as JsonRpcResponse | null;
+    return message?.id === id ? message : null;
+  } catch {
+    return null;
+  }
+}
+
+function eventResponse(event: string, id: number) {
+  const data = event.split(/\r?\n/).filter(line => line.startsWith("data:"))
+    .map(line => line.slice(5).trimStart()).join("\n");
+  return data && data !== "[DONE]" ? matchingResponse(data, id) : null;
+}
+
+async function readResponse(response: Response, id: number): Promise<JsonRpcResponse> {
+  if (!response.body) throw new AgentKeyError("protocol");
+  const streaming = response.headers.get("content-type")?.includes("text/event-stream");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let pending = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_RESPONSE_BYTES) throw new AgentKeyError("protocol");
+      pending += decoder.decode(value, { stream: true });
+      if (!streaming) continue;
+      const events = pending.split(/\r?\n\r?\n/);
+      pending = events.pop() ?? "";
+      for (const event of events) {
+        const match = eventResponse(event, id);
+        if (match) return match;
+      }
+    }
+    pending += decoder.decode();
+    const match = streaming ? eventResponse(pending, id) : matchingResponse(pending, id);
+    if (!match) throw new AgentKeyError("protocol");
+    return match;
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }
 
@@ -78,9 +103,7 @@ export class AgentKeyClient {
       if (!response.ok) throw new AgentKeyError("upstream");
       if (method === "initialize") this.sessionId = response.headers.get("Mcp-Session-Id") || undefined;
       if (notification) return undefined;
-      const raw = await response.text();
-      if (raw.length > MAX_RESPONSE_BYTES) throw new AgentKeyError("protocol");
-      const payload = parseResponse(raw, response.headers.get("content-type") || "", id);
+      const payload = await readResponse(response, id);
       if (payload.error) throw new AgentKeyError("upstream");
       if (!Object.hasOwn(payload, "result")) throw new AgentKeyError("protocol");
       return payload.result;
