@@ -8,7 +8,8 @@ type JsonRpcResponse = { jsonrpc?: string; id?: number; result?: unknown; error?
 type FetchLike = typeof fetch;
 type AgentKeyToolOperation = "find_tools" | "describe_tool" | "execute_tool";
 type AgentKeyOperation = "initialize" | "notifications/initialized" | AgentKeyToolOperation;
-type AgentKeyFailure = { operation: AgentKeyOperation; httpStatus?: number; rpcCode?: number; toolError?: true };
+type ToolFailure = "unauthorized" | "insufficient_credits" | "rate_limit" | "category_disabled" | "invalid_parameters" | "provider_error";
+type AgentKeyFailure = { operation: AgentKeyOperation; httpStatus?: number; rpcCode?: number; toolError?: true; toolFailure?: ToolFailure };
 
 export class AgentKeyError extends Error {
   readonly code: "unavailable" | "unauthorized" | "upstream" | "protocol" | "timeout";
@@ -17,6 +18,48 @@ export class AgentKeyError extends Error {
     super(`agentkey-${code}`);
     this.code = code;
     this.diagnostic = diagnostic;
+  }
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function classifyFailure(value: unknown, markedError: boolean): ToolFailure | undefined {
+  const envelope = record(value);
+  if (!envelope) return;
+  if (envelope.disabled === true && typeof envelope.category === "string") return "category_disabled";
+  if (!markedError && !(typeof envelope.error === "string" && envelope.error)) return;
+  switch (envelope.error_type) {
+    case "unauthorized":
+    case "insufficient_credits":
+    case "rate_limit":
+      return envelope.error_type;
+  }
+  switch (envelope.code) {
+    case 400: return "invalid_parameters";
+    case 401: return "unauthorized";
+    case 402: return "insufficient_credits";
+    case 429: return "rate_limit";
+  }
+  if (typeof envelope.code === "number" && Number.isInteger(envelope.code) && envelope.code >= 500 && envelope.code < 600) return "provider_error";
+}
+
+function classifyToolResult(result: Record<string, unknown> | null): ToolFailure | undefined {
+  if (!result) return;
+  const markedError = result.isError === true;
+  const structured = classifyFailure(result.structuredContent, markedError) ?? classifyFailure(result, markedError);
+  if (structured) return structured;
+  if (!Array.isArray(result.content)) return;
+  for (const item of result.content) {
+    const block = record(item);
+    if (block?.type !== "text" || typeof block.text !== "string") continue;
+    try {
+      const failure = classifyFailure(JSON.parse(block.text), markedError);
+      if (failure) return failure;
+    } catch {
+      continue;
+    }
   }
 }
 
@@ -142,8 +185,14 @@ export class AgentKeyClient {
 
   private async callTool(name: AgentKeyToolOperation, args: Record<string, unknown>): Promise<unknown> {
     await this.initialize();
-    const result = await this.request(name, args) as { isError?: boolean } | null;
-    if (!result || result.isError) throw new AgentKeyError("upstream", { operation: name, toolError: true });
+    const result = await this.request(name, args);
+    const envelope = record(result);
+    const toolFailure = classifyToolResult(envelope);
+    if (!result || envelope?.isError || toolFailure) {
+      throw new AgentKeyError(toolFailure === "unauthorized" ? "unauthorized" : "upstream", {
+        operation: name, toolError: true, ...(toolFailure ? { toolFailure } : {}),
+      });
+    }
     return result;
   }
 
