@@ -104,6 +104,7 @@ function SavedAnalysis({ analysis }: { analysis: DecisionRecordAnalysis }) {
         <p>{item.summary}</p>
         {item.evidence && <details>
           <summary>Supporting and counter-evidence</summary>
+          <p className="decision-record-meta">The model assigned these links. Source support is unverified.</p>
           <SavedEvidence title="Supporting evidence" points={item.evidence.supporting} />
           <SavedEvidence title="Counter-evidence" points={item.evidence.counter} />
         </details>}
