@@ -35,7 +35,7 @@ try {
   const sdkManifest = JSON.parse(await readFile(path.join(root, "sdk/typescript/package.json"), "utf8"));
   const sdkArchive = pack(path.join(root, "sdk/typescript"), temporary);
   const sdkOnly = await consumer("sdk", [sdkArchive]);
-  run(process.execPath, ["--input-type=module", "-e", `import { TidelightClient, TidelightApiError } from '@tidelight/sdk'; if (typeof TidelightClient !== 'function' || typeof TidelightApiError !== 'function') process.exit(1);`], sdkOnly);
+  run(process.execPath, ["--input-type=module", "-e", `import { TidelightClient, TidelightApiError } from '@tidelight/sdk'; if (typeof TidelightClient.prototype.researchWithAgentKey !== 'function' || typeof TidelightApiError !== 'function') process.exit(1);`], sdkOnly);
 
   const mcpStage = path.join(temporary, "mcp-stage");
   run(process.execPath, ["scripts/prepare-npm-package-release.mjs", "public/components/mcp/server", mcpStage], root);
@@ -60,7 +60,7 @@ try {
   const cliConsumer = await consumer("cli", [sdkArchive, cliArchive]);
   const cliBin = path.join(cliConsumer, "node_modules/@tidelight/cli/dist/bin.js");
   const help = run(process.execPath, [cliBin, "--help"], cliConsumer);
-  if (!help.includes("research") || !help.includes("market")) throw new Error("Installed CLI help omitted expected command groups.");
+  if (!help.includes("research agentkey") || !help.includes("market")) throw new Error("Installed CLI help omitted expected research or market commands.");
   const unauthenticated = spawnSync(process.execPath, [cliBin, "research", "start", "NVDA"], { cwd: cliConsumer, env: { ...env, TIDELIGHT_API_KEY: "" }, encoding: "utf8" });
   if (unauthenticated.status !== 2 || !/No API key is configured/i.test(unauthenticated.stderr)) throw new Error(`Installed CLI did not stop safely without credentials (exit ${unauthenticated.status}): ${unauthenticated.stderr}`);
 

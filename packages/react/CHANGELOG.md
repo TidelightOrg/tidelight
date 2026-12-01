@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Align the staged SDK peer dependency with the 0.1.3 release.
+
 ## 0.1.2
 
 - Publish the current tested React integration with aligned install and compatibility guidance.

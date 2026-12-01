@@ -9,14 +9,14 @@ This document covers future releases of the official packages in `TidelightOrg/t
 - GHCR image: `ghcr.io/tidelightorg/tidelight-mcp` (`linux/amd64` and `linux/arm64`).
 - `publish-packages.yml` is the manual npm/PyPI release workflow. Keep the requested package version aligned with canonical manifests and the workflow's confirmation gates.
 - npm presently uses the protected `npm-publish` environment and `NPM_TOKEN` secret. PyPI uses the protected `pypi-publish` environment and Trusted Publisher OIDC.
-- `publish-mcp-container.yml` tests the MCP package and container on pull requests. On a verified push to `main`, it publishes semver, commit-SHA, and `latest` tags with BuildKit provenance and an SBOM.
+- `publish-mcp-container.yml` tests the MCP package and container on pull requests and pushes to `main`. Publication of the semver, commit-SHA, and `latest` tags requires the same MCP version on public npm. For a new version, dispatch the container workflow with the release commit SHA after verifying the package release.
 - A separate least-privilege job anonymously pulls the versioned and `latest` tags after publication, then starts the released container with an empty environment to verify its safe missing-key message.
 
 ## Before a release
 
 1. Update the package manifests and changelogs in the canonical repository. Keep SDK dependency ranges aligned across React and CLI.
 2. Run `npm run test:public-mirrors`, `npm run test:package-consumers`, `npm run typecheck`, `npm test`, and `npm run check:package-catalog` as applicable.
-3. Verify npm package archives and the Python wheel. Preserve the produced archive checksums and compare the published registry integrity values with the tested artifacts.
+3. Dispatch the package candidate from `main` and verify its archives, clean-install smoke tests, and checksums. Pass its successful run ID and full commit SHA to the official publisher. Compare public registry integrity with the protected publisher's verified artifacts before updating install guidance.
 4. Confirm npm Trusted Publishing is configured for the exact GitHub repository, workflow, and environment. If OIDC is unavailable for a package, use the approved environment-scoped token path; never print or copy its value into logs.
 5. Confirm PyPI's Trusted Publisher still names the correct repository, workflow, and `pypi-publish` environment.
 6. Run container build and smoke tests for MCP source changes. Keep image labels, README instructions, and version tags synchronized with the package version.
