@@ -228,3 +228,6 @@
 }
 
 html[data-language="zh-CN"] .tic-premium-hero h1 { letter-spacing: -.02em; line-height: 1.12; }
+:root[data-theme="white"] .tic-job-status:is(.is-complete,.is-created){color:#16734b}
+:root[data-theme="white"] .tic-job-status.is-rotated{color:#25637a}
+:root[data-theme="white"] .tic-job-status:is(.is-failed,.is-cancelled,.is-revoked){color:#8b3d3d}
