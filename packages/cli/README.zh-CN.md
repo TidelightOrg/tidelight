@@ -7,9 +7,7 @@
 
 ---
 
-官方 Tidelight 命令行客户端支持 API v1 中可用的工作流。全局安装：`npm install --global @tidelight/cli@0.1.2`。
-
-npm 发布版 `0.1.2` 早于 `research agentkey` 命令。按以下步骤构建后，在 `packages/cli` 目录运行示例。
+官方 Tidelight 命令行客户端支持 API v1 中可用的工作流。全局安装：`npm install --global @tidelight/cli@0.1.3`。
 
 ## 本地源代码设置
 

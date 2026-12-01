@@ -12,10 +12,10 @@ const stages = [
 ] as const;
 
 const integrations = [
-  { id: "typescript", label: "TypeScript", title: "Use Tidelight with TypeScript", install: "npm install @tidelight/sdk@0.1.2", code: `import { TidelightClient } from "@tidelight/sdk";\n\nconst client = new TidelightClient({\n  apiKey: process.env.TIDELIGHT_API_KEY!,\n});\n\nconst page = await client.listTokenizedEquities({\n  limit: 20,\n  underlyingTicker: "AAPL",\n});\n\nfor (const instrument of page.data) {\n  console.log(instrument.symbol, instrument.underlying_ticker);\n}`, href: "https://tidelight.app/developers/packages/sdk" },
+  { id: "typescript", label: "TypeScript", title: "Use Tidelight with TypeScript", install: "npm install @tidelight/sdk@0.1.3", code: `import { TidelightClient } from "@tidelight/sdk";\n\nconst client = new TidelightClient({\n  apiKey: process.env.TIDELIGHT_API_KEY!,\n});\n\nconst page = await client.listTokenizedEquities({\n  limit: 20,\n  underlyingTicker: "AAPL",\n});\n\nfor (const instrument of page.data) {\n  console.log(instrument.symbol, instrument.underlying_ticker);\n}`, href: "https://tidelight.app/developers/packages/sdk" },
   { id: "python", label: "Python", title: "Use Tidelight with Python", install: "python -m pip install tidelight", code: `import os\nfrom tidelight import Client\n\nclient = Client(os.environ["TIDELIGHT_API_KEY"])\n\npage = client.list_tokenized_equities(\n    limit=20,\n    underlying_ticker="AAPL",\n)\n\nfor instrument in page.data:\n    print(instrument.symbol, instrument.underlying_ticker)`, href: "https://tidelight.app/developers/packages/python" },
   { id: "rest", label: "REST API", title: "Use Tidelight with REST", install: "GET /v1/market/instruments", code: `curl --request GET \\\n  --url 'https://api.tidelight.app/v1/market/instruments?kind=rtoken&underlying_ticker=AAPL&limit=10' \\\n  --header "Authorization: Bearer $TIDELIGHT_API_KEY" \\\n  --header 'Accept: application/json'`, href: "https://dev.tidelight.app/#reference" },
-  { id: "mcp", label: "MCP", title: "Use Tidelight with MCP", install: "npm install --global @tidelight/mcp@0.1.2", code: `export TIDELIGHT_API_KEY='YOUR_SCOPED_PROJECT_KEY'\n\ntidelight-mcp`, href: "https://tidelight.app/developers/packages/mcp" },
+  { id: "mcp", label: "MCP", title: "Use Tidelight with MCP", install: "npm install --global @tidelight/mcp@0.1.3", code: `export TIDELIGHT_API_KEY='YOUR_SCOPED_PROJECT_KEY'\n\ntidelight-mcp`, href: "https://tidelight.app/developers/packages/mcp" },
 ] as const;
 
 const codeKeywords = new Set([

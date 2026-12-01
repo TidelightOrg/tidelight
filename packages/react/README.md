@@ -10,7 +10,7 @@
 
 Typed React hooks and accessible, themeable UI helpers for Tidelight market and research workflows. The source package wraps the official SDK’s typed methods; it does not duplicate API requests, authorization, billing, or research logic.
 
-Install with `npm install @tidelight/react@0.1.2 @tidelight/sdk@0.1.2 react react-dom`.
+Install with `npm install @tidelight/react@0.1.3 @tidelight/sdk@0.1.3 react react-dom`.
 
 ## Local development
 

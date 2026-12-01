@@ -40,7 +40,7 @@ Market data is returned only when the API's provider terms gate allows it. Until
 - **MCP:** [`@tidelight/mcp`](https://www.npmjs.com/package/@tidelight/mcp) on npm · [source](https://github.com/TidelightOrg/tidelight-mcp)
 
 The canonical implementation and package manifests live in the [Tidelight mother repository](https://github.com/TidelightOrg/tidelight). Public repositories are generated source mirrors; propose changes in the mother repository. Packages are released only after their source and consumer-install checks pass.
-The coordinated v0.1.2 release updates the TypeScript SDK, Python SDK, MCP bridge, React integration, and CLI together.
+The coordinated v0.1.3 release updates the TypeScript SDK, Python SDK, MCP bridge, React integration, and CLI together.
 
 ## Validate the examples
 
