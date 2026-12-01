@@ -137,6 +137,39 @@ test("oversized issuer and macro source URLs are excluded before persistence", a
   assert.ok(macroPersistedSources.every(source => source.url.length <= 4_096 && new TextEncoder().encode(source.url).byteLength <= 2_000));
 });
 
+test("research keeps AgentKey links in the stream, model input and saved record when fresher public feeds fill the source cap", async t => {
+  sourceRows.push(...Array.from({ length: 45 }, (_, index) => ({
+    ...sourceRows[0], url: `https://fixture.example/news/${index}`, via: "Public feeds",
+  })));
+  const dated = new Date(Date.now() - 86_400_000).toISOString();
+  globalThis.flowTest.agentKeyFixture = {
+    state: "used", context: "",
+    tools: [{ name: "Serper/searchNews", provider: "Serper", costCredits: 1 }, { name: "yfinance/getChart", provider: "yfinance", costCredits: 1 }],
+    sources: Array.from({ length: 6 }, (_, index) => ({
+      ...sourceRows[0], url: `https://agentkey-fixture.example/news/${index}`, via: "AgentKey", publishedAt: dated,
+    })),
+  };
+  t.after(() => { sourceRows.length = 2; delete globalThis.flowTest.agentKeyFixture; captures.research.length = 0; });
+
+  const response = await researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ question: "Review NVDA using Yahoo Finance and Google News" }),
+  }));
+  const events = (await response.text()).split("\n\n").filter(Boolean).map(frame => JSON.parse(frame.split("\ndata: ")[1]));
+  const result = events.findLast(frame => frame.researchRunId);
+  const displayed = result.assets[0].sources;
+  const agentKey = displayed.filter(source => source.via === "AgentKey");
+  assert.equal(displayed.length, 30);
+  assert.equal(displayed[0].via, "Official source");
+  assert.equal(agentKey.length, 5);
+  assert.deepEqual(JSON.parse(globalThis.flowTest.lastUserPrompt).assets[0].sources.map(source => source.url), displayed.map(source => source.url));
+  const trace = events.find(frame => frame.agent === "Evidence search");
+  assert.match(trace.title, /AgentKey added 5 linked headlines/);
+  assert.match(trace.detail, /Serper\/searchNews, yfinance\/getChart/);
+  const persisted = captures.research.filter(row => row.table === "research_sources").flatMap(row => row.rows);
+  assert.ok(agentKey.every(source => persisted.some(row => row.url === source.url)));
+});
+
 test("provider outage produces a source-only research result and blocks trade handoff", async t => {
   globalThis.flowTest.aiUnavailable = true;
   t.after(() => { globalThis.flowTest.aiUnavailable = false; });
