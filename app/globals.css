@@ -2146,3 +2146,7 @@ button.primary-link,.primary-link,.nw-run-button,.strategy-run-button {
 
 :root:is([data-theme="daylight"],[data-theme="white"]) .briefs-page .filter-tabs button:not(.selected),
 :root:is([data-theme="daylight"],[data-theme="white"]) .briefs-page .library-count { color:#596960; }
+
+.research-queue-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
+.research-queue-metrics dt{font-size:13px;color:var(--muted)}
+.research-queue-metrics dd{margin:4px 0 0;font-variant-numeric:tabular-nums}
