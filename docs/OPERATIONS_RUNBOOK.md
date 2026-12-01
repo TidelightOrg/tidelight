@@ -67,3 +67,11 @@ Record gaps as follow-up work with an owner and due date. A tabletop demonstrate
 ### Research provider health telemetry
 
 Provider routing reads recent health events with a 300 ms deadline. If the store is unavailable or the read does not settle, routing keeps the configured provider order. Health-event writes have a 1.5 second deadline and cannot prevent a research result from saving. The deadline also aborts the store request; a transport that ignores cancellation may still finish later, so these events are operational observations rather than a transactional audit log.
+
+Open **Operator → Provider health** to run the free AgentKey account check. It reports whether credits remain and shows the most recent recorded Google News and Yahoo Finance health checks. A missing timestamp means AgentKey provided no usable probe time. The check shares the existing allowance of two provider diagnostics per operator per hour. A successful account check confirms account access and recorded health. Verify an actual catalog execution separately.
+
+### Research queue capacity pilot
+
+Production defaults to one claim per scheduled tick. Compare one and two claims in an isolated preview backed by a separate queue and an approved provider budget. Use the same 30-job workload for three trials at each setting. Record successful completions per elapsed worker minute, p95 tick duration, provider throttling, duplicate completions, cancellation outcomes, and lease recovery. The Provider health page reports the queue backlog and completion latency for the active environment.
+
+Enable two claims with `TIC_RESEARCH_CLAIMS_PER_TICK=2` after the trials reach at least 1.5× successful completions per worker minute, keep p95 tick duration below 40 seconds, and show zero duplicate completions, lease or cancellation regressions, and increases in provider throttling. Restore the setting to one if any of those limits are breached.

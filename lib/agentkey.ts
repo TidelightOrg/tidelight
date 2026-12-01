@@ -161,6 +161,10 @@ export class AgentKeyClient {
     if (!name.trim() || name.length > 200) throw new AgentKeyError("protocol");
     return this.callTool("execute_tool", { name, params });
   }
+
+  checkAccount(): Promise<unknown> {
+    return this.callTool("execute_tool", { name: "agentkey_account", params: {} });
+  }
 }
 
 export function configuredAgentKey(timeoutMs?: number, totalBudgetMs?: number): AgentKeyClient | null {
