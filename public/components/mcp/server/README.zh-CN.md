@@ -14,7 +14,7 @@ English version: [README.md](README.md)
 ## 安装
 
 ```sh
-npm install --global @tidelight/mcp@0.1.2
+npm install --global @tidelight/mcp@0.1.3
 ```
 
 请使用 Node.js 22 或更高版本。创建项目 API 密钥时，只授予客户端所需的权限范围。
@@ -78,12 +78,12 @@ tidelight-mcp
 官方容器镜像根据本仓库的 MCP server 源码构建，并发布到 GitHub Container Registry。该镜像与 npm 软件包使用相同的 stdio bridge；API 密钥仅在运行时提供，不会写入镜像。
 
 ```sh
-docker pull ghcr.io/tidelightorg/tidelight-mcp:0.1.2
+docker pull ghcr.io/tidelightorg/tidelight-mcp:0.1.3
 export TIDELIGHT_API_KEY='YOUR_TIDELIGHT_PROJECT_KEY'
-docker run --rm -i -e TIDELIGHT_API_KEY ghcr.io/tidelightorg/tidelight-mcp:0.1.2
+docker run --rm -i -e TIDELIGHT_API_KEY ghcr.io/tidelightorg/tidelight-mcp:0.1.3
 ```
 
-请使用带有 `market:read`、`research:run` 或两者权限范围的项目密钥。对于支持 Docker stdio MCP server 的客户端，请将 `docker` 设为命令，并传入 `run`、`--rm`、`-i`、`-e`、`TIDELIGHT_API_KEY` 和 `ghcr.io/tidelightorg/tidelight-mcp:0.1.2` 作为参数；密钥应保存在客户端受保护的环境中。为确保部署可复现，请固定版本标签；`latest` 跟踪最近的主分支构建。
+请使用带有 `market:read`、`research:run` 或两者权限范围的项目密钥。对于支持 Docker stdio MCP server 的客户端，请将 `docker` 设为命令，并传入 `run`、`--rm`、`-i`、`-e`、`TIDELIGHT_API_KEY` 和 `ghcr.io/tidelightorg/tidelight-mcp:0.1.3` 作为参数；密钥应保存在客户端受保护的环境中。为确保部署可复现，请固定版本标签；`latest` 跟踪最近的主分支构建。
 
 镜像支持 `linux/amd64` 和 `linux/arm64`。
 
@@ -112,4 +112,4 @@ docker run --rm -i -e TIDELIGHT_API_KEY ghcr.io/tidelightorg/tidelight-mcp:0.1.2
 
 版本变更遵循 SemVer。软件包源码和所含文档采用 Apache-2.0 许可证。请查看此目录中的 LICENSE 和 NOTICE。该授权仅适用于此软件包，不适用于专有应用、后端或主仓库中的其他路径。不要在示例、日志、问题报告或源代码管理中加入密钥。
 
-请查看[托管 MCP 连接指南](https://dev.tidelight.app#mcp)和[软件包状态](https://tidelight.app/developers/packages)。npm 软件包已发布，版本为 0.1.2。软件包发布不代表已获得任何特定客户端的认证。
+请查看[托管 MCP 连接指南](https://dev.tidelight.app#mcp)和[软件包状态](https://tidelight.app/developers/packages)。npm 软件包已发布，版本为 0.1.3。软件包发布不代表已获得任何特定客户端的认证。

@@ -8,9 +8,7 @@
 
 ---
 
-The official Tidelight command-line client for supported API v1 workflows. Install globally with `npm install --global @tidelight/cli@0.1.2`.
-
-The npm release `0.1.2` predates `research agentkey`. After building the source CLI below, run the example from `packages/cli`.
+The official Tidelight command-line client for supported API v1 workflows. Install globally with `npm install --global @tidelight/cli@0.1.3`.
 
 ## Local source setup
 

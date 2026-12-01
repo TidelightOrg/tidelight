@@ -9,7 +9,7 @@
 
 本 React 软件包提供类型化 Hook，以及适用于 Tidelight 市场和研究工作流的易访问、可主题化 UI 辅助组件。它封装官方 SDK 的类型化方法，不会重复实现 API 请求、授权、计费或研究逻辑。
 
-安装：`npm install @tidelight/react@0.1.2 @tidelight/sdk@0.1.2 react react-dom`
+安装：`npm install @tidelight/react@0.1.3 @tidelight/sdk@0.1.3 react react-dom`
 
 ## 本地开发
 

@@ -14,7 +14,7 @@ The package forwards MCP discovery and tool calls from stdio-only clients to the
 ## Install
 
 ```sh
-npm install --global @tidelight/mcp@0.1.2
+npm install --global @tidelight/mcp@0.1.3
 ```
 
 Use Node.js 22 or later. Create a project API key with only the scopes the client needs.
@@ -79,12 +79,12 @@ AgentKey research invokes at most two discovered read-only tools with verified c
 The official container image is built from this repository's MCP server source and published to GitHub Container Registry. It uses the same stdio bridge as the npm package; the API key is supplied at runtime and is never baked into the image.
 
 ```sh
-docker pull ghcr.io/tidelightorg/tidelight-mcp:0.1.2
+docker pull ghcr.io/tidelightorg/tidelight-mcp:0.1.3
 export TIDELIGHT_API_KEY='YOUR_TIDELIGHT_PROJECT_KEY'
-docker run --rm -i -e TIDELIGHT_API_KEY ghcr.io/tidelightorg/tidelight-mcp:0.1.2
+docker run --rm -i -e TIDELIGHT_API_KEY ghcr.io/tidelightorg/tidelight-mcp:0.1.3
 ```
 
-Use a scoped project key with `market:read`, `research:run`, or both. For an MCP client that supports Docker-backed stdio servers, configure `docker` as the command, `run`, `--rm`, `-i`, `-e`, `TIDELIGHT_API_KEY`, and `ghcr.io/tidelightorg/tidelight-mcp:0.1.2` as arguments, with the key held in the client's protected environment. Pin a version tag for reproducible deployments; `latest` tracks the most recent main-branch build.
+Use a scoped project key with `market:read`, `research:run`, or both. For an MCP client that supports Docker-backed stdio servers, configure `docker` as the command, `run`, `--rm`, `-i`, `-e`, `TIDELIGHT_API_KEY`, and `ghcr.io/tidelightorg/tidelight-mcp:0.1.3` as arguments, with the key held in the client's protected environment. Pin a version tag for reproducible deployments; `latest` tracks the most recent main-branch build.
 
 The image supports `linux/amd64` and `linux/arm64`.
 
@@ -113,4 +113,4 @@ The protocol server is exported from the package root. The local-to-remote bridg
 
 Version changes follow SemVer. The package source and included documentation are licensed under Apache-2.0. See LICENSE and NOTICE in this directory. The grant applies only to this package, not the proprietary application/backend or other mother-repository paths. Do not include keys in examples, logs, issue reports, or source control.
 
-See the [hosted MCP connection guide](https://dev.tidelight.app#mcp) and [package status](https://tidelight.app/developers/packages). The npm package is published at version 0.1.2. Client-specific certification is not implied by package publication.
+See the [hosted MCP connection guide](https://dev.tidelight.app#mcp) and [package status](https://tidelight.app/developers/packages). The npm package is published at version 0.1.3. Client-specific certification is not implied by package publication.

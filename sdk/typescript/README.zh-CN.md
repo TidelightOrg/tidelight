@@ -9,12 +9,10 @@
 
 官方 TypeScript / JavaScript 客户端支持代币化股票行情列表、异步公司研究任务、同步 AgentKey 研究、研究 Webhook 和只读公开决策胶囊验证。客户端保留数据提供方来源与 API 错误上下文，并采用有界轮询、超时和重试。
 
-npm 发布版 `0.1.2` 早于 `researchWithAgentKey` 和公开决策胶囊验证功能。使用下方的源码构建来调用这些方法，或使用具有相应权限的密钥调用[托管 AgentKey API](https://dev.tidelight.app/#agentkey)。
-
 ## 安装
 
 ```sh
-npm install @tidelight/sdk@0.1.2
+npm install @tidelight/sdk@0.1.3
 ```
 
 请将项目 API 密钥保存在可信的服务器端代码中。切勿将密钥暴露在浏览器打包文件或客户端应用中。

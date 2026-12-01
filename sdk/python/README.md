@@ -10,12 +10,10 @@
 
 The official Python client supports tokenized-equity market listings, asynchronous company research jobs, synchronous AgentKey research, research webhooks, and read-only public Decision Capsule verification. It preserves provider provenance, stable error codes, and request IDs while applying bounded timeouts and retries.
 
-The PyPI release `0.1.2` predates `research_with_agentkey` and public Decision Capsule verification. Use the [source build](#build-and-test-from-source) for these methods or call the [hosted AgentKey API](https://dev.tidelight.app/#agentkey) with a scoped key.
-
 ## Install
 
 ```sh
-python -m pip install tidelight==0.1.2
+python -m pip install tidelight==0.1.3
 ```
 
 Keep the project API key in trusted server code. Market calls require `market:read`; research calls require `research:run`; webhook calls require `alerts:manage`.
