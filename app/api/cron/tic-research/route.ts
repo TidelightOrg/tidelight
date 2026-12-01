@@ -15,11 +15,7 @@ function authorize(request: Request) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-async function handleStatusCheck(request: Request) {
-  if (!authorize(request)) return NextResponse.json({ error: "Unauthorized research worker." }, { status: 401, headers: { "Cache-Control": "no-store" } });
-  let admin: ReturnType<typeof createAdminClient>;
-  try { admin = createAdminClient(); }
-  catch { return NextResponse.json({ error: "The research worker is not configured." }, { status: 503, headers: { "Cache-Control": "no-store" } }); }
+async function processResearchJob(admin: ReturnType<typeof createAdminClient>) {
   let claim: Awaited<ReturnType<typeof admin.rpc>>;
   try { claim = await admin.rpc("claim_tic_research_job"); }
   catch {
@@ -60,6 +56,30 @@ async function handleStatusCheck(request: Request) {
       return NextResponse.json({ claimed: true, completed: false, error: "failure_state_unavailable" }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
   }
+}
+
+async function handleStatusCheck(request: Request) {
+  const headers = { "Cache-Control": "no-store" };
+  if (!authorize(request)) return NextResponse.json({ error: "Unauthorized research worker." }, { status: 401, headers });
+  let admin: ReturnType<typeof createAdminClient>;
+  try { admin = createAdminClient(); }
+  catch { return NextResponse.json({ error: "The research worker is not configured." }, { status: 503, headers }); }
+  if (process.env.TIC_RESEARCH_CLAIMS_PER_TICK !== "2") return processResearchJob(admin);
+
+  const outcomes = await Promise.allSettled([1, 2].map(async () => {
+    const response = await processResearchJob(admin);
+    const result = await response.json() as { claimed?: boolean; completed?: boolean };
+    return { status: response.status, claimed: result.claimed === true, completed: result.completed === true };
+  }));
+  const results = outcomes.flatMap(outcome => outcome.status === "fulfilled" ? [outcome.value] : []);
+  const rejected = outcomes.length - results.length;
+  const failures = rejected + results.filter(result => result.status >= 400).length;
+  const unavailable = rejected > 0 || results.some(result => result.status >= 500);
+  return NextResponse.json({
+    claimed: results.filter(result => result.claimed).length,
+    completed: results.filter(result => result.completed).length,
+    failures,
+  }, { status: unavailable ? 503 : failures ? 409 : 200, headers });
 }
 
 export const GET = (request: Request) => withStatusWorkerHeartbeat("research_job_processing", () => handleStatusCheck(request));
