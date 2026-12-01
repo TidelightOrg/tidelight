@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { searchSavedBriefs } from "@/app/briefs/actions";
+import { usePathname } from "next/navigation";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { restoreSavedBriefs, searchSavedBriefs } from "@/app/briefs/actions";
+import { useBriefReturn } from "@/app/ui/brief-return-provider";
 import { useLanguage } from "@/app/ui/language-provider";
-import { briefFilters, briefLibraryHref, briefSearchLimit, type BriefResults, type SavedBrief } from "@/lib/saved-briefs";
+import { briefFilters, briefLibraryHref, briefSearchLimit, type BriefResults, type BriefSearch, type SavedBrief } from "@/lib/saved-briefs";
 
 const pageSize = 6;
 
@@ -15,9 +17,10 @@ function briefStatusLabel(status: string) {
   return "Status unavailable";
 }
 
-function BriefCards({ runs }: { runs: SavedBrief[] }) {
+function BriefCards({ runs, search, target }: { runs: SavedBrief[]; search: BriefSearch; target?: string }) {
   const { language, translate } = useLanguage();
-  const [visible, setVisible] = useState(pageSize);
+  const navigation = useBriefReturn();
+  const [visible, setVisible] = useState(() => Math.max(pageSize, Math.ceil((runs.findIndex(run => run.id === target) + 1) / pageSize) * pageSize));
   const date = new Intl.DateTimeFormat(language === "zh-CN" ? "zh-CN" : "en-US", { dateStyle: "medium", timeZone: "UTC" });
   return <>
     <div className="briefs-grid" id="saved-brief-history">
@@ -29,7 +32,10 @@ function BriefCards({ runs }: { runs: SavedBrief[] }) {
         <h2>{run.question}</h2>
         {run.preview ? <p>{run.preview}</p> : null}
         <div className="briefs-actions">
-          <Link prefetch={false} href={`/decisions/${encodeURIComponent(run.id)}`}>{translate("Open decision record")} <span aria-hidden="true">↗</span></Link>
+          <Link prefetch={false} href={`/decisions/${encodeURIComponent(run.id)}`}
+            data-brief-record={run.id} onNavigate={() => navigation?.open({ runId: run.id, search, scrollY: window.scrollY })}>
+            {translate("Open decision record")} <span aria-hidden="true">↗</span>
+          </Link>
           {run.canRunAgain ? <Link prefetch={false} href={`/flow?question=${encodeURIComponent(run.question)}`}>{translate("Run again")}</Link> : null}
         </div>
       </article>)}
@@ -42,6 +48,38 @@ function BriefCards({ runs }: { runs: SavedBrief[] }) {
 }
 
 export default function BriefLibrary({ initial }: { initial: BriefResults }) {
+  const navigation = useBriefReturn();
+  const pathname = usePathname();
+  const { translate } = useLanguage();
+  const [restoring, setRestoring] = useState(false);
+  const [returned, setReturned] = useState<{ results: BriefResults; target: string; scrollY: number; visit: number } | null>(null);
+
+  useEffect(() => {
+    if (pathname !== "/briefs" || !navigation?.ownerId) return;
+    const ownerId = navigation.ownerId;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      const previous = navigation.take();
+      if (!previous) return;
+      setRestoring(true);
+      const results = await restoreSavedBriefs(ownerId, previous.runId, previous.search)
+        .catch((): BriefResults => ({ kind: "error", search: previous.search }));
+      if (active) {
+        setReturned(value => ({ results, target: previous.runId, scrollY: previous.scrollY, visit: (value?.visit ?? 0) + 1 }));
+        setRestoring(false);
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [navigation, pathname]);
+
+  if (restoring) return <p role="status" className="briefs-count">{translate("Searching saved briefs…")}</p>;
+  return <BriefLibraryForm key={returned?.visit ?? 0} initial={returned?.results ?? initial} target={returned?.target} scrollY={returned?.scrollY} />;
+}
+
+function BriefLibraryForm({ initial, target, scrollY }: { initial: BriefResults; target?: string; scrollY?: number }) {
   const { translate } = useLanguage();
   const [results, submit, pending] = useActionState(searchSavedBriefs, initial, briefLibraryHref(initial.search.before));
   const [term, setTerm] = useState(initial.search.term);
@@ -53,18 +91,35 @@ export default function BriefLibrary({ initial }: { initial: BriefResults }) {
   const earlier = ready ? results.earlier : null;
   const count = ready ? results.runs.length : 0;
   const resultCount = count === 1 ? "1 brief on this page" : `${count} briefs on this page`;
+  const library = useRef<HTMLElement>(null);
+  const resultsFocus = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      const link = library.current?.querySelector<HTMLAnchorElement>(`[data-brief-record="${CSS.escape(target)}"]`);
+      if (link) {
+        window.scrollTo({ top: scrollY ?? 0, behavior: "instant" });
+        link.focus({ preventScroll: true });
+        link.scrollIntoView({ block: "nearest" });
+      } else {
+        resultsFocus.current?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [scrollY, target]);
 
   if (results.kind === "signed-out") return <section className="briefs-state">
     <h2>{translate("Sign in to view your saved briefs.")}</h2>
     <Link className="primary-link" href={`/login?next=${encodeURIComponent(briefLibraryHref(initial.search.before))}`}>{translate("Sign in to continue")} <span aria-hidden="true">↗</span></Link>
   </section>;
 
-  if (ready && !results.runs.length && !filtered && !search.before && !initial.search.before) return <section className="briefs-state">
+  if (!target && ready && !results.runs.length && !filtered && !search.before && !initial.search.before) return <section className="briefs-state">
     <h2>{translate("No saved briefs yet.")}</h2>
     <Link href="/research">{translate("Go to research desk")} <span aria-hidden="true">↗</span></Link>
   </section>;
 
-  return <section className="briefs-library" aria-label={translate("Saved briefs")}>
+  return <section className="briefs-library" aria-label={translate("Saved briefs")} ref={library}>
     <form className="briefs-toolbar" role="search" aria-label={translate("Saved briefs")} action={submit}>
       <input name="term" type="search" value={term} onChange={event => setTerm(event.target.value)} maxLength={briefSearchLimit}
         placeholder={translate("Search saved briefs")} aria-label={translate("Search saved briefs")} />
@@ -76,11 +131,11 @@ export default function BriefLibrary({ initial }: { initial: BriefResults }) {
       </select>
       <button type="submit" disabled={pending}>{translate("Search")}</button>
     </form>
-    <div role="status" className="briefs-count">
-      {pending ? translate("Searching saved briefs…") : count ? translate(resultCount) : null}
+    <div role="status" className="briefs-count" tabIndex={-1} ref={resultsFocus}>
+      {pending ? translate("Searching saved briefs…") : count ? translate(resultCount) : target ? translate(ready ? "No matching briefs." : "Saved briefs could not be loaded.") : null}
     </div>
     {ready && results.runs.length
-      ? <BriefCards key={JSON.stringify(search)} runs={results.runs} />
+      ? <BriefCards key={JSON.stringify(search)} runs={results.runs} search={search} target={target} />
       : <section className="briefs-state">
           <h2 role={ready ? undefined : "alert"}>{translate(!ready ? "Saved briefs could not be loaded." : search.before ? "No more saved briefs." : "No matching briefs.")}</h2>
           {!ready ? <form action={submit}>

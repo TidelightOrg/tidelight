@@ -20,13 +20,16 @@ function previewText(summary: unknown) {
   return compact.length > 320 ? `${Array.from(compact).slice(0, 319).join("").trimEnd()}…` : compact;
 }
 
-export async function loadSavedBriefs(search: BriefSearch): Promise<BriefResults> {
+export async function loadSavedBriefs(search: BriefSearch, expectedOwnerId?: string): Promise<BriefResults> {
   try {
     const auth = await getServerAuthState();
     if (!auth.user) {
       const failed = auth.errorName && auth.errorName !== "AuthSessionMissingError" &&
         (auth.errorStatus === null || auth.errorStatus === 429 || auth.errorStatus >= 500);
       return { kind: failed ? "error" : "signed-out", search };
+    }
+    if (expectedOwnerId !== undefined && auth.user.id !== expectedOwnerId) {
+      return { kind: "signed-out", search: { term: "", status: "all", before: null } };
     }
 
     let query = createAdminClient().from("research_runs")
