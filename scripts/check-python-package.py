@@ -100,7 +100,7 @@ def main() -> None:
         subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", "--target", str(install), str(wheel)], check=True, stdout=subprocess.DEVNULL)
         env = {**os.environ, "PYTHONPATH": str(install), "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
         subprocess.run(
-            [sys.executable, "-c", "from tidelight import ApiError, Client, Instrument, InstrumentPage, ResearchJob; print('installed wheel imports passed')"],
+            [sys.executable, "-c", "from tidelight import ApiError, Client, Instrument, InstrumentPage, ResearchJob; assert callable(Client.research_with_agentkey); print('installed wheel imports passed')"],
             check=True,
             env=env,
         )

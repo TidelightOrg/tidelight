@@ -94,6 +94,8 @@ jobs:
         run: |
           PYTHONPATH=sdk/python/src python -m unittest discover -s sdk/python/tests -v
           python scripts/check-python-package.py sdk/python "$RUNNER_TEMP/tidelight-candidate/python"
+      - name: Smoke-test isolated package consumers
+        run: npm run test:package-consumers
       - name: Create provenance note and checksum manifest
         env:
           CANDIDATE_VERSION: ${{ inputs.version }}

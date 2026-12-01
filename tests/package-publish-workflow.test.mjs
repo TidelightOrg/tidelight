@@ -9,6 +9,9 @@ test("package publisher is a manual main-branch workflow with protected release 
   assert.ok(workflow.on.workflow_dispatch);
   assert.deepEqual(workflow.permissions, { contents: "read" });
   assert.match(source, /PUBLISH OFFICIAL PACKAGES/);
+  assert.equal(workflow.on.workflow_dispatch.inputs.candidate_sha.required, true);
+  assert.equal(workflow.on.workflow_dispatch.inputs.candidate_run_id.required, true);
+  assert.match(source, /\.head_sha == \$sha and \.head_branch == "main" and \.conclusion == "success"/);
   assert.match(source, /github\.ref == 'refs\/heads\/main'/);
   assert.match(source, /actions\/upload-artifact@v4/);
   assert.match(source, /actions\/download-artifact@v4/);

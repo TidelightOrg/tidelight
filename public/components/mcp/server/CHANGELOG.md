@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
 
+- Document AgentKey research through the hosted scope-filtered tool list.
 - Add a read-only tool for retrieving owner-published Decision Capsules using a public bearer token.
 
 ## 0.1.2

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- Add the `tidelight research agentkey` command with optional ticker and JSON output.
+- Add unauthenticated public Decision Capsule verification.
+
 ## 0.1.2
 
 - Publish the current tested CLI with aligned install and compatibility guidance.

@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
 
+- Add synchronous AgentKey research with tool and source provenance and no automatic retry.
 - Add unauthenticated public Decision Capsule retrieval and local SHA-256 verification.
 - Add a read-only public capsule method to the authenticated client.
 - Retry interrupted public capsule response downloads and normalize string error responses.
