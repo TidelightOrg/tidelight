@@ -100,10 +100,18 @@ function SavedAnalysis({ analysis }: { analysis: DecisionRecordAnalysis }) {
 }
 
 function SourceCapture({ source, showExcerpt = false }: { source: DecisionRecordSource; showExcerpt?: boolean }) {
+  const discoveryLabels = {
+    AgentKey: "Found via AgentKey",
+    "Public feeds": "Found via public feeds",
+    "Issuer primary source": "Issuer primary source",
+    "Official source": "Official source",
+    "Independent reporting": "Independent reporting",
+  };
   return <>
     <span className="decision-record-meta">
       {source.publisher ? <span>{source.publisher}</span> : null}
       <span>{{ web: "Web source", filing: "Filing", market_data: "Market data", user_note: "User note" }[source.sourceType]}</span>
+      {source.discoveredVia?.map(method => <span key={method}>{discoveryLabels[method]}</span>)}
       {source.publishedAt ? <time dateTime={source.publishedAt}>Published {when(source.publishedAt)}</time> : <span>Publication date unavailable</span>}
       <time dateTime={source.retrievedAt}>Captured {when(source.retrievedAt)}</time>
     </span>
