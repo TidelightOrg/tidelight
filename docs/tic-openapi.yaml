@@ -400,7 +400,9 @@ components:
               type: object
               required: [query_count, lookback_days, retrieved_at, returned_items, publishers]
               properties:
-                query_count: { type: integer, minimum: 0 }
+                query_count: { type: integer, minimum: 0, description: Number of attempted public RSS feed requests. }
+                public_feed_requests_succeeded: { type: integer, minimum: 0, description: Public feed requests completed successfully, including valid feeds without matching results. }
+                public_feed_requests_failed: { type: integer, minimum: 0, description: Public feed requests that could not be read. }
                 lookback_days: { type: integer, const: 30 }
                 retrieved_at: { type: string, format: date-time }
                 returned_items: { type: integer, minimum: 0 }

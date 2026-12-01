@@ -43,6 +43,7 @@ async function rss(url: URL): Promise<FlowEvidence[]> {
   if (!response.ok) throw new Error(`http-${response.status}`);
   const xml = await readTextBounded(response, 750_000);
   if (!xml) throw new Error("feed-too-large");
+  if (!/<rss(?:\s|>)/i.test(xml) || !/<\/rss\s*>/i.test(xml)) throw new Error("invalid-rss");
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 30).flatMap(match => {
     const item = match[1], title = field(item, "title"), link = field(item, "link");
     if (!title || !link.startsWith("https://")) return [];
@@ -189,6 +190,10 @@ export function buildIssuerNewsQueries(ticker: string, issuer: string, question 
   ];
 }
 export async function gatherIssuerEvidence(ticker: string, issuer: string, question = "", onOmittedUrl?: () => void): Promise<FlowEvidence[]> {
+  return (await gatherIssuerEvidenceWithCoverage(ticker, issuer, question, onOmittedUrl)).items;
+}
+
+export async function gatherIssuerEvidenceWithCoverage(ticker: string, issuer: string, question = "", onOmittedUrl?: () => void) {
   const name = issuerNames[ticker] ?? issuer;
   const context = historicalSearchContext(question);
   const queries = buildIssuerNewsQueries(ticker, issuer, question);
@@ -241,7 +246,12 @@ export async function gatherIssuerEvidence(ticker: string, issuer: string, quest
   const primaryCandidates = ranked.filter(item => primaryIssuerHosts[ticker]?.some(host => item.publisher.toLowerCase().includes(host.split(".")[0])) || item.publisher.toLowerCase().includes(name.toLowerCase())).slice(0, 6);
   const enriched = await Promise.all(primaryCandidates.map(item => readPrimaryIssuerArticle(ticker, item)));
   const enrichedByUrl = new Map(primaryCandidates.map((item, index) => [item.url, enriched[index]]));
-  return ranked.map(item => enrichedByUrl.get(item.url) ?? item);
+  const failed = results.filter(result => result.status === "rejected").length;
+  return {
+    items: ranked.map(item => enrichedByUrl.get(item.url) ?? item),
+    succeeded: results.length - failed,
+    failed,
+  };
 }
 
 export function issuerEvidenceLookbackDays(question: string) {
