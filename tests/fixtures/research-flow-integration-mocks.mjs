@@ -16,6 +16,7 @@ export const aiJsonWithFallback = async (messages) => {
   if (globalThis.flowTest.aiUnavailable) throw new Error("fixture-provider-outage");
   const text = messages.map((message) => message.content).join(" ");
   globalThis.flowTest.lastPrompt = text;
+  globalThis.flowTest.lastUserPrompt = messages.at(-1)?.content;
   if (/FOMC/.test(text)) return { assets: [{
     ticker: "MACRO",
     summary: "The Federal Reserve maintained the target range in its September 2026 decision. The supplied official source states the decision; Reuters reports economist expectations as context. The sources do not establish the next policy move.",
@@ -71,7 +72,7 @@ export const classifyMacroQuestion = (question) => /FOMC/i.test(question) ? "mon
 export const buildMacroNewsQueries = () => ["site:federalreserve.gov FOMC", "FOMC Reuters"];
 export const macroResearchLookbackDays = () => 365;
 export const gatherMacroEvidence = async () => { globalThis.flowTest.macroCalls++; return globalThis.flowTest.macroRows; };
-export const agentKeyIssuerResearch = async () => ({ state: "unsupported", sources: [], context: "", tools: [] });
+export const agentKeyIssuerResearch = async () => globalThis.flowTest.agentKeyFixture ?? ({ state: "unsupported", sources: [], context: "", tools: [] });
 export const getSecCompanyResearch = async (ticker) => ({
   ticker,
   cik: "0000000001",

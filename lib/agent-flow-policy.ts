@@ -5,6 +5,12 @@ export type FlowStance = "bullish" | "bearish" | "mixed" | "unclear";
 export type FlowEvidencePoint = { text: string; citedUrls: string[] };
 export type FlowAssessment = { summary: string; stance: FlowStance; confidence: number; confidenceCapped?: boolean; citedUrls: string[]; supportingEvidence: FlowEvidencePoint[]; counterEvidence: FlowEvidencePoint[]; risks: string[]; nextCheck: string };
 
+export function limitFlowSources<T extends FlowSource>(ranked: readonly T[], limit: number): T[] {
+  const agentKey = new Set(ranked.filter(source => source.via === "AgentKey").slice(0, Math.min(limit, 5)));
+  let otherSlots = limit - agentKey.size;
+  return ranked.filter(source => agentKey.has(source) || otherSlots-- > 0);
+}
+
 export function buildFlowInstrumentDefinitions(snapshots: Array<{
   ticker: string;
   issuer: string;
