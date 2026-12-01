@@ -45,8 +45,12 @@
 .briefs-state { align-items: flex-start; }
 .briefs-more { justify-self: center; }
 .briefs-page :is(a, button, input, select):focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.briefs-count:focus { outline: 2px solid var(--text); outline-offset: 3px; }
+.briefs-actions a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
 @media (max-width: 600px) {
   .briefs-toolbar input { flex-basis: 100%; }
+  .briefs-toolbar select { flex: 1; min-width: 0; }
+  .briefs-toolbar :is(input, select, button) { min-height: 44px; }
 }
 
 .briefs-pagination { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block-start: 20px; }
