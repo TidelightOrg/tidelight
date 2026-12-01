@@ -1,4 +1,5 @@
 import Link from "next/link";
+import AgentKeyAccountCheck from "@/app/ui/agentkey-account-check";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getServerUser } from "@/lib/supabase/auth-user";
@@ -68,6 +69,7 @@ export default async function ProviderHealthPage() {
         <p className="settings-footnote">Latency sample: {queue.sample} successful jobs in the last 24 hours, up to the latest 200.</p>
       </> : <p role="status">Research queue measurements are temporarily unavailable.</p>}
     </section>
+    <AgentKeyAccountCheck />
     {error ? <div className="action-error" role="status">Provider health data is not available. Confirm the latest Supabase migration has been applied.</div> : null}
     <section className="settings-layout" aria-label="Provider health summary">
       <article className="settings-card"><div className="eyebrow small-eyebrow">RECORDED ATTEMPTS · 30 DAYS</div><h2>{total.toLocaleString()}</h2><p>New measurements start when the application update is deployed.</p></article>
