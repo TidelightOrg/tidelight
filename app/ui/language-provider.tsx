@@ -131,6 +131,7 @@ export function LanguageProvider({ children, initialLanguage }: { children: Reac
     const translateAttributes = (element: Element) => {
       const textInput = element instanceof HTMLInputElement && !["button", "submit", "reset"].includes(element.type);
       for (const name of watchedAttributes) {
+        if (name === "value" && (!(element instanceof HTMLInputElement) || textInput || element.hasAttribute("name"))) continue;
         if (textInput && !["aria-label", "aria-description", "title"].includes(name)) continue;
         if (!element.hasAttribute(name)) continue;
         const current = element.getAttribute(name) ?? "";
