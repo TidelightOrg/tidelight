@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
+import { readFile } from "node:fs/promises";
+import YAML from "yaml";
 
 const mockedModules = {
   "server-only": "",
@@ -15,6 +17,16 @@ const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
 } });
 const { buildCompanySnapshot } = await import("../lib/tic/research-snapshot.ts");
 hooks.deregister();
+
+test("feed counts remain optional integer schema fields in the OpenAPI contract", async () => {
+  const yaml = await readFile(new URL("../docs/tic-openapi.yaml", import.meta.url), "utf8");
+  const { coverage } = YAML.parse(yaml).components.schemas.CompanySnapshot.properties.evidence.properties;
+  for (const key of ["public_feed_requests_succeeded", "public_feed_requests_failed"]) {
+    assert.deepEqual(Object.keys(coverage.properties[key]).sort(), ["description", "minimum", "type"]);
+    assert.equal(coverage.properties[key].type, "integer");
+    assert.ok(!coverage.required.includes(key));
+  }
+});
 
 test("snapshot counts the projected evidence and retains AgentKey provenance at the cap", () => {
   const source = (index, via = "Public feeds") => ({
