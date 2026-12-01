@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+const mockedModules = {
+  "server-only": "",
+  "@/lib/bitget-market": "export const STOCK_PERP_UNIVERSE = ['NVDAUSDT']; export function getBitgetMarketUniverse() {} export function getBitgetStockPerp() {}",
+  "@/lib/agent-flow-sources": "export function gatherIssuerEvidenceWithCoverage() {}",
+  "@/lib/agentkey-flow-sources": "export function agentKeyIssuerEvidence() {}",
+  "@/lib/instrument-identity": "export function canonicalKindForMarketAsset() {}",
+};
+const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
+  if (Object.hasOwn(mockedModules, specifier)) return { url: `data:text/javascript,${encodeURIComponent(mockedModules[specifier])}`, shortCircuit: true };
+  return nextResolve(specifier, context);
+} });
+const { buildCompanySnapshot } = await import("../lib/tic/research-snapshot.ts");
+hooks.deregister();
+
+test("snapshot counts the projected evidence and retains AgentKey provenance at the cap", () => {
+  const source = (index, via = "Public feeds") => ({
+    title: `NVIDIA item ${index}`,
+    url: `https://source-${index}.example/nvidia`,
+    publisher: index < 2 ? `${"x".repeat(120)}${index}` : `Publisher ${index}`,
+    publishedAt: "2026-11-18T12:00:00Z",
+    snippet: "",
+    via,
+  });
+  const snapshot = buildCompanySnapshot({
+    ticker: "NVDA", assets: [], perpetual: null, generatedAt: 0,
+    feeds: { items: Array.from({ length: 40 }, (_, index) => source(index)), succeeded: 6, failed: 2 },
+    agentEvidence: [source(5, "AgentKey"), source(40, "AgentKey"), source(40, "AgentKey")],
+  });
+  const { items, coverage } = snapshot.evidence;
+  assert.equal(items.length, 40);
+  assert.deepEqual(items.filter(item => item.discovered_via === "AgentKey").map(item => item.url), [source(5).url, source(40).url]);
+  assert.equal(new Set(items.map(item => item.url)).size, 40);
+  assert.deepEqual(coverage, {
+    query_count: 8, public_feed_requests_succeeded: 6, public_feed_requests_failed: 2,
+    lookback_days: 30, returned_items: 40, publishers: 39, source_domains: 40,
+    retrieved_at: snapshot.generated_at,
+  });
+});

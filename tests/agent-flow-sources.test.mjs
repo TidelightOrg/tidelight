@@ -6,7 +6,7 @@ const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === "./agent-flow-policy") return nextResolve("./agent-flow-policy.ts", context);
   return nextResolve(specifier, context);
 } });
-const { buildIssuerNewsQueries, gatherIssuerEvidence, issuerEvidenceLookbackDays } = await import("../lib/agent-flow-sources.ts");
+const { buildIssuerNewsQueries, gatherIssuerEvidence, gatherIssuerEvidenceWithCoverage, issuerEvidenceLookbackDays } = await import("../lib/agent-flow-sources.ts");
 hooks.deregister();
 
 test("research builds eight complementary bounded discovery queries", () => {
@@ -22,6 +22,18 @@ test("company research reserves a query for the question's specific subject", ()
   assert.equal(queries.length, 5);
   assert.match(queries[0], /export.*restrictions.*china.*revenue/i);
   assert.ok(queries.some(query => /earnings|filing/.test(query)));
+});
+
+test("feed attempts distinguish an empty RSS response from an upstream error or invalid payload", async context => {
+  let requests = 0;
+  context.mock.method(globalThis, "fetch", async () => {
+    requests++;
+    if (requests === 1) return new Response("Unavailable", { status: 503 });
+    if (requests === 2) return new Response("<html>Upstream error</html>");
+    return new Response("<rss><channel></channel></rss>");
+  });
+  assert.deepEqual(await gatherIssuerEvidenceWithCoverage("NVDA", "NVIDIA"), { items: [], succeeded: 6, failed: 2 });
+  assert.equal(requests, 8);
 });
 
 test("dated fiscal-period questions add period terms and widen the search window without changing current research", () => {
