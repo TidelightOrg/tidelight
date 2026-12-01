@@ -56,3 +56,33 @@ test("authorization and upstream errors never echo credentials or response body"
   const client = new AgentKeyClient("private-secret", async () => new Response("private-secret", { status: 401 }));
   await assert.rejects(client.findTools("stocks"), error => error.message === "agentkey-unauthorized" && !error.message.includes("private-secret"));
 });
+
+test("SSE returns a split reply while the upstream stream stays open", { timeout: 2000 }, async () => {
+  let cancelled = false;
+  const bytes = new TextEncoder();
+  const transport = async (_url, init) => {
+    const { id, method } = JSON.parse(init.body);
+    if (method === "notifications/initialized") return new Response(null, { status: 202 });
+    if (method === "initialize") return Response.json({ jsonrpc: "2.0", id, result: {} });
+    const result = JSON.stringify({ jsonrpc: "2.0", id, result: { content: ["英伟达"] } });
+    const payload = bytes.encode(`data: ${result}\r\n\r\n`);
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.encode(": heartbeat\r\n\r\n"));
+        for (let offset = 0; offset < payload.length; offset += 2) controller.enqueue(payload.subarray(offset, offset + 2));
+      },
+      cancel() { cancelled = true; },
+    });
+    return new Response(stream, { headers: { "Content-Type": "text/event-stream" } });
+  };
+  assert.deepEqual(await new AgentKeyClient("fixture", transport).findTools("research NVDA"), { content: ["英伟达"] });
+  assert.equal(cancelled, true);
+});
+
+test("AgentKey rejects an oversized response by bytes", async () => {
+  const transport = async (_url, init) => {
+    const { id } = JSON.parse(init.body);
+    return Response.json({ jsonrpc: "2.0", id, result: "英".repeat(340_000) });
+  };
+  await assert.rejects(new AgentKeyClient("fixture", transport).findTools("research"), { code: "protocol" });
+});
