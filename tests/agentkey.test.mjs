@@ -57,6 +57,20 @@ test("authorization and upstream errors never echo credentials or response body"
   await assert.rejects(client.findTools("stocks"), error => error.message === "agentkey-unauthorized" && !error.message.includes("private-secret"));
 });
 
+test("upstream diagnostics keep only the operation and sanitized status", async () => {
+  const transport = async (_url, init) => {
+    const { id, method } = JSON.parse(init.body);
+    if (method === "notifications/initialized") return new Response(null, { status: 202 });
+    if (method === "initialize") return Response.json({ jsonrpc: "2.0", id, result: {} });
+    return new Response("private upstream body", { status: 429 });
+  };
+  const client = new AgentKeyClient("private-secret", transport);
+  const error = await client.findTools("NVDA research").catch(cause => cause);
+  assert.equal(error.code, "upstream");
+  assert.deepEqual(error.diagnostic, { operation: "find_tools", httpStatus: 429 });
+  assert.doesNotMatch(JSON.stringify(error), /private/);
+});
+
 test("SSE returns a split reply while the upstream stream stays open", { timeout: 2000 }, async () => {
   let cancelled = false;
   const bytes = new TextEncoder();
