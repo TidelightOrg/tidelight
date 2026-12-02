@@ -1,4 +1,4 @@
-.lead, .workflows, .markets {
+.lead, .workflows, .markets, .resources {
   width: min(100% - 2 * clamp(18px, 5vw, 72px), 1280px);
   margin-inline: auto;
 }
@@ -58,52 +58,51 @@
 }
 
 .feature {
-  position: relative;
-  isolation: isolate;
   display: grid;
-  align-content: end;
   min-width: 0;
-  min-height: clamp(290px, 27vw, 404px);
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 20px;
-  background: radial-gradient(ellipse at 62% 43%, #38645a 0%, #233a34 28%, #131e1c 70%, #111715 100%);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
 }
 
-.illustration { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
+.illustration {
+  position: relative;
+  height: clamp(210px, 20vw, 310px);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 58% 38%, #424949, #25292b 55%, #17191c);
+}
+
 .illustration img {
   position: absolute;
   width: auto;
-  height: 118%;
+  height: 154%;
   top: 2%;
-  right: 12%;
-  transform: rotate(8deg);
-  filter: drop-shadow(-18px 22px 18px #08110e61);
+  left: 55%;
+  transform: translateX(-50%) rotate(8deg);
+  filter: drop-shadow(-10px 12px 12px #0003);
 }
 
 .contours {
   position: absolute;
   width: 125%;
   aspect-ratio: 1;
-  top: 36%;
-  left: 53%;
-  transform: translate(-50%,-50%) rotate(-25deg) scaleY(.63);
+  top: 39%;
+  left: 51%;
+  transform: translate(-50%, -50%) rotate(-23deg) scaleY(.60);
   border-radius: 50%;
-  background: repeating-radial-gradient(ellipse at center, transparent 0 31px, #b6dec430 32px, transparent 33px 51px);
+  background: repeating-radial-gradient(ellipse at center, transparent 0 35px, #f4f5f53d 36px, transparent 37px 58px);
 }
 
 .example {
-  margin: 14px;
-  padding: 13px 16px;
+  padding: 14px 18px;
   display: flex;
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-  text-decoration: none;
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 11px;
+  border-top: 1px solid var(--line);
 }
 
 .example small, .workflows small {
@@ -115,18 +114,51 @@
 
 .example strong { display: block; margin-top: 3px; font: 600 clamp(15px, 1.4vw, 20px)/1.3 var(--display); }
 .example > :last-child { color: var(--mint); flex: none; }
-.workflows { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-block: 1px solid var(--line); }
-.workflows a { display: flex; align-items: flex-start; gap: 10px; padding: 21px 12px; text-decoration: none; color: var(--text); }
-.workflows a + a { border-inline-start: 1px solid var(--line); }
+.workflows {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding-block: 6px;
+  border-block: 1px solid var(--line);
+}
+.workflows a {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 17px 14px;
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--text);
+}
 .workflows strong { display: block; font: 600 15px/1.4 var(--display); }
-.workflowIcon { flex: none; margin-top: 2px; width: 19px; height: 19px; color: var(--mint); }
-.actions a:hover, .example:hover strong, .workflows a:hover strong, .markets a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.lead a:focus-visible, .workflows a:focus-visible, .markets a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.workflowIcon { width: 21px; height: 21px; color: var(--mint); }
+.workflows a:hover, .workflows a:focus-visible { background: var(--panel-2); }
+.actions a:hover, .feature:hover strong, .workflows a:hover strong, .markets a:hover, .resources a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.lead a:focus-visible, .workflows a:focus-visible, .markets a:focus-visible, .resources a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 :global(:root[data-theme="white"]) .intro h1 span,
 :global(:root[data-theme="white"]) .workflowIcon { color: #23624d; }
-:global(:root[data-theme="white"]) .feature { background: radial-gradient(ellipse at 65% 36%, #edfaf3 0%, #c1d8c8 47%, #a7c3ae 100%); }
-:global(:root[data-theme="white"]) .contours { background: repeating-radial-gradient(ellipse at center, transparent 0 31px, #386d5538 32px, transparent 33px 51px); }
+:global(:root[data-theme="white"]) .illustration {
+  background: radial-gradient(ellipse at 55% 35%, #fff 0%, #f4f5f6 48%, #e6e8ea 100%);
+}
+:global(:root[data-theme="white"]) .contours { background: repeating-radial-gradient(ellipse at center, transparent 0 35px, #363d4424 36px, transparent 37px 58px); }
+
+.resources {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.resources h2 { margin: 0; color: var(--text); font: 600 18px/1.3 var(--display); letter-spacing: -.025em; }
+.resources ul { display: flex; flex-wrap: wrap; gap: 0 22px; margin: 0; padding: 0; list-style: none; }
+.resources a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--text); font: 500 14px var(--font); text-decoration: none; }
+.resources a span { color: var(--muted); }
 
 .markets { display: flex; gap: 10px 18px; align-items: center; flex-wrap: wrap; padding-block: 14px; color: var(--text); }
 .markets h2 { font: 600 13px var(--font); margin: 0; }
@@ -136,7 +168,8 @@
 .catalog { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--text); font-size: 13px; text-underline-offset: 4px; }
 
 @media (max-width: 980px) and (min-width: 701px) {
-  .workflows a { flex-direction: column; }
+  .workflows { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .workflows a { grid-template-columns: auto minmax(0, 1fr); gap: 9px; }
 }
 
 @media (max-width: 700px) {
@@ -144,15 +177,14 @@
   .intro h1 { font-size: clamp(47px, 10vw, 68px); }
   .intro p { margin-top: 14px; }
   .actions { margin-top: 16px; }
-  .feature { min-height: 210px; }
-  .illustration img { height: 155%; top: -5%; right: 12%; }
-  .example { margin: 10px; padding: 9px 12px; }
-  .workflows { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .workflows a { padding: 12px 6px; }
-  .workflows a + a { border-inline-start: 0; }
-  .workflows a:nth-child(even) { border-inline-start: 1px solid var(--line); padding-inline-start: 12px; }
-  .workflows a:nth-child(n+3) { border-block-start: 1px solid var(--line); }
-  .workflows a:last-child { grid-column: 1/-1; }
+  .illustration { height: clamp(144px, 38vw, 210px); }
+  .illustration img { height: 165%; }
+  .example { padding: 11px 14px; }
+  .workflows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; }
+  .workflows a { grid-template-columns: auto minmax(0,1fr); gap: 8px; padding: 13px 5px; }
+  .workflowIcon { width: 17px; height: 17px; margin-top: 2px; }
+  .resources { display: grid; gap: 5px; }
+  .resources ul { gap: 0 15px; }
   .markets { column-gap: 10px; }
   .marketList { order: 1; width: 100%; }
 }

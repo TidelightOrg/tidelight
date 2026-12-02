@@ -15,18 +15,18 @@ export function LandingLead() {
       <p>{translate("Trace a company event from the first report to the evidence, market reaction, and risks that matter.")}</p>
       <div className={styles.actions}>
         <Link className={styles.primary} href="/research">{translate("Open research desk")} <span aria-hidden="true">→</span></Link>
-        <Link href="/use-cases">{translate("Explore use cases")}</Link>
+        <Link href="#method">{translate("The method")}</Link>
       </div>
     </div>
-    <div className={styles.feature}>
+    <Link className={styles.feature} prefetch={false} href={`/flow?question=${encodeURIComponent(earningsQuestion[language])}`}>
       <div className={styles.illustration} aria-hidden="true">
         <div className={styles.contours} />
         <Image src="/tide-hand.webp" alt="" width={430} height={645} sizes="(max-width: 700px) 220px, 300px" priority />
       </div>
-      <Link className={styles.example} prefetch={false} href={`/flow?question=${encodeURIComponent(earningsQuestion[language])}`}>
+      <div className={styles.example}>
         <span><small>{translate("Example question")}</small><strong>{translate("What changed after NVIDIA’s earnings?")}</strong></span>
         <NavigationTrail />
-      </Link>
-    </div>
+      </div>
+    </Link>
   </section>;
 }

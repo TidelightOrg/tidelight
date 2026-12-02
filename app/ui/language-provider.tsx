@@ -23,6 +23,13 @@ const messageTemplates = Object.entries(messages)
   });
 const watchedAttributes = ["aria-label", "aria-description", "placeholder", "title", "alt", "data-tooltip", "value"];
 
+const pendingAttribute = "data-localization-pending";
+
+export const localizeAfterHydration = {
+  [pendingAttribute]: "",
+  ref: (element: HTMLElement | null) => element?.removeAttribute(pendingAttribute),
+};
+
 function readLanguage(): Language {
   const cookieLanguage = document.cookie.split(";").some((part) => part.trim() === `${STORAGE_KEY}=zh-CN`)
     ? "zh-CN"
@@ -160,6 +167,8 @@ export function LanguageProvider({ children, initialLanguage }: { children: Reac
     };
 
     const localizeTree = (root: Node) => {
+      const element = root instanceof Element ? root : root.parentElement;
+      if (element?.closest(`[${pendingAttribute}]`)) return;
       if (root instanceof Text) {
         if (!root.parentElement?.closest("script,style,pre,code,textarea")) translateText(root);
         return;
@@ -167,7 +176,10 @@ export function LanguageProvider({ children, initialLanguage }: { children: Reac
       if (!(root instanceof Element || root instanceof Document)) return;
       if (root instanceof Element && root.closest("script,style,pre,code,textarea")) return;
       if (root instanceof Element) translateAttributes(root);
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+        acceptNode: node => node instanceof Element && node.hasAttribute(pendingAttribute)
+          ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+      });
       let current = walker.nextNode();
       while (current) {
         if (current instanceof Text) {
@@ -181,11 +193,14 @@ export function LanguageProvider({ children, initialLanguage }: { children: Reac
     observer = new MutationObserver((records) => {
       for (const record of records) {
         if (record.type === "characterData" && record.target instanceof Text) localizeTree(record.target);
-        else if (record.type === "attributes" && record.target instanceof Element) translateAttributes(record.target);
+        else if (record.type === "attributes" && record.target instanceof Element) {
+          if (record.attributeName === pendingAttribute) localizeTree(record.target);
+          else if (!record.target.closest(`[${pendingAttribute}]`)) translateAttributes(record.target);
+        }
         else for (const node of record.addedNodes) localizeTree(node);
       }
     });
-    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: watchedAttributes });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...watchedAttributes, pendingAttribute] });
     }, 250);
     return () => {
       window.clearTimeout(timer);

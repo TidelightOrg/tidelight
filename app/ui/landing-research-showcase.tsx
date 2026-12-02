@@ -94,26 +94,30 @@ export default function LandingResearchShowcase() {
     }
   }
 
-  return <section className={styles.showcase} aria-label="Explore the Tidelight research experience">
-    <div className={styles.showcaseHead}><span className="landing-kicker"><i /> A SIGNAL, FOLLOWED THROUGH</span><h2>Follow the thread.<br/><em>Keep the evidence in view.</em></h2><p>Move from a market question to its sources, context, and decision risks in one connected research path.</p></div>
+  return <section id="method" className={styles.showcase} aria-labelledby="landing-signal-path-title">
+    <div className={styles.showcaseHead}><h2 id="landing-signal-path-title">The research method</h2><p>Move from a market question to its sources, context, and decision risks in one connected research path.</p></div>
     <div className={styles.demo}>
-      <div className={styles.demoBar}><span className={styles.live}><i/> TIDELIGHT RESEARCH / LIVE SHAPE</span><span className={styles.disclaimer}>ILLUSTRATIVE UI <b>·</b> NO LIVE DATA</span></div>
+      <div className={styles.demoBar}><span className={styles.live}>AAPL</span><span className={styles.disclaimer}>ILLUSTRATIVE UI <b>·</b> NO LIVE DATA</span></div>
       <div className={styles.demoTabs} role="tablist" aria-label="Research path stages" onKeyDown={(event) => handleTabKey(event, stages, stageId, (id) => setStageId(id as typeof stageId), "research-tab")}>
         <span className={styles.demoMark} aria-hidden="true">≈</span>
         {stages.map((item) => <button type="button" key={item.id} role="tab" id={`research-tab-${item.id}`} aria-selected={stageId === item.id} aria-controls="research-stage-panel" tabIndex={stageId === item.id ? 0 : -1} onClick={() => setStageId(item.id)}><span>{item.label}</span></button>)}
       </div>
       <div className={styles.demoBody} id="research-stage-panel" role="tabpanel" aria-labelledby={`research-tab-${stage.id}`}>
-        <div className={styles.story}><span className={styles.eyebrow}>{stage.tag}</span><h3>{stage.title}</h3><p>{stage.summary}</p><span className={styles.status}><i/> REVIEWABLE</span></div>
+        <div className={styles.story}><span className={styles.eyebrow}>{stage.tag}</span><h3>{stage.title}</h3><p>{stage.summary}</p></div>
         <div className={styles.path}>
           <span className={styles.pathRail} aria-hidden="true"/>
           <article className={`${styles.pathCard} ${styles.primaryCard}`}><span className={styles.cardIndex}>{stage.mark} / {stage.kind.toUpperCase()}</span><div className={styles.pathCardMain}><span className={styles.stageGlyph}><StageGlyph kind={stage.kind}/></span><div><h4>{stage.panel}</h4><p>{stage.detail}</p></div><span className={styles.cardArrow}>↗</span></div></article>
           <article className={`${styles.pathCard} ${styles.secondaryCard}`}><span className={styles.cardIndex}>NEXT IN THE THREAD</span><div className={styles.pathCardMain}><span className={styles.stageGlyph}><StageGlyph kind={stages[(stages.findIndex((item) => item.id === stage.id) + 1) % stages.length].kind}/></span><div><h4>{stages[(stages.findIndex((item) => item.id === stage.id) + 1) % stages.length].label}</h4><p>Continue with the supporting context</p></div><span className={styles.cardArrow}>→</span></div></article>
         </div>
       </div>
-      <div className={styles.demoFoot}><span><i/> Source-linked context</span><span>One reviewable step at a time</span><Link href="/research">Open the research desk <b aria-hidden="true">↗</b></Link></div>
+      <div className={styles.demoFoot}>
+        <Link href="/evidence">Inspect evidence <b aria-hidden="true">↗</b></Link>
+        <Link href="/judge">Review Judge Mode <b aria-hidden="true">↗</b></Link>
+        <Link href="/flow">Open the research desk <b aria-hidden="true">↗</b></Link>
+      </div>
     </div>
     <div className={styles.integration}>
-      <div className={styles.integrationIntro}><span className="landing-kicker">BUILT TO FIT YOUR STACK</span><h2>Use Tidelight<br/><em>with your tools.</em></h2><p>Bring source-linked market context into your product through the framework, language, or agent workflow you already use.</p><span className={styles.keyNote}><i/> Keep project keys in trusted server code.</span></div>
+      <div className={styles.integrationIntro}><h2>Use Tidelight<br/><em>with your tools.</em></h2><p>Bring source-linked market context into your product through the framework, language, or agent workflow you already use.</p><span className={styles.keyNote}><i/> Keep project keys in trusted server code.</span></div>
       <div className={styles.codePanel}>
         <div className={styles.frameworkTabs} role="tablist" aria-label="Choose a Tidelight integration" onKeyDown={(event) => handleTabKey(event, integrations, integrationId, (id) => setIntegrationId(id as typeof integrationId), "integration-tab")}>
           {integrations.map((item) => <button key={item.id} type="button" role="tab" id={`integration-tab-${item.id}`} aria-selected={integrationId === item.id} aria-controls="integration-code-panel" tabIndex={integrationId === item.id ? 0 : -1} onClick={() => { setIntegrationId(item.id); setCopied(false); }}><span className={styles.frameworkGlyph}><IntegrationMark id={item.id} /></span><span className={styles.frameworkLabel}>{item.label}</span></button>)}
