@@ -76,3 +76,25 @@
 :global(:root[data-theme="dark"] .landing-page) :is(.signal > span, .bottom) {
   color: var(--sf-muted);
 }
+
+:global(:root[data-theme="white"] .landing-page) .footer {
+  --sf-bg: var(--bg);
+  --sf-panel: var(--panel);
+  --sf-line: var(--line);
+  --sf-text: var(--text);
+  --sf-muted: var(--muted);
+  --sf-accent: var(--mint);
+  background: var(--sf-bg);
+}
+
+:global(:root[data-theme="white"] .landing-page) :is(.signal, .endmark) {
+  background: var(--sf-panel);
+  border-color: var(--sf-line);
+  box-shadow: none;
+}
+
+:global(:root[data-theme="white"] .landing-page) .endmark::before {
+  background: none;
+}
+
+:global(:root[data-theme="white"] .landing-page) .bottom { color: var(--sf-muted); }

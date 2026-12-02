@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { useExperience } from "@/app/ui/theme-provider";
 import ResearchReplayShare from "@/app/ui/research-replay-share";
 import ResearchSourceList, { type ResearchReference } from "@/app/ui/research-source-list";
-import { useLanguage } from "@/app/ui/language-provider";
+import { localizeAfterHydration, useLanguage } from "@/app/ui/language-provider";
 import { localizeResearchSuggestion } from "@/lib/research-question-localization";
 import type { EvidenceGraph, EvidenceGraphNode } from "@/lib/evidence-graph";
 import { JUDGE_SESSION_KEY, storeJudgeResult, clearJudgeResult } from "@/lib/judge-session";
@@ -453,7 +453,7 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
   }
 
   const showSuggestions = focused && suggestions.length > 0 && !busy;
-  return <div className="content-wrap inner-page agent-flow-page">
+  return <div className="content-wrap inner-page agent-flow-page" {...localizeAfterHydration}>
     {evaluatorMode ? <span className="sr-only" role="status" aria-live="polite">{result?.guestSessionResult ? (guestStored ? "This result is stored in this tab session, not in an account." : "Browser storage is unavailable or the result is too large. This result will be lost if you leave or reload this page.") : ""}</span> : null}
     {evaluatorMode ? <section className="flow-evaluator" aria-label="Evaluator guide">
       <ol><li><b>Evidence</b></li><li><b>Exposure</b></li><li><b>Decision</b></li></ol>
