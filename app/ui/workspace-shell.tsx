@@ -3,12 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { signOut } from "@/app/actions";
 import { useExperience } from "@/app/ui/theme-provider";
 import { ExperienceSwitch, ThemeQuickSwitch } from "@/app/ui/theme-provider";
 import { NavigationIcon, NavigationTrail, type NavigationIconName } from "@/app/ui/navigation-icon";
-import { LanguageToggle } from "@/app/ui/language-provider";
+import styles from "./workspace-navigation.module.css";
+import { LanguageToggle, useLanguage } from "@/app/ui/language-provider";
 
 const navigationGroups: { label: string; items: { href: string; label: string; icon: NavigationIconName; technical?: boolean; operatorOnly?: boolean }[] }[] = [
   { label: "Discover", items: [
@@ -50,18 +51,70 @@ const mobilePrimaryNavigation = [
   { href: "/watchlist", label: "Watchlist", icon: "watchlist" as NavigationIconName },
 ];
 
+const secondaryLabels: Record<string, string> = {
+  about: "About", account: "Account", blog: "Field notes", capsule: "Decision capsule",
+  contact: "Contact", help: "Help", privacy: "Privacy", rate: "Rate Tidelight",
+  storage: "Browser storage", "strategy-replay": "Strategy replay", terms: "Terms",
+};
+
+function DestinationFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { translate } = useLanguage();
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className={styles.filter}>
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
+        <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" />
+      </svg>
+      <input ref={inputRef} type="search" value={value} aria-label={translate("Find a destination")}
+        placeholder={translate("Find a destination")} autoComplete="off"
+        onChange={(event) => onChange(event.target.value)} />
+      {value && <button type="button" aria-label={translate("Clear navigation search")} onClick={() => {
+        onChange("");
+        inputRef.current?.focus();
+      }}>×</button>}
+    </div>
+  );
+}
+
 export default function WorkspaceShell({ children, email, avatarUrl, displayName, isOperator }: { children: ReactNode; email: string | null; avatarUrl: string | null; displayName: string | null; isOperator: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { mode } = useExperience();
-  const visibleGroups = useMemo(() => navigationGroups.map((group) => ({ ...group, items: group.items.filter((item) => (!item.technical || mode !== "mini") && (!item.operatorOnly || isOperator)) })).filter((group) => group.items.length), [isOperator, mode]);
-  const visibleNavigation = useMemo(() => visibleGroups.flatMap((group) => group.items), [visibleGroups]);
+  const { translate } = useLanguage();
+  const allowedGroups = useMemo(() => navigationGroups.map((group) => ({ ...group, items: group.items.filter((item) => (!item.technical || mode !== "mini") && (!item.operatorOnly || isOperator)) })).filter((group) => group.items.length), [isOperator, mode]);
+  const [search, setSearch] = useState({ path: pathname, value: "" });
+  const query = search.path === pathname ? search.value : "";
+  const needle = query.trim().toLowerCase();
+  const visibleGroups = useMemo(() => {
+    if (!needle) return allowedGroups;
+    const matches = (label: string) => [label, translate(label)].some((value) => value.toLowerCase().includes(needle));
+    return allowedGroups.map((group) => ({
+      ...group,
+      items: matches(group.label) ? group.items : group.items.filter((item) => matches(item.label) || item.href.slice(1).includes(needle)),
+    })).filter((group) => group.items.length);
+  }, [allowedGroups, needle, translate]);
+  const onSearch = (value: string) => setSearch({ path: pathname, value });
   const profileLabel = displayName?.trim() || (email ? email.split("@")[0] : "Guest workspace");
   const profileInitial = profileLabel.slice(0, 1).toUpperCase() || "T";
   const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
   const mobileMenuOpen = mobileMenuPath === pathname;
-  const active = visibleNavigation.find((item) => item.href === pathname) ?? visibleNavigation[0];
-  const activeLabel = pathname === "/decisions" || pathname.startsWith("/decisions/") ? "Decision record" : active.label;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const active = allowedGroups.flatMap((group) => group.items).find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
+  const section = pathname.split("/")[1];
+  const symbol = pathname.match(/^\/markets\/([A-Za-z0-9.-]{1,20})\/?$/)?.[1]?.toUpperCase();
+  const activeLabel = pathname === "/decisions" || pathname.startsWith("/decisions/")
+    ? "Decision record" : symbol ?? active?.label ?? secondaryLabels[section] ?? "Workspace";
+  const opener = useRef<HTMLButtonElement>(null);
+  const toggleDrawer = (event: MouseEvent<HTMLButtonElement>) => {
+    opener.current = event.currentTarget;
+    onSearch("");
+    setMobileMenuPath(pathname);
+  };
+  const dismissDrawer = () => {
+    dialogRef.current?.close();
+    setMobileMenuPath(null);
+    opener.current?.focus({ preventScroll: true });
+  };
 
   useEffect(() => {
     if (mode !== "mini") return;
@@ -75,25 +128,40 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
     return () => window.removeEventListener("tidelight:close-navigation", closeNavigation);
   }, []);
 
-  useEffect(() => { if (mobileMenuOpen) window.dispatchEvent(new Event("tidelight:close-guide")); }, [mobileMenuOpen]);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!mobileMenuOpen || !dialog) return;
+    window.dispatchEvent(new Event("tidelight:close-guide"));
+    dialog.showModal();
+    const desktop = window.matchMedia("(min-width: 781px)");
+    const closeOnDesktop = () => { if (desktop.matches) setMobileMenuPath(null); };
+    desktop.addEventListener("change", closeOnDesktop);
+    closeOnDesktop();
+    return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
+      dialog.close();
+    };
+  }, [mobileMenuOpen]);
 
   if (pathname === "/status" || pathname.startsWith("/status/") || pathname === "/judge" || pathname === "/evidence" || pathname === "/replay" || pathname.startsWith("/replay/")) return <>{children}</>;
   if (pathname.startsWith("/login") || pathname.startsWith("/auth/") || pathname.startsWith("/developers") || pathname === "/" || pathname === "/use-cases") return <>{children}</>;
 
   return (
     <div className="app-shell" data-experience={mode}>
+      <a className={styles.skip} href="#workspace-content">Skip to workspace content</a>
       <aside className="sidebar" aria-label="Main navigation">
         <Link className="brand" href="/" prefetch={false} aria-label="Tidelight home">
           <Image src="/tidelight-mark.svg" alt="" width={36} height={36} priority />
           <span>tide<span className="brand-light">light</span></span>
         </Link>
-        <div className="workspace-label">YOUR WORKSPACE</div>
-        <nav className="nav-list">
+        <DestinationFilter value={query} onChange={onSearch} />
+        <nav className="nav-list" aria-label="Workspace sections">
+          {visibleGroups.length === 0 && <p className={styles.empty} role="status">No matching destinations.</p>}
           {visibleGroups.map((group) => <div className="nav-group" key={group.label}>
             <div className="nav-group-label">{group.label}</div>
             <div className="nav-group-links">{group.items.map((item) => {
               const isActive = pathname === item.href || (item.href !== "/overview" && pathname.startsWith(`${item.href}/`));
-              return <Link data-technical={item.technical ? "true" : undefined} className={`nav-link${isActive ? " active" : ""}`} href={item.href} prefetch={false} key={item.href} aria-current={isActive ? "page" : undefined}>
+              return <Link data-technical={item.technical ? "true" : undefined} className={`nav-link${isActive ? " active" : ""}`} href={item.href} prefetch={false} key={item.href} aria-current={isActive ? (pathname === item.href ? "page" : "location") : undefined}>
                 <span className="nav-icon"><NavigationIcon name={item.icon} /></span>{item.label}<NavigationTrail />
               </Link>;
             })}</div>
@@ -111,14 +179,55 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
       <main className="main-area">
         <header className="topbar">
           <Link className="mobile-brand" href="/"><Image src="/tidelight-mark.svg" alt="" width={36} height={36} priority /><span>tide<span className="brand-light">light</span></span></Link><LanguageToggle className="mobile-language-toggle" />
-          <div className="breadcrumb">Workspace <span>/</span> {activeLabel}</div><div className="mobile-utility"><button type="button" className="mobile-menu-toggle" aria-label={mobileMenuOpen ? "Close workspace navigation" : "Open workspace navigation"} aria-expanded={mobileMenuOpen} aria-controls="mobile-workspace-drawer" onClick={() => setMobileMenuPath(mobileMenuOpen ? null : pathname)}><i/><i/><i/></button><b>{activeLabel}</b><div className="mobile-utility-controls"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={email ? "/account" : "/login"} prefetch={false}>{email ? "ACCOUNT" : "SIGN IN"}</Link></div></div>
+          <nav className={`breadcrumb ${styles.breadcrumb}`} aria-label="Breadcrumb">
+            <Link href="/overview" prefetch={false}>Workspace</Link><span aria-hidden="true">/</span>
+            {symbol && active && <><Link href={active.href} prefetch={false}>{active.label}</Link><span aria-hidden="true">/</span></>}
+            <b aria-current="page">{activeLabel}</b>
+          </nav><div className="mobile-utility"><button type="button" className="mobile-menu-toggle" aria-label={mobileMenuOpen ? "Close workspace navigation" : "Open workspace navigation"} aria-expanded={mobileMenuOpen} aria-haspopup="dialog" aria-controls={mobileMenuOpen ? "mobile-workspace-drawer" : undefined} onClick={toggleDrawer}><i/><i/><i/></button><b>{activeLabel}</b><div className="mobile-utility-controls"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={email ? "/account" : "/login"} prefetch={false}>{email ? "ACCOUNT" : "SIGN IN"}</Link></div></div>
           <div className="top-actions"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={email ? "/account" : "/login"} prefetch={false}>{email ? "ACCOUNT" : "SIGN IN"}</Link></div>
         </header>
-        <div className="route-content">{children}</div>
+        <div className="route-content" id="workspace-content" tabIndex={-1}>{children}</div>
         <footer className="page-footer"><span>© 2026 Tidelight Research</span><nav className="legal-footer-links" aria-label="Legal and account links"><Link href="/status" prefetch={false}>STATUS</Link><Link href="/judge" prefetch={false}>JUDGE MODE</Link><Link href="/terms" prefetch={false}>TERMS</Link><Link href="/privacy" prefetch={false}>PRIVACY</Link><Link href="/help" prefetch={false}>HELP</Link><Link href="/contact" prefetch={false}>CONTACT</Link><Link href="/account" prefetch={false}>ACCOUNT <span className="footer-dot">●</span></Link></nav></footer>
       </main>
-      <nav className="mobile-nav" aria-label="Primary navigation">{mobilePrimaryNavigation.map((item) => { const isActive = pathname === item.href || (item.href !== "/overview" && pathname.startsWith(`${item.href}/`)); return <Link key={item.href} href={item.href} prefetch={false} className={`mobile-nav-link${isActive ? " active" : ""}`} aria-current={isActive ? "page" : undefined}><span className="mobile-nav-icon"><NavigationIcon name={item.icon} /></span><span>{item.label}</span></Link>; })}<button type="button" className={`mobile-nav-link${mobileMenuOpen ? " active" : ""}`} aria-expanded={mobileMenuOpen} aria-controls="mobile-workspace-drawer" onClick={() => setMobileMenuPath(mobileMenuOpen ? null : pathname)}><span className="mobile-nav-icon"><NavigationIcon name="systems" /></span><span>More</span></button></nav>
-      {mobileMenuOpen ? <div className="mobile-drawer-backdrop" onClick={() => setMobileMenuPath(null)}><aside className="mobile-workspace-drawer" id="mobile-workspace-drawer" aria-label="Workspace navigation" onClick={(event) => event.stopPropagation()}><div className="mobile-drawer-head"><Link className="mobile-drawer-brand" href="/" aria-label="Tidelight home"><Image src="/tidelight-mark.svg" alt="" width={29} height={29} priority /><span>tide<span>light</span></span></Link><button type="button" aria-label="Close menu" onClick={() => setMobileMenuPath(null)}>×</button></div><nav className="mobile-drawer-links" aria-label="Workspace sections">{visibleGroups.map((group) => <div className="mobile-nav-group" key={group.label}><div className="mobile-nav-group-label">{group.label}</div>{group.items.map((item) => { const isActive = pathname === item.href || (item.href !== "/overview" && pathname.startsWith(`${item.href}/`)); return <Link key={item.href} data-technical={item.technical ? "true" : undefined} className={`mobile-drawer-link${isActive ? " active" : ""}`} href={item.href} prefetch={false} onClick={() => setMobileMenuPath(null)} aria-current={isActive ? "page" : undefined}><span className="mobile-drawer-icon"><NavigationIcon name={item.icon} /></span>{item.label}<NavigationTrail /></Link>; })}</div>)}</nav><div className="mobile-drawer-extras"><div className="mobile-plan-card"><span>{email ? "Tidelight workspace" : "Your research workspace"}</span><Link href={email ? "/account" : "/login"} onClick={() => setMobileMenuPath(null)}>{email ? "Manage account ↗" : "Sign in to save research ↗"}</Link></div><div className="mobile-resource-links">{resourceLinks.map((item) => <Link href={item.href} key={item.href} prefetch={false} onClick={() => setMobileMenuPath(null)}><span>{item.glyph}</span>{item.label}</Link>)}</div></div><div className="mobile-drawer-foot"><Link className="mobile-profile-link" href={email ? "/account" : "/login"} prefetch={false} onClick={() => setMobileMenuPath(null)}><div className="mobile-profile-avatar">{avatarUrl ? <Image src={avatarUrl} alt={profileLabel + " profile photo"} width={30} height={30} unoptimized /> : <span>{profileInitial}</span>}</div><span><b>{email ? profileLabel : "Your Tidelight desk"}</b><small>{email ?? "Sign in to save your research"}</small></span></Link>{email ? <form action={signOut}><button className="mobile-signout" aria-label="Sign out" title="Sign out">↪</button></form> : <Link className="mobile-signin" href="/login" prefetch={false}>Sign in</Link>}</div></aside></div> : null}
+      <nav className="mobile-nav" aria-label="Primary navigation">{mobilePrimaryNavigation.map((item) => { const isActive = pathname === item.href || (item.href !== "/overview" && pathname.startsWith(`${item.href}/`)); return <Link key={item.href} href={item.href} prefetch={false} className={`mobile-nav-link${isActive ? " active" : ""}`} aria-current={isActive ? (pathname === item.href ? "page" : "location") : undefined}><span className="mobile-nav-icon"><NavigationIcon name={item.icon} /></span><span>{item.label}</span></Link>; })}<button type="button" className={`mobile-nav-link${mobileMenuOpen ? " active" : ""}`} aria-expanded={mobileMenuOpen} aria-haspopup="dialog" aria-controls={mobileMenuOpen ? "mobile-workspace-drawer" : undefined} onClick={toggleDrawer}><span className="mobile-nav-icon"><NavigationIcon name="systems" /></span><span>More</span></button></nav>
+      {mobileMenuOpen && (
+        <dialog className={styles.overlay} ref={dialogRef} id="mobile-workspace-drawer" aria-label="Workspace navigation"
+          onCancel={(event) => { event.preventDefault(); dismissDrawer(); }}
+          onClick={(event) => { if (event.target === event.currentTarget) dismissDrawer(); }}>
+          <div className={`mobile-workspace-drawer ${styles.drawer}`}>
+            <div className="mobile-drawer-head">
+              <Link className="mobile-drawer-brand" href="/" aria-label="Tidelight home"><Image src="/tidelight-mark.svg" alt="" width={29} height={29} priority /><span>tide<span>light</span></span></Link>
+              <button type="button" aria-label="Close menu" onClick={dismissDrawer}>×</button>
+            </div>
+            <DestinationFilter value={query} onChange={onSearch} />
+            <nav className="mobile-drawer-links" aria-label="Workspace sections">{visibleGroups.map((group) => (
+              <div className="mobile-nav-group" key={group.label}>
+                <div className="mobile-nav-group-label">{group.label}</div>
+                {group.items.map((item) => (
+                  <Link key={item.href} data-technical={item.technical ? "true" : undefined}
+                    className={`mobile-drawer-link${active?.href === item.href ? " active" : ""}`}
+                    href={item.href} prefetch={false} onClick={() => setMobileMenuPath(null)}
+                    aria-current={active?.href === item.href ? (pathname === item.href ? "page" : "location") : undefined}>
+                    <span className="mobile-drawer-icon"><NavigationIcon name={item.icon} /></span>{item.label}<NavigationTrail />
+                  </Link>
+                ))}
+              </div>
+            ))}
+              {visibleGroups.length === 0 && <p className={styles.empty} role="status">No matching destinations.</p>}
+            </nav>
+            <div className="mobile-resource-links">{resourceLinks.map((item) => (
+              <Link href={item.href} key={item.href} prefetch={false} onClick={() => setMobileMenuPath(null)}><span>{item.glyph}</span>{item.label}</Link>
+            ))}</div>
+            <div className="mobile-drawer-foot">
+              <Link className="mobile-profile-link" href={email ? "/account" : "/login"} prefetch={false} onClick={() => setMobileMenuPath(null)}>
+                <div className="mobile-profile-avatar">{avatarUrl ? <Image src={avatarUrl} alt="" width={30} height={30} unoptimized /> : <span>{profileInitial}</span>}</div>
+                <span><b>{email ? profileLabel : "Sign in"}</b><small>{email ?? "Sign in to save research"}</small></span>
+              </Link>
+              {email && <form action={signOut}><button className="mobile-signout" aria-label="Sign out" title="Sign out">↪</button></form>}
+            </div>
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }

@@ -4,7 +4,8 @@ import { PlatformNav } from "../platform-nav";
 import { packageCatalog } from "./catalog.generated";
 import { TidelightSignatureFooter } from "@/app/ui/tidelight-signature-footer";
 import { PackageRegistryCard } from "./registry-facts";
-import { PackageOrbit3D } from "./package-orbit-3d";
+import { PackageLanguageMark } from "./package-language-mark";
+import styles from "./package-directory.module.css";
 import "../tidelight-developers.css";
 import "../platform-polish.css";
 import "./packages.css";
@@ -18,7 +19,13 @@ export const metadata: Metadata = {
   alternates: { canonical: "https://package.tidelight.app" },
 };
 
-
+const quickstarts = {
+  sdk: "Build a TypeScript service",
+  mcp: "Connect an MCP client",
+  python: "Research with Python",
+  react: "Build a React interface",
+  cli: "Run commands in a terminal",
+} as const;
 
 export default function DeveloperPackagesPage() {
   return <main className="tic tic-landing tic-packages-page">
@@ -27,13 +34,25 @@ export default function DeveloperPackagesPage() {
       <div><p className="tic-eyebrow"><span className="tic-status-dot"/> OFFICIAL DEVELOPER PACKAGES</p><h1>Tidelight packages<br/><em>for your stack.</em></h1><p>TypeScript, React, Python, MCP, and CLI packages. Versions are refreshed from npm and PyPI.</p>
         <div className="tic-package-hero-actions"><Link className="tic-button tic-primary" href="https://package.tidelight.app/dashboard">Open package dashboard <span aria-hidden="true">→</span></Link><Link className="tic-button" href="#package-directory-title">Browse packages <span aria-hidden="true">↓</span></Link></div>
       </div>
-      <div className="tic-package-constellation" role="img" aria-label="Tidelight's shared API connects the SDK, MCP, Python, React, and CLI packages. ">
-        <PackageOrbit3D />
-        <div className="tic-package-orbit tic-orbit-one"/><div className="tic-package-orbit tic-orbit-two"/><div className="tic-package-core"><strong>TIDELIGHT</strong></div>
-        <span className="tic-package-node node-sdk">SDK</span><span className="tic-package-node node-mcp">MCP</span><span className="tic-package-node node-python">PYTHON</span><span className="tic-package-node node-react">REACT</span><span className="tic-package-node node-cli">CLI</span>
-        <span className="tic-package-connector connector-a"/><span className="tic-package-connector connector-b"/><span className="tic-package-connector connector-c"/><span className="tic-package-connector connector-d"/><span className="tic-package-connector connector-e"/>
-      </div>
+      <nav className={styles.quickstarts} aria-labelledby="package-quickstarts-title">
+        <h2 id="package-quickstarts-title">Package quickstarts</h2>
+        <ul>
+          {packageCatalog.map(({ id, display }) => (
+            <li key={id}>
+              <a href={`https://package.tidelight.app${display.href}#quickstart`}>
+                <span aria-hidden="true"><PackageLanguageMark packageId={id} /></span>
+                <span><strong>{quickstarts[id]}</strong><code>{display.name}</code></span>
+                <span className={styles.arrow} aria-hidden="true">→</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </header>
+    <section className="tic-package-directory" aria-labelledby="package-directory-title">
+      <div className="tic-package-section-head"><div><h2 id="package-directory-title">Available packages</h2><p>Install commands, release history, and canonical source for each package.</p></div><span className="tic-package-live-label"><i/> CURRENT RELEASES</span></div>
+      <div className="tic-package-grid">{packageCatalog.map((item, index) => <PackageRegistryCard key={item.id} packageId={item.id} name={item.display.name} summary={item.display.summary} href={item.display.href} ecosystem={item.display.ecosystem} index={index} />)}</div>
+    </section>
     <section className="tic-package-proof" aria-labelledby="package-proof-title">
       <div className="tic-package-proof-copy">
         <p className="tic-eyebrow">A RESPONSE YOU CAN INSPECT</p>
@@ -53,10 +72,6 @@ export default function DeveloperPackagesPage() {
         </dl>
         <footer><span>ILLUSTRATIVE RESPONSE · NOT LIVE DATA</span><code>request_id&nbsp; req_example_…</code></footer>
       </article>
-    </section>
-    <section className="tic-package-directory" aria-labelledby="package-directory-title">
-      <div className="tic-package-section-head"><div><h2 id="package-directory-title">Available packages</h2><p>Install commands, release history, and canonical source for each package.</p></div><span className="tic-package-live-label"><i/> CURRENT RELEASES</span></div>
-      <div className="tic-package-grid">{packageCatalog.map((item, index) => <PackageRegistryCard key={item.id} packageId={item.id} name={item.display.name} summary={item.display.summary} href={item.display.href} ecosystem={item.display.ecosystem} index={index} />)}</div>
     </section>
     <TidelightSignatureFooter surface="packages" />
   </main>;

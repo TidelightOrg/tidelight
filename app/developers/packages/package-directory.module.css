@@ -1,0 +1,112 @@
+.quickstarts {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--tic-line);
+  border-radius: 16px;
+  background: var(--tic-panel);
+  box-shadow: 0 12px 36px color-mix(in srgb, var(--tic-text) 5%, transparent);
+}
+
+.quickstarts h2 {
+  margin: 0;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--tic-line);
+  background: color-mix(in srgb, var(--tic-accent) 6%, var(--tic-panel));
+  color: var(--tic-text);
+  font-size: 1.125rem;
+  letter-spacing: -.02em;
+}
+
+.quickstarts ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px;
+}
+
+.quickstarts li + li {
+  border-top: 1px solid var(--tic-line);
+}
+
+.quickstarts li a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  padding: 10px 8px;
+  border-radius: 8px;
+  color: var(--tic-text);
+}
+
+.quickstarts li a:hover,
+.quickstarts li a:focus-visible {
+  background: color-mix(in srgb, var(--tic-accent) 8%, var(--tic-panel));
+}
+
+.quickstarts li a:focus-visible,
+.install button:focus-visible {
+  outline: 2px solid var(--tic-accent);
+  outline-offset: -2px;
+}
+
+.quickstarts strong,
+.quickstarts code {
+  display: block;
+}
+
+.quickstarts strong {
+  font-size: .95rem;
+  line-height: 1.45;
+}
+
+.quickstarts code {
+  color: var(--tic-muted);
+  font: .78rem/1.6 var(--mono);
+}
+
+.arrow {
+  color: var(--tic-accent);
+}
+
+.install {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  border: 1px solid var(--tic-line);
+  border-radius: 8px;
+  background: var(--tic-bg);
+  padding: 4px 5px 4px 10px;
+}
+
+.install code {
+  flex: 1 1 14ch;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  font: .8125rem/1.5 var(--mono);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.install button {
+  flex: none;
+  min-height: 40px;
+  padding: 6px 11px;
+  border: 1px solid var(--tic-line);
+  border-radius: 6px;
+  background: var(--tic-panel);
+  color: var(--tic-text);
+  cursor: pointer;
+}
+
+.install button:hover {
+  border-color: var(--tic-accent);
+}
+
+:global(.tic-package-card) > .install {
+  margin-block: 16px 0;
+}

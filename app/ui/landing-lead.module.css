@@ -1,0 +1,162 @@
+.lead, .workflows, .markets {
+  width: min(100% - 2 * clamp(18px, 5vw, 72px), 1280px);
+  margin-inline: auto;
+}
+
+.lead {
+  display: grid;
+  grid-template-columns: 1.15fr minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 6vw, 90px);
+  padding-block: clamp(32px, 5vw, 76px);
+}
+
+.intro h1 {
+  margin: 0;
+  color: var(--text);
+  font: 550 clamp(52px, 6.4vw, 96px)/.98 var(--display);
+  letter-spacing: -.075em;
+}
+
+.intro h1 span {
+  color: var(--mint);
+  font: italic 500 1.08em/.98 Georgia, "Times New Roman", serif;
+  letter-spacing: -.065em;
+}
+
+.intro p {
+  max-width: 39ch;
+  margin: 24px 0 0;
+  color: var(--muted);
+  font: 400 clamp(16px, 1.3vw, 19px)/1.55 var(--font);
+}
+
+.actions {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+}
+
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text);
+  font: 600 14px var(--font);
+  text-underline-offset: 4px;
+}
+
+.actions .primary {
+  gap: 14px;
+  padding: 0 17px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--bg);
+  text-decoration: none;
+}
+
+.feature {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: end;
+  min-width: 0;
+  min-height: clamp(290px, 27vw, 404px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 62% 43%, #38645a 0%, #233a34 28%, #131e1c 70%, #111715 100%);
+}
+
+.illustration { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
+.illustration img {
+  position: absolute;
+  width: auto;
+  height: 118%;
+  top: 2%;
+  right: 12%;
+  transform: rotate(8deg);
+  filter: drop-shadow(-18px 22px 18px #08110e61);
+}
+
+.contours {
+  position: absolute;
+  width: 125%;
+  aspect-ratio: 1;
+  top: 36%;
+  left: 53%;
+  transform: translate(-50%,-50%) rotate(-25deg) scaleY(.63);
+  border-radius: 50%;
+  background: repeating-radial-gradient(ellipse at center, transparent 0 31px, #b6dec430 32px, transparent 33px 51px);
+}
+
+.example {
+  margin: 14px;
+  padding: 13px 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  text-decoration: none;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.example small, .workflows small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.example strong { display: block; margin-top: 3px; font: 600 clamp(15px, 1.4vw, 20px)/1.3 var(--display); }
+.example > :last-child { color: var(--mint); flex: none; }
+.workflows { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-block: 1px solid var(--line); }
+.workflows a { display: flex; align-items: flex-start; gap: 10px; padding: 21px 12px; text-decoration: none; color: var(--text); }
+.workflows a + a { border-inline-start: 1px solid var(--line); }
+.workflows strong { display: block; font: 600 15px/1.4 var(--display); }
+.workflowIcon { flex: none; margin-top: 2px; width: 19px; height: 19px; color: var(--mint); }
+.actions a:hover, .example:hover strong, .workflows a:hover strong, .markets a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.lead a:focus-visible, .workflows a:focus-visible, .markets a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+:global(:root[data-theme="white"]) .intro h1 span,
+:global(:root[data-theme="white"]) .workflowIcon { color: #23624d; }
+:global(:root[data-theme="white"]) .feature { background: radial-gradient(ellipse at 65% 36%, #edfaf3 0%, #c1d8c8 47%, #a7c3ae 100%); }
+:global(:root[data-theme="white"]) .contours { background: repeating-radial-gradient(ellipse at center, transparent 0 31px, #386d5538 32px, transparent 33px 51px); }
+
+.markets { display: flex; gap: 10px 18px; align-items: center; flex-wrap: wrap; padding-block: 14px; color: var(--text); }
+.markets h2 { font: 600 13px var(--font); margin: 0; }
+.marketList { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 0; margin: 0; list-style: none; }
+.marketList li > * { display: flex; align-items: center; gap: 6px; min-height: 36px; color: var(--text); font: 600 12px var(--mono); text-decoration: none; }
+.marketList .logo { width: 21px; height: 21px; flex: none; border-radius: 5px; }
+.catalog { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--text); font-size: 13px; text-underline-offset: 4px; }
+
+@media (max-width: 980px) and (min-width: 701px) {
+  .workflows a { flex-direction: column; }
+}
+
+@media (max-width: 700px) {
+  .lead { grid-template-columns: 1fr; gap: 24px; padding-block: 30px 22px; }
+  .intro h1 { font-size: clamp(47px, 10vw, 68px); }
+  .intro p { margin-top: 14px; }
+  .actions { margin-top: 16px; }
+  .feature { min-height: 210px; }
+  .illustration img { height: 155%; top: -5%; right: 12%; }
+  .example { margin: 10px; padding: 9px 12px; }
+  .workflows { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .workflows a { padding: 12px 6px; }
+  .workflows a + a { border-inline-start: 0; }
+  .workflows a:nth-child(even) { border-inline-start: 1px solid var(--line); padding-inline-start: 12px; }
+  .workflows a:nth-child(n+3) { border-block-start: 1px solid var(--line); }
+  .workflows a:last-child { grid-column: 1/-1; }
+  .markets { column-gap: 10px; }
+  .marketList { order: 1; width: 100%; }
+}
+
+@media (forced-colors: active) {
+  .actions .primary, .example { border: 1px solid ButtonText; }
+}

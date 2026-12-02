@@ -134,18 +134,13 @@ export function PackageWorkbench() {
   const current = previews[selected];
   const { entry: registry, checking } = useRegistryPackage(selected);
   const registryName = registry.registry === "npm" ? "npm" : "PyPI";
-  const exactInstall = registry.version
-    ? registry.registry === "npm"
-      ? `npm install ${registry.name}@${registry.version}`
-      : `python -m pip install ${registry.name}==${registry.version}`
-    : registry.install;
   const compatibility: DeveloperPackage["compatibility"] | undefined = packageCatalog.find(item => item.id === selected)?.compatibility;
   const compatibilityFacts = compatibility?.declaredPython
     ? [`Python ${compatibility.declaredPython} declared`, `CI tested: ${compatibility.testedPython?.join(" · ") ?? "not listed"}`]
     : selected === "react"
       ? [`React peers: ${compatibility?.peerDependencies?.react ?? "not declared"}`, `CI tested: ${compatibility?.testedReact?.join(" · ") ?? "not listed"}`, `Node ${compatibility?.declaredNode ?? "support not declared"} · CI ${compatibility?.testedNode?.join(" · ") ?? "not listed"}`]
       : [`Node ${compatibility?.declaredNode ? `${compatibility.declaredNode} declared` : "support not declared"}`, `CI tested: ${compatibility?.testedNode?.join(" · ") ?? "not listed"}`];
-  const preview = surface === "install" ? exactInstall : surface === "verify" ? current.command : surface === "receipt" ? JSON.stringify({ job_id: "job_example", status: "complete", result: { type: "company_snapshot", ticker: "AAPL", evidence: { mode: "headline_discovery", items: [] } }, request_id: "req_example" }, null, 2) : current.source;
+  const preview = surface === "install" ? registry.install : surface === "verify" ? current.command : surface === "receipt" ? JSON.stringify({ job_id: "job_example", status: "complete", result: { type: "company_snapshot", ticker: "AAPL", evidence: { mode: "headline_discovery", items: [] } }, request_id: "req_example" }, null, 2) : current.source;
   const codeLanguage = surface === "example" && selected !== "cli" ? selected === "python" ? "python" : selected === "mcp" ? "json" : "typescript" : surface === "receipt" ? "json" : "bash";
 
   async function copySource() {

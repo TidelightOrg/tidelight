@@ -319,7 +319,8 @@
 .landing-mobile-menu{display:none}
 .landing-mobile-menu summary{list-style:none}
 .landing-mobile-menu summary::-webkit-details-marker{display:none}
-@media(max-width:800px){
+@media(max-width:1024px){
+  .landing-nav-actions .landing-nav-links{display:none}
   .landing-nav{position:sticky;top:0;z-index:80;max-width:100%;gap:10px;padding:12px 16px}
   .landing-nav-actions{position:relative;gap:7px}
   .landing-nav-actions .landing-mobile-menu{position:relative;display:block}
@@ -933,4 +934,11 @@
 @keyframes landing-dark-shimmer {
   0%, 100% { background-position: 50% 10%; }
   50% { background-position: 50% 92%; }
+}
+
+@media (min-width: 1025px) and (max-width: 1160px) {
+  .landing-nav { padding-inline: 18px; }
+  .landing-nav-actions .landing-nav-links { gap: 9px !important; }
+  .landing-nav-actions { flex-wrap: nowrap; }
+  .landing-nav-links a, .landing-nav-workspace { white-space: nowrap; }
 }
