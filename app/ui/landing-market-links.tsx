@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { LandingMarket } from "@/lib/landing-markets";
-import IssuerLogo from "./issuer-logo";
 import { useLanguage } from "./language-provider";
 import styles from "./landing-lead.module.css";
 
@@ -30,8 +29,8 @@ export function LandingMarketLinks() {
     <h2 id="landing-market-title">{translate("Bitget Reality markets")}</h2>
     {catalog && catalog.assets.length > 0 && <ul className={styles.marketList}>
       {catalog.assets.map((market) => <li key={market.symbol}>
-        <Link href={`/markets/${encodeURIComponent(market.symbol)}`} prefetch={false} aria-label={`${market.ticker} · ${market.symbol}`}>
-          <IssuerLogo ticker={market.ticker} logoUrl={market.logoUrl} className={styles.logo} />{market.ticker}
+        <Link href={`/markets/${encodeURIComponent(market.symbol)}`} prefetch={false}>
+          <strong>{market.ticker}</strong><small>{market.symbol}</small>
         </Link>
       </li>)}
     </ul>}
