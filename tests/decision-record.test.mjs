@@ -166,7 +166,8 @@ function readers(userId, options) {
   return { calls, store: { userId, user: store.user, capsules: store.capsules } };
 }
 
-test("an owned research run resolves linked ids without copying stored payloads", async () => {
+test("an owned research run resolves linked ids without copying stored payloads", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-10T00:00:00Z") });
   const { calls, store } = readers(owner);
   const record = await resolveDecisionRecord(store, runId);
   assert.equal(record.id, runId);

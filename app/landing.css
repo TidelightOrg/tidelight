@@ -936,7 +936,6 @@
   50% { background-position: 50% 92%; }
 }
 
-/* Keep site navigation on one row at intermediate desktop widths. */
 @media (min-width: 1025px) and (max-width: 1160px) {
   .landing-nav { padding-inline: 18px; }
   .landing-nav-actions .landing-nav-links { gap: 9px !important; }
