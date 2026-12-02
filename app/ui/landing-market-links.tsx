@@ -29,8 +29,8 @@ export function LandingMarketLinks() {
     <h2 id="landing-market-title">{translate("Bitget Reality markets")}</h2>
     {catalog && catalog.assets.length > 0 && <ul className={styles.marketList}>
       {catalog.assets.map((market) => <li key={market.symbol}>
-        <Link href={`/markets/${encodeURIComponent(market.symbol)}`} prefetch={false}>
-          <strong>{market.ticker}</strong><small>{market.symbol}</small>
+        <Link href={`/markets/${encodeURIComponent(market.symbol)}`} prefetch={false} aria-label={`${market.ticker} · ${market.symbol}`}>
+          <strong>{market.ticker}</strong><small>· {market.symbol}</small>
         </Link>
       </li>)}
     </ul>}
