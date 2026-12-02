@@ -1,9 +1,13 @@
 import { getBitgetMarketUniverse } from "@/lib/bitget-market";
+import { landingMarkets } from "@/lib/landing-markets";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const market = await getBitgetMarketUniverse();
-    return Response.json({ ...market, marketCategory: "SPOT" }, {
+    const payload = new URL(request.url).searchParams.get("view") === "landing"
+      ? { assets: landingMarkets(market.assets), count: market.coverage.rTokens }
+      : { ...market, marketCategory: "SPOT" };
+    return Response.json(payload, {
       headers: { "Cache-Control": "public, s-maxage=12, stale-while-revalidate=24" },
     });
   } catch (error) {

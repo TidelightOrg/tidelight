@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLanguage } from "@/app/ui/language-provider";
+import { earningsQuestion } from "./landing-earnings-question";
 import styles from "./landing-use-cases.module.css";
 
 const categories = ["All use cases", "Company events", "Tokenized markets", "Macro context", "Decision workflows"] as const;
@@ -16,7 +17,7 @@ const zh: Record<string, string> = {
   "Search use cases": "搜索用例", "Clear search": "清除搜索", "Filter use cases by category": "按类别筛选用例",
   "All use cases": "全部用例", "Company events": "公司事件", "Tokenized markets": "代币化市场", "Macro context": "宏观背景", "Decision workflows": "决策流程",
   "After-hours earnings": "盘后财报", "Check what changed after a company update and which evidence could change the reading.": "查看公司更新后有哪些变化，以及哪些证据可能改变判断。",
-  "What changed for NVDA after its latest earnings, and which risks could alter the view?": "NVDA 最新财报发布后有哪些变化？哪些风险可能改变当前判断？",
+  [earningsQuestion.en]: earningsQuestion["zh-CN"],
   "Compare two companies": "比较两家公司", "Review recent evidence side by side while keeping each issuer’s risks distinct.": "并列审阅近期证据，同时分别呈现每家发行人的风险。",
   "Compare NVDA and TSLA using recent evidence and show the risks for each company.": "结合近期证据比较 NVDA 与 TSLA，并分别列出两家公司的风险。",
   "Company catalysts": "公司催化因素", "Gather current public catalysts and the uncertainties that still need a closer look.": "汇总当前公开催化因素，以及仍需进一步核实的不确定性。",
@@ -36,7 +37,7 @@ const zh: Record<string, string> = {
 };
 
 const useCases: Array<{ title: string; category: Exclude<Category, "All use cases">; description: string; question: string; icon: string }> = [
-  { title: "After-hours earnings", category: "Company events", description: "Check what changed after a company update and which evidence could change the reading.", question: "What changed for NVDA after its latest earnings, and which risks could alter the view?", icon: "pulse" },
+  { title: "After-hours earnings", category: "Company events", description: "Check what changed after a company update and which evidence could change the reading.", question: earningsQuestion.en, icon: "pulse" },
   { title: "Compare two companies", category: "Company events", description: "Review recent evidence side by side while keeping each issuer’s risks distinct.", question: "Compare NVDA and TSLA using recent evidence and show the risks for each company.", icon: "compare" },
   { title: "Company catalysts", category: "Company events", description: "Gather current public catalysts and the uncertainties that still need a closer look.", question: "What are the latest public catalysts and key uncertainties for MSFT?", icon: "spark" },
   { title: "Review a tokenized market", category: "Tokenized markets", description: "Separate issuer coverage from instrument context, quote freshness, and market limitations.", question: "Is the rNVDA market worth reviewing? Separate issuer evidence from tokenized-market limits.", icon: "market" },

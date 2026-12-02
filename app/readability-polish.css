@@ -193,25 +193,6 @@ body {
   color: var(--muted);
 }
 
-@media (min-width: 801px) and (max-width: 1120px) {
-  .landing-nav {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 14px;
-  }
-
-  .landing-nav-actions {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
-  .landing-page .landing-nav-links {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-}
-
 @media (max-width: 800px) {
   .landing-page :is(.landing-hero p, .landing-section-lede, .landing-method p,
     .landing-capabilities p, .landing-docs-copy > p, .landing-workflow-card > p,

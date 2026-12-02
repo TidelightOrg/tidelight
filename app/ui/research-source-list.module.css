@@ -1,0 +1,127 @@
+.panel {
+  min-width: 0;
+}
+
+.panel > summary {
+  padding-block: 0.55rem;
+  color: var(--mint);
+  font: 600 0.8125rem/1.5 var(--font);
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.75rem;
+  margin-block: 0.75rem 0.25rem;
+}
+
+.filters label {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+  color: var(--muted);
+  font: 500 0.75rem/1.4 var(--font);
+}
+
+.filters input,
+.filters select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--panel);
+  color: var(--text);
+  font: 400 1rem/1.4 var(--font);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  color: var(--muted);
+  font: 0.75rem/1.5 var(--font);
+}
+
+.status button {
+  min-height: 2.5rem;
+  padding-inline: 0.375rem;
+  border: 0;
+  background: transparent;
+  color: var(--mint);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.panel .references {
+  display: grid;
+  gap: 0;
+  max-height: 23rem;
+  margin: 0;
+  padding: 0 0.375rem;
+  list-style: none;
+  overflow: auto;
+}
+
+.references > li {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+  padding-block: 0.875rem;
+  border-block-start: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+  color: var(--muted);
+  font: 0.6875rem/1.5 var(--font);
+}
+
+.byline strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.channel {
+  color: var(--mint);
+  font-style: normal;
+}
+
+.panel .references a {
+  width: fit-content;
+  color: var(--text);
+  font: 500 0.875rem/1.5 var(--font);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.17em;
+}
+
+.panel .references a:hover {
+  text-decoration-color: currentColor;
+}
+
+.panel .references a span {
+  color: var(--mint);
+  font: inherit;
+}
+
+.panel .empty {
+  padding-block: 0.625rem;
+  color: var(--muted);
+  font: 0.8125rem/1.5 var(--font);
+}
+
+.panel :is(summary, a, input, select, button):focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
