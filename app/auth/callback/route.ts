@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeInternalRedirect } from "@/lib/auth/safe-redirect";
+import { isAuthVerificationUnavailable } from "@/lib/supabase/auth-errors";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -8,18 +9,22 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data: { user }, error } = await supabase.auth.exchangeCodeForSession(code);
 
-    if (!error) {
-      const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (error && isAuthVerificationUnavailable({
+      errorCode: error.code ?? null,
+      errorName: error.name ?? null,
+      errorStatus: typeof error.status === "number" ? error.status : null,
+    })) {
+      return NextResponse.redirect(new URL("/login?error=auth-unavailable", url.origin));
+    }
 
-      if (user && !userError) {
-        const next = safeInternalRedirect(url.searchParams.get("next"), url.origin);
-        if (next) return NextResponse.redirect(new URL(next, url.origin));
+    if (!error && user) {
+      const next = safeInternalRedirect(url.searchParams.get("next"), url.origin);
+      if (next) return NextResponse.redirect(new URL(next, url.origin));
 
-        const isNew = Boolean(user.created_at && Date.now() - Date.parse(user.created_at) < 10 * 60 * 1000);
-        return NextResponse.redirect(new URL(isNew ? "/settings?setup=username#profile" : "/overview", url.origin));
-      }
+      const isNew = Boolean(user.created_at && Date.now() - Date.parse(user.created_at) < 10 * 60 * 1000);
+      return NextResponse.redirect(new URL(isNew ? "/settings?setup=username#profile" : "/overview", url.origin));
     }
   }
 

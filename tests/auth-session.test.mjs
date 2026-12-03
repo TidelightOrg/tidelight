@@ -23,7 +23,12 @@ test("server-render auth uses proxy-verified claims without trusting browser-sup
   assert.match(proxy, /refreshedCookieWriters\.forEach\(\(writeCookie\) => writeCookie\(response\)\)/);
   assert.doesNotMatch(layout, /data-tic-auth-|data-tic-proxy-|cookieShape|cookieCount/);
   assert.doesNotMatch(sessionRoute, /probe|diagnostics|cookieShape|cookieCount/);
-  assert.match(sessionRoute, /authenticated: Boolean\(user && !error\)/);
+  assert.match(sessionRoute, /getServerAuthState\(\)/);
+  assert.match(sessionRoute, /isAuthVerificationUnavailable\(auth\)/);
+  assert.match(sessionRoute, /authenticated: !unavailable && Boolean\(auth\.user\)/);
+  assert.match(sessionRoute, /status: unavailable \? 503 : 200/);
+  assert.match(sessionRoute, /Cache-Control": "no-store, max-age=0"/);
+  assert.match(sessionRoute, /verificationUnavailable: true/);
 });
 
 test("the Overview evidence action reuses proxy-verified identity and distinguishes auth-service errors", async () => {
@@ -57,6 +62,14 @@ test("auth classification distinguishes retryable outages from a confirmed missi
   assert.equal(isAuthVerificationUnavailable({ errorCode: null, errorName: "AuthSessionMissingError", errorStatus: null }), false);
   assert.equal(isAuthVerificationUnavailable({ errorCode: "invalid_credentials", errorName: "AuthApiError", errorStatus: 400 }), false);
   assert.equal(isAuthVerificationUnavailable({ errorCode: null, errorName: null, errorStatus: null }), false);
+});
+
+test("auth callback uses the verified code-exchange user and preserves temporary outages", async () => {
+  const callback = await readFile(new URL("app/auth/callback/route.ts", root), "utf8");
+  assert.match(callback, /data: \{ user \}, error \} = await supabase\.auth\.exchangeCodeForSession\(code\)/);
+  assert.match(callback, /isAuthVerificationUnavailable\(/);
+  assert.match(callback, /error=auth-unavailable/);
+  assert.doesNotMatch(callback, /supabase\.auth\.getUser\(\)/);
 });
 
 test("strategy persistence and replay access use proxy-verified identity", async () => {
