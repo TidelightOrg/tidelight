@@ -2150,3 +2150,5 @@ button.primary-link,.primary-link,.nw-run-button,.strategy-run-button {
 .research-queue-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
 .research-queue-metrics dt{font-size:13px;color:var(--muted)}
 .research-queue-metrics dd{margin:4px 0 0;font-variant-numeric:tabular-nums}
+.strategy-risk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}
+@media(max-width:680px){.strategy-risk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

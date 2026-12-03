@@ -28,6 +28,8 @@ export type BacktestMetrics = {
   sortinoRatio: number | null;
   trades: number;
   winRatePct: number | null;
+  exposurePct: number;
+  grossTurnoverPct: number;
   endingEquity: number;
   candles: number;
   tradeLog: Array<{ entryTime: number; exitTime: number; entryPrice: number; exitPrice: number; returnPct: number }>;
@@ -227,6 +229,8 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
   let wins = 0;
   let firstClose: number | null = null;
   let priorEquity = cash;
+  let exposureBars = 0;
+  let grossTradedNotional = 0;
   const periodReturns: number[] = [];
   const tradeLog: BacktestMetrics["tradeLog"] = [];
   const equityCurve: BacktestMetrics["equityCurve"] = [];
@@ -238,9 +242,11 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
       entryPrice = candles[i].open;
       entryTime = candles[i].timestamp;
       quantity = cash / (entryPrice * (1 + cost));
+      grossTradedNotional += quantity * entryPrice;
       cash = 0;
     } else if (quantity > 0 && !hasSignal) {
       const exitPrice = candles[i].open;
+      grossTradedNotional += quantity * exitPrice;
       cash = quantity * exitPrice * (1 - cost);
       const tradeReturn = entryPrice > 0 ? ((exitPrice * (1 - cost)) / (entryPrice * (1 + cost)) - 1) : 0;
       tradeLog.push({ entryTime, exitTime: candles[i].timestamp, entryPrice, exitPrice, returnPct: tradeReturn * 100 });
@@ -249,6 +255,7 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
       quantity = 0;
     }
     const equity = cash + quantity * candles[i].close;
+    if (quantity > 0) exposureBars += 1;
     periodReturns.push(priorEquity > 0 ? equity / priorEquity - 1 : 0);
     priorEquity = equity;
     equityCurve.push({ timestamp: candles[i].timestamp, equity });
@@ -258,6 +265,7 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
 
   if (quantity > 0 && end > start) {
     const exitPrice = candles[end - 1].close;
+    grossTradedNotional += quantity * exitPrice;
     cash = quantity * exitPrice * (1 - cost);
     const tradeReturn = entryPrice > 0 ? ((exitPrice * (1 - cost)) / (entryPrice * (1 + cost)) - 1) : 0;
     tradeLog.push({ entryTime, exitTime: candles[end - 1].timestamp, entryPrice, exitPrice, returnPct: tradeReturn * 100 });
@@ -291,6 +299,8 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
     sortinoRatio: sortino !== null && Number.isFinite(sortino) ? sortino : null,
     trades,
     winRatePct: trades ? (wins / trades) * 100 : null,
+    exposurePct: end > start ? (exposureBars / (end - start)) * 100 : 0,
+    grossTurnoverPct: (grossTradedNotional / BACKTEST_PARAMETERS.initialEquity) * 100,
     endingEquity,
     candles: Math.max(0, end - start),
     tradeLog,

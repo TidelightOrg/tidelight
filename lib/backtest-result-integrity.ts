@@ -2,6 +2,7 @@ import type { BacktestMetrics } from "@/lib/backtest";
 
 const REQUIRED_NUMBERS = ["totalReturnPct", "buyAndHoldReturnPct", "maxDrawdownPct", "endingEquity"] as const;
 const NULLABLE_NUMBERS = ["sharpeRatio", "sortinoRatio", "winRatePct"] as const;
+const ADDITIVE_NUMBERS = ["exposurePct", "grossTurnoverPct"] as const;
 
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -30,6 +31,7 @@ export function backtestMetricsMatch(saved: unknown, reproduced: BacktestMetrics
   if (!original) return false;
   if (!REQUIRED_NUMBERS.every(key => sameNumber(original[key], reproduced[key]))) return false;
   if (!NULLABLE_NUMBERS.every(key => sameNullableNumber(original[key], reproduced[key]))) return false;
+  if (!ADDITIVE_NUMBERS.every(key => original[key] === undefined || sameNumber(original[key], reproduced[key]))) return false;
   if (!Number.isSafeInteger(original.trades) || original.trades !== reproduced.trades) return false;
   if (!Number.isSafeInteger(original.candles) || original.candles !== reproduced.candles) return false;
   return sameRows(original.tradeLog, reproduced.tradeLog, ["entryTime", "exitTime", "entryPrice", "exitPrice", "returnPct"])
