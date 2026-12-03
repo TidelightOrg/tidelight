@@ -24,7 +24,7 @@ import "./account-center.css";
 import "./notifications/notifications.css";
 import "./readability-polish.css";
 import "./product-design-polish.css";
-import { getServerUser } from "@/lib/supabase/auth-user";
+import { getServerAuthState, getServerUser, isAuthVerificationUnavailable } from "@/lib/supabase/auth-user";
 
 const validTheme = (value: string | undefined): value is "dark" | "white" => value === "dark" || value === "white";
 function automaticTheme(timeZone: string) {
@@ -94,7 +94,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const isStandalonePublicHost = isStandaloneDeveloperHost || isStandaloneStatusHost;
   const language = cookieStore.get("tidelight-language")?.value === "zh-CN" ? "zh-CN" : "en";
   const supabase = isStandalonePublicHost ? null : await createClient();
-  const user = isStandalonePublicHost ? null : await getServerUser();
+  const auth = isStandalonePublicHost ? null : await getServerAuthState();
+  const authUnavailable = auth ? isAuthVerificationUnavailable(auth) : false;
+  const user = auth && !authUnavailable ? await getServerUser(auth) : null;
   const { data: profile } = user && supabase
     ? await supabase.from("community_profiles").select("display_name,avatar_url").eq("id", user.id).maybeSingle()
     : { data: null };
@@ -107,6 +109,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     || user?.email?.split("@")[0]
     || null;
 
-  return <html lang={language} data-language={language} data-theme={theme} data-theme-mode={themeMode} suppressHydrationWarning><body><ThemeProvider initialTheme={theme} initialMode={themeMode}><LanguageProvider initialLanguage={language}><IntelligenceProvider>{isStandalonePublicHost ? children : <WorkspaceShell email={user?.email ?? null} avatarUrl={profile?.avatar_url ?? metadataAvatar} displayName={displayName} isOperator={isTidelightOperator(user)}><BriefReturnProvider key={user?.id ?? "signed-out"} ownerId={user?.id ?? null}>{children}</BriefReturnProvider></WorkspaceShell>}{isStandalonePublicHost ? null : <><SupportCompanion /><ProductQuickActions /></>}</IntelligenceProvider></LanguageProvider></ThemeProvider></body></html>;
+  return <html lang={language} data-language={language} data-theme={theme} data-theme-mode={themeMode} suppressHydrationWarning><body><ThemeProvider initialTheme={theme} initialMode={themeMode}><LanguageProvider initialLanguage={language}><IntelligenceProvider>{isStandalonePublicHost ? children : <WorkspaceShell email={user?.email ?? null} avatarUrl={profile?.avatar_url ?? metadataAvatar} displayName={displayName} isOperator={isTidelightOperator(user)} authUnavailable={authUnavailable}><BriefReturnProvider key={user?.id ?? "signed-out"} ownerId={user?.id ?? null}>{children}</BriefReturnProvider></WorkspaceShell>}{isStandalonePublicHost ? null : <><SupportCompanion /><ProductQuickActions /></>}</IntelligenceProvider></LanguageProvider></ThemeProvider></body></html>;
 }
 

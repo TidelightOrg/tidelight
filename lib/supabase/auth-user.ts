@@ -20,8 +20,8 @@ export async function getServerAuthState() {
   };
 }
 
-export async function getServerUser() {
-  const user = (await getServerAuthState()).user;
+export async function getServerUser(auth?: Awaited<ReturnType<typeof getServerAuthState>>) {
+  const user = (auth ?? await getServerAuthState()).user;
   if (!user || user.email_confirmed_at || !isTidelightOperatorEmail(user.email)) return user;
 
   const admin = createAdminClient();

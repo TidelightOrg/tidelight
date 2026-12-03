@@ -76,7 +76,7 @@ function DestinationFilter({ value, onChange }: { value: string; onChange: (valu
   );
 }
 
-export default function WorkspaceShell({ children, email, avatarUrl, displayName, isOperator }: { children: ReactNode; email: string | null; avatarUrl: string | null; displayName: string | null; isOperator: boolean }) {
+export default function WorkspaceShell({ children, email, avatarUrl, displayName, isOperator, authUnavailable = false }: { children: ReactNode; email: string | null; avatarUrl: string | null; displayName: string | null; isOperator: boolean; authUnavailable?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { mode } = useExperience();
@@ -94,7 +94,7 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
     })).filter((group) => group.items.length);
   }, [allowedGroups, needle, translate]);
   const onSearch = (value: string) => setSearch({ path: pathname, value });
-  const profileLabel = displayName?.trim() || (email ? email.split("@")[0] : "Guest workspace");
+  const profileLabel = authUnavailable ? "Account check unavailable" : displayName?.trim() || (email ? email.split("@")[0] : "Guest workspace");
   const profileInitial = profileLabel.slice(0, 1).toUpperCase() || "T";
   const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
   const mobileMenuOpen = mobileMenuPath === pathname;
@@ -171,20 +171,21 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
           <div className="sidebar-resources">{resourceLinks.map((item) => <Link href={item.href} key={item.href} prefetch={false}><span>{item.glyph}</span>{item.label}</Link>)}</div>
           <div className="user-profile">
             <div className="avatar">{avatarUrl ? <Image src={avatarUrl} alt={profileLabel + " profile photo"} width={30} height={30} unoptimized /> : profileInitial}</div>
-            <div className="user-profile-copy"><b>{profileLabel}</b><small>{email ?? "Sign in to save research"}</small></div>
-            {email ? <form action={signOut}><button className="more" aria-label="Sign out" title="Sign out">↪</button></form> : <Link className="profile-link" href="/login" prefetch={false}>Sign in</Link>}
+            <div className="user-profile-copy"><b>{profileLabel}</b><small>{authUnavailable ? "Try again shortly" : email ?? "Sign in to save research"}</small></div>
+            {authUnavailable ? <Link className="profile-link" href={pathname} prefetch={false} aria-label="Retry account verification" onClick={(event) => { event.preventDefault(); window.location.reload(); }}>Retry</Link> : email ? <form action={signOut}><button className="more" aria-label="Sign out" title="Sign out">↪</button></form> : <Link className="profile-link" href="/login" prefetch={false}>Sign in</Link>}
           </div>
         </div>
       </aside>
       <main className="main-area">
+        {authUnavailable && <div className={styles.authNotice} role="status"><span>Tidelight can’t verify your account right now. Private account data stays hidden until verification is available.</span><Link href={pathname} prefetch={false} onClick={(event) => { event.preventDefault(); window.location.reload(); }}>Retry</Link></div>}
         <header className="topbar">
           <Link className="mobile-brand" href="/"><Image src="/tidelight-mark.svg" alt="" width={36} height={36} priority /><span>tide<span className="brand-light">light</span></span></Link><LanguageToggle className="mobile-language-toggle" />
           <nav className={`breadcrumb ${styles.breadcrumb}`} aria-label="Breadcrumb">
             <Link href="/overview" prefetch={false}>Workspace</Link><span aria-hidden="true">/</span>
             {symbol && active && <><Link href={active.href} prefetch={false}>{active.label}</Link><span aria-hidden="true">/</span></>}
             <b aria-current="page">{activeLabel}</b>
-          </nav><div className="mobile-utility"><button type="button" className="mobile-menu-toggle" aria-label={mobileMenuOpen ? "Close workspace navigation" : "Open workspace navigation"} aria-expanded={mobileMenuOpen} aria-haspopup="dialog" aria-controls={mobileMenuOpen ? "mobile-workspace-drawer" : undefined} onClick={toggleDrawer}><i/><i/><i/></button><b>{activeLabel}</b><div className="mobile-utility-controls"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={email ? "/account" : "/login"} prefetch={false}>{email ? "ACCOUNT" : "SIGN IN"}</Link></div></div>
-          <div className="top-actions"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={email ? "/account" : "/login"} prefetch={false}>{email ? "ACCOUNT" : "SIGN IN"}</Link></div>
+          </nav><div className="mobile-utility"><button type="button" className="mobile-menu-toggle" aria-label={mobileMenuOpen ? "Close workspace navigation" : "Open workspace navigation"} aria-expanded={mobileMenuOpen} aria-haspopup="dialog" aria-controls={mobileMenuOpen ? "mobile-workspace-drawer" : undefined} onClick={toggleDrawer}><i/><i/><i/></button><b>{activeLabel}</b><div className="mobile-utility-controls"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={authUnavailable ? pathname : email ? "/account" : "/login"} prefetch={false} onClick={(event) => { if (authUnavailable) { event.preventDefault(); window.location.reload(); } }}>{authUnavailable ? "RETRY" : email ? "ACCOUNT" : "SIGN IN"}</Link></div></div>
+          <div className="top-actions"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={authUnavailable ? pathname : email ? "/account" : "/login"} prefetch={false} onClick={(event) => { if (authUnavailable) { event.preventDefault(); window.location.reload(); } }}>{authUnavailable ? "RETRY" : email ? "ACCOUNT" : "SIGN IN"}</Link></div>
         </header>
         <div className="route-content" id="workspace-content" tabIndex={-1}>{children}</div>
         <footer className="page-footer"><span>© 2026 Tidelight Research</span><nav className="legal-footer-links" aria-label="Legal and account links"><Link href="/status" prefetch={false}>STATUS</Link><Link href="/judge" prefetch={false}>JUDGE MODE</Link><Link href="/terms" prefetch={false}>TERMS</Link><Link href="/privacy" prefetch={false}>PRIVACY</Link><Link href="/help" prefetch={false}>HELP</Link><Link href="/contact" prefetch={false}>CONTACT</Link><Link href="/account" prefetch={false}>ACCOUNT <span className="footer-dot">●</span></Link></nav></footer>
@@ -219,9 +220,9 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
               <Link href={item.href} key={item.href} prefetch={false} onClick={() => setMobileMenuPath(null)}><span>{item.glyph}</span>{item.label}</Link>
             ))}</div>
             <div className="mobile-drawer-foot">
-              <Link className="mobile-profile-link" href={email ? "/account" : "/login"} prefetch={false} onClick={() => setMobileMenuPath(null)}>
+              <Link className="mobile-profile-link" href={authUnavailable ? pathname : email ? "/account" : "/login"} prefetch={false} onClick={(event) => { if (authUnavailable) { event.preventDefault(); window.location.reload(); } setMobileMenuPath(null); }}>
                 <div className="mobile-profile-avatar">{avatarUrl ? <Image src={avatarUrl} alt="" width={30} height={30} unoptimized /> : <span>{profileInitial}</span>}</div>
-                <span><b>{email ? profileLabel : "Sign in"}</b><small>{email ?? "Sign in to save research"}</small></span>
+                <span><b>{authUnavailable ? profileLabel : email ? profileLabel : "Sign in"}</b><small>{authUnavailable ? "Retry account check" : email ?? "Sign in to save research"}</small></span>
               </Link>
               {email && <form action={signOut}><button className="mobile-signout" aria-label="Sign out" title="Sign out">↪</button></form>}
             </div>
