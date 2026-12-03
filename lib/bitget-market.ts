@@ -326,6 +326,8 @@ export async function getBitgetHistoricalFundingMarkPrices(symbol: string, settl
     const pageEnd = Math.min(lastCandle, pageStart + (pageIntervals - 1) * fourHours);
     const query = new URLSearchParams({ symbol, productType: "USDT-FUTURES", granularity: "4H", startTime: String(pageStart), endTime: String(pageEnd + fourHours), limit: String(pageIntervals) });
     const body = await fetchBitgetClassic<string[][]>(`market/history-mark-candles?${query}`);
+    const pageReceivedAt = Date.now();
+    if (body.requestTime! > pageReceivedAt + 5_000 || pageReceivedAt - body.requestTime! > 120_000) throw new Error("Bitget returned a stale historical mark-price page.");
     providerTimestamp = Math.max(providerTimestamp, body.requestTime ?? 0);
     for (const row of body.data) {
       if (!Array.isArray(row) || row.length < 5) throw new Error("Bitget returned an invalid historical mark-price candle.");

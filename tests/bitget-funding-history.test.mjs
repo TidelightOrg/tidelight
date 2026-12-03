@@ -119,5 +119,22 @@ test("Bitget historical mark capture rejects a stale provider response", async (
   const settlementTime = Math.floor((Date.now() - FOUR_HOURS) / FOUR_HOURS) * FOUR_HOURS;
   const candleTime = settlementTime - FOUR_HOURS;
   t.mock.method(globalThis, "fetch", async () => Response.json({ code: "00000", requestTime: Date.now() - 121_000, data: [[String(candleTime), "100", "101", "99", "100", "0", "0"]] }));
-  await assert.rejects(getBitgetHistoricalFundingMarkPrices("NVDAUSDT", [{ timestamp: settlementTime, rate: 0 }]), /stale historical mark-price capture/);
+  await assert.rejects(getBitgetHistoricalFundingMarkPrices("NVDAUSDT", [{ timestamp: settlementTime, rate: 0 }]), /stale historical mark-price/);
+});
+
+test("Bitget historical mark capture checks freshness on every page", async (t) => {
+  const last = Math.floor((Date.now() - FOUR_HOURS) / FOUR_HOURS) * FOUR_HOURS;
+  const first = last - 200 * FOUR_HOURS;
+  const settlements = Array.from({ length: 201 }, (_, index) => ({ timestamp: first + index * FOUR_HOURS, rate: 0 }));
+  let page = 0;
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = new URL(String(input));
+    const pageStart = Number(url.searchParams.get("startTime"));
+    const pageEnd = Number(url.searchParams.get("endTime"));
+    const data = [];
+    for (let timestamp = pageStart; timestamp < pageEnd; timestamp += FOUR_HOURS) data.push([String(timestamp), "100", "101", "99", "100", "0", "0"]);
+    page += 1;
+    return Response.json({ code: "00000", requestTime: page === 1 ? Date.now() - 121_000 : Date.now(), data });
+  });
+  await assert.rejects(getBitgetHistoricalFundingMarkPrices("NVDAUSDT", settlements), /stale historical mark-price page/);
 });

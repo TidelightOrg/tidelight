@@ -151,6 +151,7 @@ test("v3 funded runs fingerprint official historical mark closes and contract sp
   assert.equal(manifest.dataset.contractSpecification.specification.sizeMultiplier, "0.01");
   assert.equal(verifyBacktestExperimentManifest(manifest, candles, markedSettlements), true);
   assert.equal(verifyBacktestExperimentManifest(manifest, candles, markedSettlements.map((item, index) => index ? item : { ...item, markPrice: item.markPrice + 0.01 })), false);
+  assert.equal(verifyBacktestExperimentManifest(manifest, candles, markedSettlements.map(item => ({ ...item, rate: 0 }))), false, "v3 integrity covers settlement rates as well as mark prices");
   const changedSpec = structuredClone(manifest);
   changedSpec.dataset.contractSpecification.specification.sizeMultiplier = "0.1";
   assert.equal(verifyBacktestExperimentManifest(changedSpec, candles, markedSettlements), false);

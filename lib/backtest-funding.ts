@@ -37,6 +37,10 @@ export function fingerprintBacktestFundingMarks(settlements: BacktestFundingSett
   return createHash("sha256").update(JSON.stringify(settlements.map(item => [item.timestamp, item.markCandleTimestamp, item.markPrice]))).digest("hex");
 }
 
+export function fingerprintBacktestFundedSettlements(settlements: BacktestFundingSettlement[]) {
+  return createHash("sha256").update(JSON.stringify(settlements.map(item => [item.timestamp, item.rate, item.markCandleTimestamp, item.markPrice]))).digest("hex");
+}
+
 export function validateBacktestFundingSettlements(
   value: unknown,
   candles: MarketCandle[],
