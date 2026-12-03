@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { getBitgetAsset, getBitgetCandles, getBitgetStockPerp, type AlphaMarketCategory, type CandleInterval } from "@/lib/bitget-market";
-import { ALPHA_STRATEGIES, InsufficientBacktestHistoryError, prepareBacktestCandles, runBacktest, runCostSensitivity, runRandomEntryPlacebo, runWalkForward, type StrategyKey, type WalkForwardResult } from "@/lib/backtest";
+import { ALPHA_STRATEGIES, InsufficientBacktestHistoryError, prepareBacktestCandles, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward, type StrategyKey, type WalkForwardResult } from "@/lib/backtest";
 import { createBacktestExperimentManifest, createBacktestMarketObservation } from "@/lib/backtest-manifest";
 import { createClient } from "@/lib/supabase/server";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
@@ -60,6 +60,7 @@ export async function POST(request: Request) {
     const costSensitivity = runCostSensitivity(symbol, interval, candles, evaluatedAt, strategyKey);
     const momentumResult = strategyKey === "channel_breakout_v1" ? result : runBacktest(symbol, interval, candles, evaluatedAt, "channel_breakout_v1");
     const benchmarks = {
+      ...runBacktestReferenceBaselines(candles, result.splitIndex, candles.length),
       momentum: { strategyKey: "channel_breakout_v1" as const, returnPct: momentumResult.test.totalReturnPct, maxDrawdownPct: momentumResult.test.maxDrawdownPct, trades: momentumResult.test.trades },
       randomEntry: runRandomEntryPlacebo(candles, interval, evaluatedAt, strategyKey, result.test.totalReturnPct),
     };

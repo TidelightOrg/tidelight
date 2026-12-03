@@ -19,6 +19,9 @@ test("private saved replay route is owner-scoped and verifies the archived exper
   assert.match(page, /grossTurnoverPct/);
   assert.match(page, /Holdout risk and trading activity/);
   assert.match(page, /Activity metrics were not saved with this older run/);
+  assert.match(page, /parseBacktestReferenceBaselines/);
+  assert.match(page, /Cash and fixed-allocation benchmarks/);
+  assert.match(page, /Cash and fixed-allocation comparisons were not saved with this older run/);
   assert.match(page, /ARCHIVE AND METRICS REPRODUCED/);
   assert.match(page, /does not request new market data/);
   assert.doesNotMatch(page, /\.insert\(|\.update\(|\.delete\(/);
@@ -27,5 +30,9 @@ test("private saved replay route is owner-scoped and verifies the archived exper
   assert.match(recordView, /decisionRecordHref\.savedStrategyRun\(item\.id\)/);
   assert.match(stylesheet, /var\(--panel\)/);
   assert.match(stylesheet, /saved-strategy-risk-metrics/);
+  assert.match(stylesheet, /saved-strategy-reference-grid/);
   assert.match(stylesheet, /@media\(max-width:680px\)/);
+  const publicReplay = await readFile(new URL("../app/strategy-replay/[token]/page.tsx", import.meta.url), "utf8");
+  assert.match(publicReplay, /Cash and fixed-allocation comparisons were not saved with this older public replay/);
+  assert.match(publicReplay, /Cash and fixed-allocation benchmarks/);
 });

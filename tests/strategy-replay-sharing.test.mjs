@@ -4,6 +4,10 @@ import { registerHooks } from "node:module";
 
 const runId = "d475bd46-5035-4ae5-9f19-e2959a4f0734";
 const publicId = "d2c5b271-9da4-4df1-8798-14a430cf91fc";
+const referenceBaselines = {
+  cash: { version: 1, allocationPct: 0, returnPct: 0, maxDrawdownPct: 0, endingEquity: 10_000, grossTurnoverPct: 0 },
+  fixedExposure: { version: 1, allocationPct: 50, returnPct: 1.25, maxDrawdownPct: 2.5, endingEquity: 10_125, grossTurnoverPct: 99.5 },
+};
 const candles = [
   { timestamp: 1_800_000_000_000, open: 100, high: 102, low: 99, close: 101, volume: 20, turnover: 2020 },
   { timestamp: 1_800_014_400_000, open: 101, high: 103, low: 100, close: 102, volume: 22, turnover: 2244 },
@@ -15,7 +19,7 @@ test("strategy replay publish serializes an owned reproducible run and strips pr
   const calls = [];
   const run = {
     id: runId, symbol: "RAAPLUSDT", interval: "4H", strategy_key: "sma_trend_v1",
-    parameters: { fast: 20, slow: 50, initialEquity: 10_000, feeBpsPerSide: 10, slippageBpsPerSide: 5, marketCategory: "SPOT", candleHash: "a".repeat(64), researchRunId: "private-research-run", marketObservation: { quoteCurrency: "USDT" }, marketObservationDigest: "b".repeat(64), assetName: "Apple Inc.", assetKind: "Reality rToken", experimentManifest },
+    parameters: { fast: 20, slow: 50, initialEquity: 10_000, feeBpsPerSide: 10, slippageBpsPerSide: 5, marketCategory: "SPOT", candleHash: "a".repeat(64), researchRunId: "private-research-run", marketObservation: { quoteCurrency: "USDT" }, marketObservationDigest: "b".repeat(64), assetName: "Apple Inc.", assetKind: "Reality rToken", experimentManifest, benchmarks: { ...referenceBaselines, momentum: {}, randomEntry: {} } },
     train_metrics: { totalReturnPct: 4.2 }, test_metrics: { totalReturnPct: -0.58, benchmarkReturnPct: 2.02 },
     data_start: new Date(candles[0].timestamp).toISOString(), data_end: new Date(candles.at(-1).timestamp).toISOString(), candle_count: candles.length,
     candles, created_at: "2026-10-24T00:00:00Z",
@@ -65,6 +69,7 @@ test("strategy replay publish serializes an owned reproducible run and strips pr
     assert.equal(insert.values.payload.candles.length, 2);
     assert.equal(insert.values.payload.experimentManifest.engine.version, "alpha-backtest-v1");
     assert.equal(insert.values.payload.experimentManifest.integrity.manifestDigest, experimentManifest.integrity.manifestDigest);
+    assert.deepEqual(insert.values.payload.run.parameters.benchmarks, { ...referenceBaselines, momentum: {}, randomEntry: {} }, "published replays preserve the archived reference comparisons");
     assert.equal("researchRunId" in insert.values.payload.run.parameters, false);
     assert.equal("marketObservation" in insert.values.payload.run.parameters, false);
     assert.equal("marketObservationDigest" in insert.values.payload.run.parameters, false);
@@ -97,6 +102,9 @@ test("strategy replay publish serializes an owned reproducible run and strips pr
     assert.equal(calls.filter(call => call.operation === "insert" && call.table === "public_strategy_replays").length, insertCount);
 
     const clientSource = await (await import("node:fs/promises")).readFile(new URL("../app/ui/strategy-replay-share.tsx", import.meta.url), "utf8");
+    const publicPage = await (await import("node:fs/promises")).readFile(new URL("../app/strategy-replay/[token]/page.tsx", import.meta.url), "utf8");
+    assert.match(publicPage, /parseBacktestReferenceBaselines/);
+    assert.match(publicPage, /Holdout risk and trading activity/);
     assert.match(clientSource, /navigator\.clipboard\.writeText\(url\)/);
     assert.match(clientSource, /fetch\(`\/api\/strategy-replays\/\$\{encodeURIComponent\(token/);
     assert.match(clientSource, /Revoke/);
