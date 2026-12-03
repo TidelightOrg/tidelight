@@ -37,3 +37,14 @@ export function backtestMetricsMatch(saved: unknown, reproduced: BacktestMetrics
   return sameRows(original.tradeLog, reproduced.tradeLog, ["entryTime", "exitTime", "entryPrice", "exitPrice", "returnPct"])
     && sameRows(original.equityCurve, reproduced.equityCurve, ["timestamp", "equity"]);
 }
+
+export function backtestVariantMetricsMatch(saved: unknown, reproduced: BacktestMetrics): boolean {
+  const original = object(saved);
+  if (!original) return false;
+  return sameNumber(original.totalReturnPct, reproduced.totalReturnPct)
+    && sameNumber(original.maxDrawdownPct, reproduced.maxDrawdownPct)
+    && sameNullableNumber(original.sharpeRatio, reproduced.sharpeRatio)
+    && Number.isSafeInteger(original.trades)
+    && original.trades === reproduced.trades
+    && sameNullableNumber(original.winRatePct, reproduced.winRatePct);
+}

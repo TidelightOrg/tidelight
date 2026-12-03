@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runBacktest } from "../lib/backtest.ts";
+import { BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, runBacktest } from "../lib/backtest.ts";
 import { createBacktestExperimentManifest, BACKTEST_ENGINE_VERSION } from "../lib/backtest-manifest.ts";
-import { reproduceBacktestMetrics } from "../lib/backtest-replay-verification.ts";
+import { reproduceBacktestMetrics, reproduceBacktestVariantLedger } from "../lib/backtest-replay-verification.ts";
 
 const start = 1_750_000_000_000;
 const day = 24 * 60 * 60 * 1000;
@@ -40,6 +40,12 @@ const input = {
   trainMetrics: result.train,
   holdoutMetrics: result.test,
 };
+const variantResults = BACKTEST_VARIANT_KEYS.map(strategyKey => ({
+  strategyKey,
+  result: strategyKey === result.strategyKey ? result : runBacktest("RAAPLUSDT", "1D", candles, capturedAt, strategyKey),
+}));
+const variantLedger = createBacktestVariantLedger(variantResults, result.strategyKey);
+const variantInput = { engineVersion: manifest.engine.version, symbol: "RAAPLUSDT", interval: "1D", selectedStrategyKey: "sma_trend_v1", candles, capturedAt, ledger: variantLedger };
 
 test("public and private replay verification reproduces both saved metric windows", () => {
   assert.equal(reproduceBacktestMetrics(input), true);
@@ -53,4 +59,15 @@ test("metric edits fail reproduction while unsupported engines remain explicitly
 
 test("replay verification remains fail-closed on malformed archived candles", () => {
   assert.equal(reproduceBacktestMetrics({ ...input, engineVersion: BACKTEST_ENGINE_VERSION, candles: [] }), false);
+});
+
+test("all archived rule metrics reproduce and edited or misattributed selection ledgers fail closed", () => {
+  assert.equal(reproduceBacktestVariantLedger(variantInput), true);
+  const changedMetrics = structuredClone(variantLedger);
+  changedMetrics.variants[1].training.totalReturnPct += 1;
+  assert.equal(reproduceBacktestVariantLedger({ ...variantInput, ledger: changedMetrics }), false);
+  assert.equal(reproduceBacktestVariantLedger({ ...variantInput, selectedStrategyKey: "channel_breakout_v1" }), false);
+  assert.equal(reproduceBacktestVariantLedger({ ...variantInput, ledger: { ...variantLedger, variants: [] } }), false);
+  assert.equal(reproduceBacktestVariantLedger({ ...variantInput, ledger: undefined }), null);
+  assert.equal(reproduceBacktestVariantLedger({ ...variantInput, engineVersion: "alpha-backtest-v2" }), null);
 });

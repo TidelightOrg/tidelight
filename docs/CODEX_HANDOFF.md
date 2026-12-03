@@ -1,13 +1,17 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 3 December 2026
+**Continuation refreshed:** 3 December 2026 at 07:54 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 3 December 2026
+## Current verified continuation point · 3 December 2026 at 07:54 UTC
 
-**Production baseline.** `https://tidelight.app/api/system/health` returned HTTP 200 at 05:46 UTC and reported production deployment `30301326f098`, which includes merged PR #642. Bitget was available with 3,583 assets and 3,091 Reality instruments; Qwen, Supabase, and the Nightwatch scheduler were configured. No PRs are open.
+**Production baseline · PR #649.** PR #649 merged as `1a0b8919361a9592e22fcb7893d953611ba76bcb`. Its Vercel deployment is READY and aliases include `tidelight.app`. At 07:54 UTC, `https://tidelight.app/api/system/health` returned HTTP 200 and reported deployment `1a0b8919361a`; Bitget was available with 3,583 assets and 3,091 Reality instruments, Qwen and Supabase were configured, and Nightwatch was configured. `/strategies` returned HTTP 200. The production Strategy Lab bundle and stylesheet contain the six-rule comparison UI and styles. These were signed-out public route and asset checks, not an authenticated backtest, saved replay, or public-share flow.
+
+**Strategy Lab selection context · PR #649.** Each new run stores all six fixed rule families' training and holdout metrics on the same completed candle capture, with the chosen rule marked. Live, private, and public views carry the ledger; the UI states that repeatedly selecting on holdout can overfit. PR #649 passed 692 tests, typecheck, focused lint, production build, CI/database/security checks, and one Codex review with no findings or open threads. The comparison is descriptive context, not a multiple-testing correction or independent test set.
+
+**Next code continuation.** The primary result's saved replay is reproducible from the manifested candle archive, but the newly added six-rule comparison is an adjacent archived object. The follow-up implementation should independently reproduce all six metric summaries from the same verified candles and show a mismatch or unavailable state before treating the comparison as verified. Do not add a new persistence table or treat this ledger as independent validation.
 
 **Landing and theme polish · PRs #636–#640.** The landing page now has a clearer research-first hierarchy, direct paths into the six existing workspaces/use cases, a compact five-market strip, a guided research walkthrough, and the current developer entry points. PR #638 made the white theme use a genuinely white page background and refined the desktop/mobile composition. PRs #637 and #640 give the market links accurate accessible names and keep ticker text unchanged under Chinese localization. The changes reuse existing research, navigation, market and SDK capabilities; they add no parallel feature surface. The 678-test suite, typecheck, and production build passed on the main landing increment; the final ticker/localization increment passed 19 focused tests and typecheck. The production browser matrix then passed all eight combinations of 320/1440 px, white/dark theme, and English/Chinese: zero WCAG 2.1 A/AA Axe findings and no horizontal overflow. The live white-theme page body computed to `rgb(255, 255, 255)`; dark mode remained dark. This checks signed-out public rendering, not signed-in workflows.
 

@@ -21,4 +21,8 @@ test("live, private, and public replays use shared outcome summaries and selecti
   assert.match(live, /BacktestVariantLedger value=\{display\.parameters\.variantLedger\}/);
   assert.match(saved, /BacktestVariantLedger value=\{parameters\.variantLedger\}/);
   assert.match(replay, /BacktestVariantLedger value=\{replayParameters\.variantLedger\}/);
+  assert.match(saved, /reproduceBacktestVariantLedger/);
+  assert.match(replay, /reproduceBacktestVariantLedger/);
+  assert.match(saved, /verification=\{variantLedgerReproduced\}/);
+  assert.match(replay, /verification=\{variantLedgerReproduced\}/);
 });
