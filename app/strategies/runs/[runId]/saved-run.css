@@ -24,3 +24,4 @@
 .saved-strategy-facts>p{grid-column:1/-1;color:var(--muted);font:12px/1.6 var(--font)}
 .saved-strategy-boundary{margin:20px 0 0;font-size:11px}
 @media(max-width:680px){.saved-strategy-replay{gap:14px}.saved-strategy-hero,.saved-strategy-section{padding:18px 15px}.saved-strategy-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.saved-strategy-facts{gap:10px}}
+.saved-strategy-reference-grid{grid-template-columns:repeat(2,minmax(0,1fr))}

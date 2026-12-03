@@ -44,6 +44,11 @@ test("backtest route returns and persists a manifest over the exact completed fi
     assert.equal(response.status, 200);
     const run = (await response.json()).run;
     assert.ok(run.experimentManifest);
+    assert.equal(run.benchmarks.cash.returnPct, 0);
+    assert.equal(run.benchmarks.cash.endingEquity, 10_000);
+    assert.equal(run.benchmarks.fixedExposure.allocationPct, 50);
+    assert.ok(Number.isFinite(run.benchmarks.fixedExposure.returnPct));
+    assert.deepEqual(globalThis.backtestManifestTest.inserted.values.parameters.benchmarks, run.benchmarks);
     assert.equal(run.experimentManifest.dataset.fingerprint.value, fingerprintBacktestCandles(run.candles));
     assert.equal(verifyBacktestExperimentManifest(run.experimentManifest, run.candles), true);
     assert.deepEqual(globalThis.backtestManifestTest.inserted.values.parameters.experimentManifest, run.experimentManifest);

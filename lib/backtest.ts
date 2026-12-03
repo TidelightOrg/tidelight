@@ -61,6 +61,68 @@ export type BacktestValidation = {
 export type WalkForwardFold = { index: number; trainStart: number; testStart: number; testEnd: number; metrics: BacktestMetrics };
 export type WalkForwardResult = { folds: WalkForwardFold[]; meanReturnPct: number; positiveFolds: number; totalFolds: number; evaluationStart: number; evaluationEnd: number };
 export type RandomEntryPlacebo = { version: 4; initialState: "training_long_occupancy" | "training_cash_occupancy" | "randomized_from_stationary_occupancy"; simulations: number; seed: number; trainingEntryRatePerBar: number; trainingExitRatePerBar: number; medianReturnPct: number; p05ReturnPct: number; p95ReturnPct: number; beatsStrategyPct: number };
+export type BacktestReferenceBaseline = { version: 1; allocationPct: 0 | 50; returnPct: number; maxDrawdownPct: number; endingEquity: number; grossTurnoverPct: number };
+export type BacktestReferenceBaselines = { cash: BacktestReferenceBaseline & { allocationPct: 0 }; fixedExposure: BacktestReferenceBaseline & { allocationPct: 50 } };
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+export function parseBacktestReferenceBaselines(value: unknown): BacktestReferenceBaselines | null {
+  const root = record(value);
+  if (!root) return null;
+  const parse = (input: unknown, allocationPct: 0 | 50): BacktestReferenceBaseline | null => {
+    const item = record(input);
+    if (!item || item.version !== 1 || item.allocationPct !== allocationPct) return null;
+    const numbers = [item.returnPct, item.maxDrawdownPct, item.endingEquity, item.grossTurnoverPct];
+    if (numbers.some(number => typeof number !== "number" || !Number.isFinite(number))
+      || (item.maxDrawdownPct as number) < 0
+      || (item.endingEquity as number) < 0
+      || (item.grossTurnoverPct as number) < 0) return null;
+    return { version: 1, allocationPct, returnPct: item.returnPct as number, maxDrawdownPct: item.maxDrawdownPct as number, endingEquity: item.endingEquity as number, grossTurnoverPct: item.grossTurnoverPct as number };
+  };
+  const cash = parse(root.cash, 0);
+  const fixedExposure = parse(root.fixedExposure, 50);
+  return cash && fixedExposure ? { cash: cash as BacktestReferenceBaselines["cash"], fixedExposure: fixedExposure as BacktestReferenceBaselines["fixedExposure"] } : null;
+}
+
+export function runBacktestReferenceBaselines(input: MarketCandle[], startIndex: number, endIndex = input.length): BacktestReferenceBaselines {
+  if (!Number.isSafeInteger(startIndex) || !Number.isSafeInteger(endIndex) || startIndex < 0 || endIndex > input.length || endIndex <= startIndex) {
+    throw new RangeError("A non-empty completed holdout window is required for reference baselines.");
+  }
+  if (input.slice(startIndex, endIndex).some(candle => !Number.isFinite(candle.close) || candle.close <= 0)) {
+    throw new RangeError("Reference baselines require finite, positive holdout close prices.");
+  }
+  const initialEquity = BACKTEST_PARAMETERS.initialEquity;
+  const cash: BacktestReferenceBaselines["cash"] = { version: 1, allocationPct: 0, returnPct: 0, maxDrawdownPct: 0, endingEquity: initialEquity, grossTurnoverPct: 0 };
+  const cost = (BACKTEST_PARAMETERS.feeBpsPerSide + BACKTEST_PARAMETERS.slippageBpsPerSide) / 10_000;
+  const allocation = initialEquity * 0.5;
+  const heldCash = initialEquity - allocation;
+  const entryPrice = input[startIndex].close;
+  const exitPrice = input[endIndex - 1].close;
+  const quantity = allocation / (entryPrice * (1 + cost));
+  let peak: number = initialEquity;
+  let maxDrawdown = 0;
+
+  for (let index = startIndex; index < endIndex; index += 1) {
+    const isExit = index === endIndex - 1;
+    const equity = heldCash + quantity * input[index].close * (isExit ? 1 - cost : 1);
+    peak = Math.max(peak, equity);
+    maxDrawdown = Math.max(maxDrawdown, peak > 0 ? (peak - equity) / peak : 0);
+  }
+
+  const endingEquity = heldCash + quantity * exitPrice * (1 - cost);
+  const grossTradedNotional = quantity * entryPrice + quantity * exitPrice;
+  const fixedExposure: BacktestReferenceBaselines["fixedExposure"] = {
+    version: 1,
+    allocationPct: 50,
+    returnPct: (endingEquity / initialEquity - 1) * 100,
+    maxDrawdownPct: maxDrawdown * 100,
+    endingEquity,
+    grossTurnoverPct: (grossTradedNotional / initialEquity) * 100,
+  };
+  return { cash, fixedExposure };
+}
 
 export class InsufficientBacktestHistoryError extends Error {
   readonly code = "insufficient_history";

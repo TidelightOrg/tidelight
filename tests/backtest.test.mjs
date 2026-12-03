@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BACKTEST_PARAMETERS, buildSignals, runBacktest, runCostSensitivity, runRandomEntryPlacebo, runWalkForward } from "../lib/backtest.ts";
+import { BACKTEST_PARAMETERS, buildSignals, parseBacktestReferenceBaselines, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward } from "../lib/backtest.ts";
 import { backtestMetricsMatch } from "../lib/backtest-result-integrity.ts";
 
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
@@ -41,6 +41,35 @@ test("runs a chronological holdout over at least 60 days with costs and a trade 
   assert.ok(result.validation.holdoutDays >= 30);
   assert.equal(result.validation.holdoutExcessReturnPct, result.test.totalReturnPct - result.test.buyAndHoldReturnPct);
   assert.ok(["outperformed_benchmark", "matched_benchmark", "underperformed_benchmark", "insufficient_trades"].includes(result.validation.verdict));
+});
+
+test("cash and fixed-exposure baselines use the exact holdout close window and both modeled costs", () => {
+  const candles = fixture(540);
+  const result = runBacktest("RAAPLUSDT", "4H", candles, candles.at(-1).timestamp + FOUR_HOURS);
+  const baselines = runBacktestReferenceBaselines(candles, result.splitIndex, candles.length);
+  const cost = (BACKTEST_PARAMETERS.feeBpsPerSide + BACKTEST_PARAMETERS.slippageBpsPerSide) / 10_000;
+  const budget = BACKTEST_PARAMETERS.initialEquity * 0.5;
+  const startClose = candles[result.splitIndex].close;
+  const endClose = candles.at(-1).close;
+  const quantity = budget / (startClose * (1 + cost));
+  const expectedEndingEquity = BACKTEST_PARAMETERS.initialEquity - budget + quantity * endClose * (1 - cost);
+  assert.equal(baselines.cash.returnPct, 0);
+  assert.equal(baselines.cash.maxDrawdownPct, 0);
+  assert.equal(baselines.cash.endingEquity, BACKTEST_PARAMETERS.initialEquity);
+  assert.equal(baselines.fixedExposure.allocationPct, 50);
+  assert.equal(baselines.fixedExposure.returnPct, (expectedEndingEquity / BACKTEST_PARAMETERS.initialEquity - 1) * 100);
+  assert.ok(Math.abs(baselines.fixedExposure.grossTurnoverPct - ((quantity * startClose + quantity * endClose) / BACKTEST_PARAMETERS.initialEquity) * 100) < 1e-9);
+
+  const changedTraining = candles.map((candle, index) => index < result.splitIndex
+    ? { ...candle, open: candle.open + 500, high: candle.high + 500, low: candle.low + 500, close: candle.close + 500 }
+    : candle);
+  assert.deepEqual(runBacktestReferenceBaselines(changedTraining, result.splitIndex, candles.length), baselines, "training candles cannot change a same-window reference result");
+  assert.deepEqual(parseBacktestReferenceBaselines({ ...baselines, momentum: {}, randomEntry: {} }), baselines);
+  assert.equal(parseBacktestReferenceBaselines({ cash: baselines.cash }), null, "older or incomplete archived baselines are omitted safely");
+  assert.throws(() => runBacktestReferenceBaselines(candles, candles.length, candles.length), /non-empty completed holdout window/);
+  const invalidHoldout = [...candles];
+  invalidHoldout[result.splitIndex] = { ...invalidHoldout[result.splitIndex], close: 0 };
+  assert.throws(() => runBacktestReferenceBaselines(invalidHoldout, result.splitIndex), /finite, positive holdout close prices/);
 });
 
 test("a deterministic replay matches its archived training and holdout metrics", () => {
