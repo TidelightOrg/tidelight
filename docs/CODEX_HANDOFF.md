@@ -1,11 +1,19 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 1 December 2026
+**Continuation refreshed:** 3 December 2026
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 1 December 2026
+## Current verified continuation point · 3 December 2026
+
+**Production baseline.** `https://tidelight.app/api/system/health` returned HTTP 200 at 05:32 UTC and reported production deployment `482542c587d8`, which includes merged PR #640. Bitget was available with 3,583 assets and 3,091 Reality instruments; Qwen, Supabase, and the Nightwatch scheduler were configured. No implementation PRs are open.
+
+**Landing and theme polish · PRs #636–#640.** The landing page now has a clearer research-first hierarchy, direct paths into the six existing workspaces/use cases, a compact five-market strip, a guided research walkthrough, and the current developer entry points. PR #638 made the white theme use a genuinely white page background and refined the desktop/mobile composition. PRs #637 and #640 give the market links accurate accessible names and keep ticker text unchanged under Chinese localization. The changes reuse existing research, navigation, market and SDK capabilities; they add no parallel feature surface. The 678-test suite, typecheck, and production build passed on the main landing increment; the final ticker/localization increment passed 19 focused tests and typecheck. The production browser matrix then passed all eight combinations of 320/1440 px, white/dark theme, and English/Chinese: zero WCAG 2.1 A/AA Axe findings and no horizontal overflow. The live white-theme page body computed to `rgb(255, 255, 255)`; dark mode remained dark. This checks signed-out public rendering, not signed-in workflows.
+
+**Remaining gates.** Continue from the canonical [product roadmap](PRODUCT_EVOLUTION_ROADMAP.md). The frozen research set still needs two independent claim-label passes and adjudication; observed first-time-user sessions are still needed; provider redistribution requires written rights; the Google sign-in journey still depends on the account owner finishing authentication; and the supervised Nightwatch period must start only after private cohort/provider-model preregistration. The historical Vercel disablement cause and isolated restore rehearsal also remain open. Do not infer these gates from public-page accessibility, provider health, code tests, or deployment status.
+
+## Previous continuation point · 1 December 2026
 
 **Production baseline.** Deployment `c848b47cc429` includes the AgentKey transport diagnostics, operator account check, and Research reference selection from PRs #631–#633. At 08:41 UTC, the NVIDIA earnings prompt ran in production Chromium using `Serper/searchNews` and `yfinance/getChart`. Gemini returned synthesis and the browser showed three dated AgentKey references. The root suite passed 675 tests. Eight signed-in operator fixture cases and twelve public production browser cases passed. Live signed-in operator access and independent benchmark quality still require their own evidence.
 
