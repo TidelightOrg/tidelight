@@ -9,6 +9,8 @@ const referenceBaselines = {
   fixedExposure: { version: 1, allocationPct: 50, returnPct: 1.25, maxDrawdownPct: 2.5, endingEquity: 10_125, grossTurnoverPct: 99.5 },
 };
 const variantLedger = { version: 1, catalog: "alpha-strategies-v1", selectedStrategyKey: "sma_trend_v1", variants: [{ strategyKey: "sma_trend_v1", label: "Trend · SMA 20/50", selected: true, training: { totalReturnPct: 1, maxDrawdownPct: 2, sharpeRatio: 0.5, trades: 3, winRatePct: 50 } }] };
+const walkForward = { folds: [{ index: 1, trainStart: 1_800_000_000_000, testStart: 1_800_000_000_000, testEnd: 1_800_014_400_000, metrics: { totalReturnPct: 1.2, buyAndHoldReturnPct: 2.1, trades: 3 } }], meanReturnPct: 1.2, positiveFolds: 1, totalFolds: 1, evaluationStart: 1_800_000_000_000, evaluationEnd: 1_800_014_400_000 };
+const costSensitivity = [{ label: "Base", feeBpsPerSide: 10, slippageBpsPerSide: 5, returnPct: 1.5 }, { label: "Elevated", feeBpsPerSide: 15, slippageBpsPerSide: 10, returnPct: 0.8 }, { label: "Stress", feeBpsPerSide: 25, slippageBpsPerSide: 25, returnPct: -0.1 }];
 const candles = [
   { timestamp: 1_800_000_000_000, open: 100, high: 102, low: 99, close: 101, volume: 20, turnover: 2020 },
   { timestamp: 1_800_014_400_000, open: 101, high: 103, low: 100, close: 102, volume: 22, turnover: 2244 },
@@ -20,7 +22,7 @@ test("strategy replay publish serializes an owned reproducible run and strips pr
   const calls = [];
   const run = {
     id: runId, symbol: "RAAPLUSDT", interval: "4H", strategy_key: "sma_trend_v1",
-    parameters: { fast: 20, slow: 50, initialEquity: 10_000, feeBpsPerSide: 10, slippageBpsPerSide: 5, marketCategory: "SPOT", candleHash: "a".repeat(64), researchRunId: "private-research-run", marketObservation: { quoteCurrency: "USDT" }, marketObservationDigest: "b".repeat(64), assetName: "Apple Inc.", assetKind: "Reality rToken", experimentManifest, benchmarks: { ...referenceBaselines, momentum: {}, randomEntry: {} }, variantLedger },
+    parameters: { fast: 20, slow: 50, initialEquity: 10_000, feeBpsPerSide: 10, slippageBpsPerSide: 5, marketCategory: "SPOT", candleHash: "a".repeat(64), researchRunId: "private-research-run", marketObservation: { quoteCurrency: "USDT" }, marketObservationDigest: "b".repeat(64), assetName: "Apple Inc.", assetKind: "Reality rToken", experimentManifest, benchmarks: { ...referenceBaselines, momentum: {}, randomEntry: {} }, variantLedger, walkForward, costSensitivity },
     train_metrics: { totalReturnPct: 4.2 }, test_metrics: { totalReturnPct: -0.58, benchmarkReturnPct: 2.02 },
     data_start: new Date(candles[0].timestamp).toISOString(), data_end: new Date(candles.at(-1).timestamp).toISOString(), candle_count: candles.length,
     candles, created_at: "2026-10-24T00:00:00Z",
@@ -71,6 +73,8 @@ test("strategy replay publish serializes an owned reproducible run and strips pr
     assert.equal(insert.values.payload.experimentManifest.engine.version, "alpha-backtest-v1");
     assert.equal(insert.values.payload.experimentManifest.integrity.manifestDigest, experimentManifest.integrity.manifestDigest);
     assert.deepEqual(insert.values.payload.run.parameters.benchmarks, { ...referenceBaselines, momentum: {}, randomEntry: {} }, "published replays preserve the archived reference comparisons");
+    assert.deepEqual(insert.values.payload.run.parameters.walkForward, walkForward, "published replays preserve archived rolling-window evidence");
+    assert.deepEqual(insert.values.payload.run.parameters.costSensitivity, costSensitivity, "published replays preserve archived cost scenarios");
     assert.deepEqual(insert.values.payload.run.parameters.variantLedger, variantLedger, "published replays preserve the rule selection context");
     assert.equal("researchRunId" in insert.values.payload.run.parameters, false);
     assert.equal("marketObservation" in insert.values.payload.run.parameters, false);

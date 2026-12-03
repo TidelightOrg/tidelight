@@ -1,6 +1,6 @@
-import { ALPHA_STRATEGIES, BACKTEST_VARIANT_KEYS, parseBacktestVariantLedger, runBacktest, runBacktestReferenceBaselines, type StrategyKey } from "./backtest.ts";
+import { ALPHA_STRATEGIES, BACKTEST_VARIANT_KEYS, parseBacktestVariantLedger, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward, type StrategyKey } from "./backtest.ts";
 import { BACKTEST_ENGINE_VERSION } from "./backtest-manifest.ts";
-import { backtestMetricsMatch, backtestReferenceBaselinesMatch, backtestVariantMetricsMatch } from "./backtest-result-integrity.ts";
+import { backtestCostSensitivityMatches, backtestMetricsMatch, backtestMomentumBaselineMatches, backtestRandomEntryPlaceboMatches, backtestReferenceBaselinesMatch, backtestVariantMetricsMatch, backtestWalkForwardMatches } from "./backtest-result-integrity.ts";
 import type { CandleInterval, MarketCandle } from "./bitget-market.ts";
 
 export function reproduceBacktestMetrics(input: {
@@ -73,4 +73,57 @@ export function reproduceBacktestReferenceBaselines(input: {
   } catch {
     return false;
   }
+}
+
+export function reproduceBacktestSupplementaryEvidence(input: {
+  engineVersion: string;
+  symbol: string;
+  interval: string;
+  strategyKey: string;
+  candles: MarketCandle[];
+  capturedAt: number;
+  walkForward: unknown;
+  costSensitivity: unknown;
+  momentum: unknown;
+  randomEntry: unknown;
+}): { walkForward: boolean | null; costSensitivity: boolean | null; momentum: boolean | null; randomEntry: boolean | null } {
+  const states = { walkForward: null, costSensitivity: null, momentum: null, randomEntry: null } as { walkForward: boolean | null; costSensitivity: boolean | null; momentum: boolean | null; randomEntry: boolean | null };
+  if (input.engineVersion !== BACKTEST_ENGINE_VERSION
+    || !Object.hasOwn(ALPHA_STRATEGIES, input.strategyKey)
+    || !["1H", "4H", "1D"].includes(input.interval)) return states;
+  if (input.walkForward == null && input.costSensitivity == null && input.momentum == null && input.randomEntry == null) return states;
+
+  let primary;
+  try {
+    primary = runBacktest(input.symbol, input.interval as CandleInterval, input.candles, input.capturedAt, input.strategyKey as StrategyKey);
+  } catch {
+    return {
+      walkForward: input.walkForward == null ? null : false,
+      costSensitivity: input.costSensitivity == null ? null : false,
+      momentum: input.momentum == null ? null : false,
+      randomEntry: input.randomEntry == null ? null : false,
+    };
+  }
+
+  if (input.walkForward != null) {
+    try { states.walkForward = backtestWalkForwardMatches(input.walkForward, runWalkForward(input.symbol, input.interval as CandleInterval, input.candles, input.capturedAt, input.strategyKey as StrategyKey)); }
+    catch { states.walkForward = false; }
+  }
+  if (input.costSensitivity != null) {
+    try { states.costSensitivity = backtestCostSensitivityMatches(input.costSensitivity, runCostSensitivity(input.symbol, input.interval as CandleInterval, input.candles, input.capturedAt, input.strategyKey as StrategyKey)); }
+    catch { states.costSensitivity = false; }
+  }
+  if (input.momentum != null) {
+    try {
+      const result = runBacktest(input.symbol, input.interval as CandleInterval, input.candles, input.capturedAt, "channel_breakout_v1");
+      states.momentum = backtestMomentumBaselineMatches(input.momentum, { strategyKey: "channel_breakout_v1", returnPct: result.test.totalReturnPct, maxDrawdownPct: result.test.maxDrawdownPct, trades: result.test.trades });
+    } catch { states.momentum = false; }
+  }
+  if (input.randomEntry != null) {
+    try {
+      const placebo = runRandomEntryPlacebo(input.candles, input.interval as CandleInterval, input.capturedAt, input.strategyKey as StrategyKey, primary.test.totalReturnPct);
+      states.randomEntry = backtestRandomEntryPlaceboMatches(input.randomEntry, placebo);
+    } catch { states.randomEntry = false; }
+  }
+  return states;
 }

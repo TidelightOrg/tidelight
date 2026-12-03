@@ -3,8 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { ALPHA_STRATEGIES, parseBacktestReferenceBaselines, type BacktestMetrics, type StrategyKey } from "@/lib/backtest";
 import { summarizeBacktestTradeDistribution } from "@/lib/backtest-outcomes";
 import { backtestManifestMatchesRun, verifyBacktestExperimentManifest, verifyBacktestMarketObservation } from "@/lib/backtest-manifest";
-import { reproduceBacktestMetrics, reproduceBacktestReferenceBaselines, reproduceBacktestVariantLedger } from "@/lib/backtest-replay-verification";
+import { reproduceBacktestMetrics, reproduceBacktestReferenceBaselines, reproduceBacktestSupplementaryEvidence, reproduceBacktestVariantLedger } from "@/lib/backtest-replay-verification";
 import BacktestOutcomeSummary from "@/app/ui/backtest-outcome-summary";
+import BacktestArchivedEvidence from "@/app/ui/backtest-archived-evidence";
 import BacktestReferenceBaselineStatus from "@/app/ui/backtest-reference-baseline-status";
 import BacktestVariantLedger from "@/app/ui/backtest-variant-ledger";
 import { createClient } from "@/lib/supabase/server";
@@ -125,6 +126,22 @@ export default async function SavedStrategyRunPage({ params }: { params: Promise
     capturedAt: manifest.dataset.capturedAt,
     baselines: parameters.benchmarks,
   }) : null;
+  const savedBenchmarks = object(parameters.benchmarks);
+  const archivedEvidence = {
+    walkForward: parameters.walkForward,
+    costSensitivity: parameters.costSensitivity,
+    momentum: savedBenchmarks.momentum,
+    randomEntry: savedBenchmarks.randomEntry,
+  };
+  const archivedEvidenceReproduced = manifest ? reproduceBacktestSupplementaryEvidence({
+    engineVersion: manifest.engine.version,
+    symbol: row.symbol,
+    interval: row.interval,
+    strategyKey: row.strategy_key,
+    candles,
+    capturedAt: manifest.dataset.capturedAt,
+    ...archivedEvidence,
+  }) : { walkForward: null, costSensitivity: null, momentum: null, randomEntry: null };
 
   const researchRunId = typeof parameters.researchRunId === "string" && UUID.test(parameters.researchRunId) ? parameters.researchRunId : null;
   const assetName = typeof parameters.assetName === "string" ? parameters.assetName.slice(0, 160) : row.symbol;
@@ -142,6 +159,7 @@ export default async function SavedStrategyRunPage({ params }: { params: Promise
     <section className="saved-strategy-section"><span>REFERENCE BASELINES · SAME HOLDOUT CLOSES</span><h2>Against cash and fixed allocation.</h2>{referenceBaselines ? <div className="saved-strategy-metrics saved-strategy-risk-metrics saved-strategy-reference-grid" role="group" aria-label="Cash and fixed-allocation benchmarks"><article><small>Cash · flat</small><b>{pct(referenceBaselines.cash.returnPct)}</b><small>Max drawdown {pct(-referenceBaselines.cash.maxDrawdownPct)} · no trading costs</small></article><article><small>50% long / cash · fixed starting allocation</small><b>{pct(referenceBaselines.fixedExposure.returnPct)}</b><small>Max drawdown {pct(-referenceBaselines.fixedExposure.maxDrawdownPct)} · gross turnover {plainPct(referenceBaselines.fixedExposure.grossTurnoverPct)}</small></article></div> : <p className="saved-strategy-boundary">{parameters.benchmarks == null ? "Cash and fixed-allocation comparisons were not saved with this older run." : "Stored reference baselines are incomplete or invalid."}</p>}<BacktestReferenceBaselineStatus value={parameters.benchmarks} verification={referenceBaselinesReproduced} className="saved-strategy-boundary" /><p className="saved-strategy-boundary">The fixed-allocation baseline allocates half of starting equity to a long position at the first holdout close and exits at the last close, with the configured fee and slippage charged on both sides.</p></section>
     <BacktestOutcomeSummary distribution={tradeOutcomeDistribution} />
     <BacktestVariantLedger value={parameters.variantLedger} verification={variantLedgerReproduced} />
+    <BacktestArchivedEvidence value={archivedEvidence} verification={archivedEvidenceReproduced} className="saved-strategy-section" />
     <section className="saved-strategy-section"><span>REPRODUCIBILITY</span><h2>Saved assumptions</h2><div className="saved-strategy-facts"><span>Training return <b>{pct(train.totalReturnPct)}</b></span><span>Training baseline <b>{pct(train.buyAndHoldReturnPct)}</b></span><span>Initial equity <b>{manifest ? `$${manifest.execution.initialEquity.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "Unavailable"}</b></span><span>Fee per side <b>{manifest ? `${manifest.execution.feeBpsPerSide} bps` : "Unavailable"}</b></span><span>Slippage per side <b>{manifest ? `${manifest.execution.slippageBpsPerSide} bps` : "Unavailable"}</b></span><span>Funding <b>{manifest?.execution.funding ?? "Unavailable"}</b></span><span>Provider observation <b>{manifest?.dataset.providerTimestamp ? when(manifest.dataset.providerTimestamp) : "Unavailable"}</b></span>{marketObservation ? <><span>Received by Tidelight <b>{marketObservation.receivedAt ? when(marketObservation.receivedAt) : "Unavailable"}</b></span><span>Candle response time <b>{marketObservation.candleProviderTimestamp ? when(marketObservation.candleProviderTimestamp) : "Unavailable"}</b></span><span>Candle timestamps <b>{marketObservation.timestampTimezone}</b></span><span>Candle finality <b>Interval ended by capture time</b></span><span>Quote currency <b>{marketObservation.quoteCurrency ?? "Unavailable"}</b></span><span>Provider contract status <b>{marketObservation.instrumentStatus ?? "Not supplied"}</b></span><span>Session metadata <b>{marketObservation.marketSessionStatus}</b></span><span>Trading sessions <b>{marketObservation.tradingSessions.length ? marketObservation.tradingSessions.join(", ") : "Not supplied"}</b></span><span>Weekend trading <b>{marketObservation.weekendTradable === null ? "Not supplied" : marketObservation.weekendTradable ? "Yes" : "No"}</b></span><span>Market session <b>{marketObservation.marketSession?.market ?? "Unavailable"}</b></span><span>Session schedule <b>{marketObservation.marketSession?.schedule.map(item => `${item.state} ${item.startTime}–${item.endTime} ${item.timeZone}`).join(" · ") || "Unavailable"}</b></span><span>Observation SHA-256 <b>{String(parameters.marketObservationDigest)}</b></span></> : null}{manifest ? <><span>Engine <b>{manifest.engine.version}</b></span><span>Dataset SHA-256 <b>{manifest.dataset.fingerprint.value}</b></span><span>Manifest SHA-256 <b>{manifest.integrity.manifestDigest}</b></span></> : <p>The stored candle archive did not verify against a supported experiment manifest. Treat these saved metrics as an unverified historical record.</p>}</div>
       {metricsReproduced === false ? <p className="saved-strategy-boundary">The archived candle set is intact, but the current calculation does not match the saved metrics. The stored result remains shown.</p> : metricsReproduced === null && manifest ? <p className="saved-strategy-boundary">The archived candle set is intact. This engine version cannot be rerun by the current evaluator; stored metrics remain shown.</p> : null}
       <p className="saved-strategy-boundary">Historical simulation only. Costs are estimates. Perpetual results exclude funding, margin, and liquidation unless the manifest states otherwise. No orders were placed.</p>

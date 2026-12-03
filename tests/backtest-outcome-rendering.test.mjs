@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 test("live, private, and public replays use shared outcome summaries and selection context", async () => {
-  const [live, saved, replay, component] = await Promise.all([
+  const [live, saved, replay, component, archivedEvidence] = await Promise.all([
     readFile(new URL("../app/ui/strategy-lab.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/strategies/runs/[runId]/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/strategy-replay/[token]/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/ui/backtest-outcome-summary.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/ui/backtest-archived-evidence.tsx", import.meta.url), "utf8"),
   ]);
   assert.match(live, /summarizeBacktestTradeDistribution\(display\.test\.tradeLog\)/);
   assert.match(live, /BacktestOutcomeSummary distribution=\{tradeOutcomeDistribution\}/);
@@ -29,4 +30,12 @@ test("live, private, and public replays use shared outcome summaries and selecti
   assert.match(replay, /reproduceBacktestReferenceBaselines/);
   assert.match(saved, /BacktestReferenceBaselineStatus value=\{parameters\.benchmarks\} verification=\{referenceBaselinesReproduced\}/);
   assert.match(replay, /BacktestReferenceBaselineStatus value=\{replayParameters\.benchmarks\} verification=\{referenceBaselinesReproduced\}/);
+  assert.match(saved, /reproduceBacktestSupplementaryEvidence/);
+  assert.match(replay, /reproduceBacktestSupplementaryEvidence/);
+  assert.match(saved, /BacktestArchivedEvidence value=\{archivedEvidence\} verification=\{archivedEvidenceReproduced\}/);
+  assert.match(replay, /BacktestArchivedEvidence value=\{archivedEvidence\} verification=\{archivedEvidenceReproduced\}/);
+  assert.match(archivedEvidence, /THREE ROLLING WINDOWS/);
+  assert.match(archivedEvidence, /COST SENSITIVITY/);
+  assert.match(archivedEvidence, /Random-entry long \/ cash placebo/);
+  assert.match(archivedEvidence, /not a significance test or forecast/);
 });
