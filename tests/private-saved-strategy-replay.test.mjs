@@ -24,6 +24,7 @@ test("private saved replay route is owner-scoped and verifies the archived exper
   assert.match(page, /Cash and fixed-allocation comparisons were not saved with this older run/);
   assert.match(page, /ARCHIVE AND METRICS REPRODUCED/);
   assert.match(page, /does not request new market data/);
+  assert.match(page, /manifest \? <BacktestCandleSpacing candles=\{candles\} interval=\{manifest\.instrument\.interval\}/);
   assert.doesNotMatch(page, /\.insert\(|\.update\(|\.delete\(/);
   assert.match(history, /strategy-history-row-link/);
   assert.match(history, /strategies\/runs\/\$\{encodeURIComponent\(item\.id\)\}/);
@@ -40,6 +41,7 @@ test("private saved replay route is owner-scoped and verifies the archived exper
   assert.match(publicReplay, /reproduceBacktestMetrics/);
   assert.match(publicReplay, /ARCHIVE AND METRICS REPRODUCED/);
   assert.match(publicReplay, /current calculation does not match the saved metrics/);
+  assert.match(publicReplay, /manifest \? <BacktestCandleSpacing candles=\{replay\.candles\} interval=\{manifest\.instrument\.interval\}/);
   const verification = await readFile(new URL("../lib/backtest-replay-verification.ts", import.meta.url), "utf8");
   assert.match(verification, /backtestMetricsMatch\(input\.trainMetrics, reproduced\.train\)/);
   assert.match(verification, /backtestMetricsMatch\(input\.holdoutMetrics, reproduced\.test\)/);

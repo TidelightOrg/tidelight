@@ -8,6 +8,7 @@ import type { MarketCandle } from "@/lib/bitget-market";
 import { createClient } from "@/lib/supabase/server";
 import BacktestOutcomeSummary from "@/app/ui/backtest-outcome-summary";
 import BacktestArchivedEvidence from "@/app/ui/backtest-archived-evidence";
+import BacktestCandleSpacing from "@/app/ui/backtest-candle-spacing";
 import BacktestReferenceBaselineStatus from "@/app/ui/backtest-reference-baseline-status";
 import BacktestVariantLedger from "@/app/ui/backtest-variant-ledger";
 import "./strategy-replay.css";
@@ -131,6 +132,7 @@ export default async function StrategyReplayPage({ params }: { params: Promise<{
 <BacktestOutcomeSummary distribution={tradeOutcomeDistribution} />
 <BacktestVariantLedger value={replayParameters.variantLedger} verification={variantLedgerReproduced} />
 <BacktestArchivedEvidence value={archivedEvidence} verification={archivedEvidenceReproduced} className="strategy-replay-section" />
+{manifest ? <BacktestCandleSpacing candles={replay.candles} interval={manifest.instrument.interval} className="strategy-replay-section" /> : null}
 <section className="strategy-replay-section">
   <span>REPRODUCIBILITY · {reproducibilityLabel}</span>
   <h2>Recreate the evidence.</h2>
