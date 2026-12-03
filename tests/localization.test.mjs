@@ -320,8 +320,8 @@ test("Simplified Chinese market radar localizes dynamic labels and feed states",
   const radar = await readFile(new URL("app/ui/market-radar.tsx", root), "utf8");
   for (const key of [
     "Semiconductors", "Mobility", "Cloud & AI", "Commerce", "4H REFERENCE", "Four-hour perpetual reference closes, separate from the Reality spot quote",
-    "Stock perpetual", "Issuer reference", "Market feed unavailable", "Bitget public market feed · updating every 15 seconds",
-    "Showing the last verified quotes · waiting for a fresh Bitget update", "Bitget feed reconnecting · last verified quotes are retained",
+    "Stock perpetual", "Issuer reference", "Market feed unavailable", "Timestamp unverified", "Bitget public market feed · updating every 15 seconds",
+    "At least one Bitget quote is stale or has an unverified timestamp", "Bitget feed reconnecting · last verified quotes are retained",
     "Bitget market feed unavailable · no sample prices shown",
   ]) assert.equal(typeof translations[key], "string", `Missing Simplified Chinese market radar translation: ${key}`);
   assert.match(radar, /const \{ language, translate \} = useLanguage\(\)/);

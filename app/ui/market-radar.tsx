@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { MarketAsset } from "@/lib/bitget-market";
+import { describeInstrumentFreshness } from "@/lib/instrument-identity";
 import IssuerLogo from "@/app/ui/issuer-logo";
 import { useLanguage } from "@/app/ui/language-provider";
 
@@ -22,9 +23,11 @@ function price(value: number | null) {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: value < 0.01 ? 6 : 2, minimumFractionDigits: 2 }).format(value);
 }
 
-function relativeTime(timestamp: number | null, now: number, language: "en" | "zh-CN") {
+function relativeTime(timestamp: number | null, now: number, language: "en" | "zh-CN", translate: (source: string) => string) {
   if (!timestamp) return language === "zh-CN" ? "时间戳不可用" : "Timestamp unavailable";
-  const seconds = Math.max(0, Math.floor((now - timestamp) / 1000));
+  const timestampStatus = describeInstrumentFreshness({ providerTimestampMs: timestamp, evaluatedAtMs: now }).status;
+  if (timestampStatus === "unverified") return translate("Timestamp unverified");
+  const seconds = Math.trunc((now - timestamp) / 1000);
   return new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(-seconds, "second");
 }
 
@@ -67,7 +70,7 @@ export default function MarketRadar({ initialAssets, initialGeneratedAt, initial
   }, []);
 
   const verifiedAssets = snapshot?.assets ?? [];
-  const isStale = Boolean(snapshot && verifiedAssets.some((asset) => !asset.providerTimestamp || now - asset.providerTimestamp > snapshot.staleAfterMs));
+  const isStale = Boolean(snapshot && verifiedAssets.some((asset) => describeInstrumentFreshness({ providerTimestampMs: asset.providerTimestamp, evaluatedAtMs: now, staleAfterMs: snapshot.staleAfterMs }).status !== "fresh"));
   const feedState = reconnecting ? "reconnecting" : isStale ? "stale" : snapshot && verifiedAssets.length ? "live" : "unavailable";
 
   return <>
@@ -94,12 +97,12 @@ export default function MarketRadar({ initialAssets, initialGeneratedAt, initial
           <div className="company-card-range"><span>{translate("24H LOW")} <b>${price(asset.low24h)}</b></span><i><em style={{ left: `${rangePosition}%` }} /></i><span>{translate("24H HIGH")} <b>${price(asset.high24h)}</b></span></div>
           <div className="company-card-volume"><span>{translate("TURNOVER")}</span><b>{asset.turnover24h === null ? "—" : `$${new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: 2 }).format(asset.turnover24h)}`}</b></div>
         </> : null}
-        <div className="company-card-foot"><span className={`pulse-dot ${feedState}`} /> {asset ? `Bitget · ${relativeTime(asset.providerTimestamp, now, language)}` : snapshot ? translate("Issuer reference") : translate("Market feed unavailable")} <span>↗</span></div>
+        <div className="company-card-foot"><span className={`pulse-dot ${feedState}`} /> {asset ? `Bitget · ${relativeTime(asset.providerTimestamp, now, language, translate)}` : snapshot ? translate("Issuer reference") : translate("Market feed unavailable")} <span>↗</span></div>
       </Link>;
     })}</div>
     <div className={`radar-feed-status ${feedState}`} role="status" aria-live="polite">
       <span className="radar-feed-indicator" />
-      {translate(feedState === "live" ? "Bitget public market feed · updating every 15 seconds" : feedState === "stale" ? "Showing the last verified quotes · waiting for a fresh Bitget update" : feedState === "reconnecting" ? "Bitget feed reconnecting · last verified quotes are retained" : "Bitget market feed unavailable · no sample prices shown")}
+      {translate(feedState === "live" ? "Bitget public market feed · updating every 15 seconds" : feedState === "stale" ? "At least one Bitget quote is stale or has an unverified timestamp" : feedState === "reconnecting" ? "Bitget feed reconnecting · last verified quotes are retained" : "Bitget market feed unavailable · no sample prices shown")}
     </div>
   </>;
 }
