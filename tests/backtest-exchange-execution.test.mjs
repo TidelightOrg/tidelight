@@ -98,6 +98,7 @@ test("v4 stops a position when captured funding drives isolated equity through m
   const result = runBacktest("NVDAUSDT", "4H", candles, capturedAt, "sma_trend_v1", ruinousSettlements, 8, exchangeExecution);
   assert.ok(result.train.liquidationCount + result.test.liquidationCount > 0);
   assert.ok([...result.train.tradeLog, ...result.test.tradeLog].some(trade => trade.exitReason === "liquidation"));
+  assert.ok(result.train.endingEquity >= 0 && result.test.endingEquity >= 0);
 });
 
 test("v4 liquidates at the mark low after funding raises the threshold above entry", () => {
@@ -168,6 +169,8 @@ test("v4 fixed-exposure reference stays in cash after its single entry is liquid
 
   assert.ok(baselines.fixedExposure.endingEquity > 4_000, `remaining cash should survive liquidation: ${baselines.fixedExposure.endingEquity}`);
   assert.ok(baselines.fixedExposure.grossTurnoverPct <= 110, `the reference should have at most one open and close: ${baselines.fixedExposure.grossTurnoverPct}`);
+  const collateralLimited = runBacktestReferenceBaselines(risingCandles, 350, risingCandles.length, ruinousSettlements.map(item => ({ ...item, rate: 1 })), 8, capturedAt, { ...exchangeExecution, markCandles: risingMarks });
+  assert.ok(collateralLimited.fixedExposure.endingEquity >= 5_000, `liquidation must leave the untouched cash reserve intact: ${collateralLimited.fixedExposure.endingEquity}`);
 
   const earlyLiquidationTiers = [{ symbol: "NVDAUSDT", level: "1", startUnit: "0", endUnit: "100000", leverage: "100", keepMarginRate: "0.5" }];
   const allInResult = runBacktest("NVDAUSDT", "4H", risingCandles, capturedAt, "sma_trend_v1", ruinousSettlements, 8, { ...exchangeExecution, markCandles: risingMarks, positionTiers: earlyLiquidationTiers });

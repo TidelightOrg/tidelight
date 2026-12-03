@@ -430,7 +430,8 @@ function measureExchangeAware(
     const exitPrice = exchangeFillPrice(rawPrice, "sell", slippageBps, execution);
     const exitFee = quantity * exitPrice * rate;
     const pnl = quantity * (exitPrice - entryPrice);
-    const totalEquity = freeCash + margin + pnl - accruedFunding - exitFee;
+    const isolatedEquity = Math.max(0, margin + pnl - accruedFunding - exitFee);
+    const totalEquity = freeCash + isolatedEquity;
     const tradeReturn = entryEquity > 0 ? totalEquity / entryEquity - 1 : 0;
     tradeLog.push({ entryTime, exitTime: time, entryPrice, exitPrice, returnPct: tradeReturn * 100, quantity, entryFee: quantity * entryPrice * rate, exitFee, exitReason: reason });
     trades += 1;
