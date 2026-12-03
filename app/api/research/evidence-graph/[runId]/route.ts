@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getServerAuthState } from "@/lib/supabase/auth-user";
+import { getServerAuthState, isAuthVerificationUnavailable } from "@/lib/supabase/auth-user";
 import { buildSavedEvidenceGraph, savedGraphInputsWithinLimits, type SavedGraphEvidence, type SavedGraphRun, type SavedGraphSource } from "@/lib/saved-evidence-graph";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ const MAX_EVIDENCE = 500;
 export async function GET(_request: Request, { params }: { params: Promise<{ runId: string }> }) {
  try {
   const auth = await getServerAuthState();
-  const authUnavailable = auth.errorName === "AuthRetryableFetchError" || auth.errorStatus === 429 || (auth.errorStatus !== null && auth.errorStatus >= 500) || (auth.errorName !== null && auth.errorStatus === null && auth.errorName !== "AuthSessionMissingError" && auth.errorCode === null);
+  const authUnavailable = isAuthVerificationUnavailable(auth);
   if (authUnavailable) return NextResponse.json({ error: "Tidelight could not verify your sign-in just now. Please retry shortly." }, { status: 503, headers: noStore });
   if (!auth.user) return NextResponse.json({ error: "Sign in to inspect saved evidence." }, { status: 401, headers: noStore });
 

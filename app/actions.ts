@@ -8,7 +8,7 @@ import { getBitgetAsset } from "@/lib/bitget-market";
 import { mapResearchExposure } from "@/lib/exposure-map";
 import { validateBrief } from "@/lib/evidence";
 import { fetchPublicResearchSource, validatePublicSourceUrl, type RetrievedPublicSource } from "@/lib/public-source";
-import { getServerAuthState } from "@/lib/supabase/auth-user";
+import { getServerAuthState, isAuthVerificationUnavailable } from "@/lib/supabase/auth-user";
 import { isPersistableResearchSourceUrl } from "@/lib/research-source-limits";
 
 export async function signOut() {
@@ -21,9 +21,11 @@ export async function saveResearchQuestion(question: string) {
   const cleaned = question.trim();
   if (!cleaned || cleaned.length > 500) return { error: "Enter a question under 500 characters." };
 
+  const auth = await getServerAuthState();
+  if (isAuthVerificationUnavailable(auth)) return { error: "Tidelight could not verify your sign-in just now. Refresh the page and try again." };
+  const user = auth.user;
+  if (!user) return { error: "Sign in to save this research question." };
   const supabase = await createClient();
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) return { error: "Sign in to save this research question." };
 
   const { data, error } = await supabase
     .from("research_runs")
@@ -38,9 +40,11 @@ export async function saveResearchQuestion(question: string) {
 export async function addWatchlistItem(formData: FormData) {
   const symbol = String(formData.get("symbol") ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9]{2,32}$/.test(symbol)) redirect("/watchlist?error=symbol");
+  const auth = await getServerAuthState();
+  if (isAuthVerificationUnavailable(auth)) redirect("/watchlist?error=auth");
+  const user = auth.user;
+  if (!user) redirect("/login?next=%2Fwatchlist");
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
   const asset = await getBitgetAsset(symbol).catch(() => null);
   if (!asset) redirect("/watchlist?error=market");
   const { error } = await supabase.from("watchlist_items").upsert(
@@ -53,10 +57,12 @@ export async function addWatchlistItem(formData: FormData) {
 }
 
 export async function removeWatchlistItem(id: string) {
+  const auth = await getServerAuthState();
+  if (isAuthVerificationUnavailable(auth)) redirect("/watchlist?error=auth");
+  const user = auth.user;
+  if (!user) redirect("/login?next=%2Fwatchlist");
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { error } = await supabase.from("watchlist_items").delete().eq("id", id);
+  const { error } = await supabase.from("watchlist_items").delete().eq("id", id).eq("user_id", user.id);
   if (error) redirect("/watchlist?error=remove");
   revalidatePath("/watchlist");
   redirect("/watchlist?removed=1");
@@ -65,9 +71,11 @@ export async function removeWatchlistItem(id: string) {
 export async function updateRiskProfile(formData: FormData) {
   const riskProfile = String(formData.get("risk_profile") ?? "");
   if (!(riskProfile === "conservative" || riskProfile === "balanced" || riskProfile === "growth")) redirect("/settings?error=profile");
+  const auth = await getServerAuthState();
+  if (isAuthVerificationUnavailable(auth)) redirect("/settings?error=auth");
+  const user = auth.user;
+  if (!user) redirect("/login?next=%2Fsettings");
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
   const { error } = await supabase.from("user_preferences").upsert({ user_id: user.id, risk_profile: riskProfile });
   if (error) redirect("/settings?error=save");
   revalidatePath("/settings");
@@ -97,7 +105,7 @@ export async function createEvidenceBrief(input: { question: string; sourceTitle
   if (new Set(validSources.map((source) => source.url)).size !== validSources.length) return { error: "Each source needs a different link so evidence can be traced clearly." };
 
   const auth = await getServerAuthState();
-  if (auth.errorCode) return { error: "Tidelight could not verify your sign-in just now. Refresh the page and try again." };
+  if (isAuthVerificationUnavailable(auth)) return { error: "Tidelight could not verify your sign-in just now. Refresh the page and try again." };
   const user = auth.user;
   if (!user) return { error: "Sign in to create a private evidence brief." };
   const supabase = await createClient();

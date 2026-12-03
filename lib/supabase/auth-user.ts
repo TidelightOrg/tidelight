@@ -4,6 +4,8 @@ import { decodeVerifiedAuthUser } from "@/lib/supabase/verified-auth-claims";
 import { isTidelightOperatorEmail } from "@/lib/auth/operator-access";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+export { isAuthVerificationUnavailable } from "./auth-errors";
+
 export async function getServerAuthState() {
   const verifiedUser = decodeVerifiedAuthUser((await headers()).get("x-tidelight-verified-auth-user"));
   if (verifiedUser) return { user: verifiedUser, errorCode: null, errorName: null, errorStatus: null };
