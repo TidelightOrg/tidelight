@@ -63,7 +63,8 @@ test("all status routes bypass workspace chrome and the dedicated host skips acc
   assert.match(shell, /pathname\.startsWith\("\/status\/"\)/);
   assert.match(layout, /const isStandaloneStatusHost = requestHost === "status\.tidelight\.app"/);
   assert.match(layout, /const supabase = isStandalonePublicHost \? null : await createClient\(\)/);
-  assert.match(layout, /const user = isStandalonePublicHost \? null : await getServerUser\(\)/);
+  assert.match(layout, /const auth = isStandalonePublicHost \? null : await getServerAuthState\(\)/);
+  assert.match(layout, /const user = auth && !authUnavailable \? await getServerUser\(auth\) : null/);
 });
 
 test("service categories use native keyboard accordions and preserve unknown history", async () => {

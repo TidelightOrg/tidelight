@@ -7,6 +7,6 @@ test("workspace shell does not prefetch authenticated destinations from navigati
   assert.ok(shell.includes("href={item.href} prefetch={false} key={item.href}"));
   assert.ok(shell.includes("href={item.href} prefetch={false} className={`mobile-nav-link"));
   assert.ok(shell.includes("href={item.href} prefetch={false} onClick={() => setMobileMenuPath(null)}"));
-  assert.ok(shell.includes("href={email ? \"/account\" : \"/login\"} prefetch={false}"));
+  assert.ok(shell.includes("href={authUnavailable ? pathname : email ? \"/account\" : \"/login\"} prefetch={false}"));
   assert.ok(shell.includes("href=\"/account\" prefetch={false}>ACCOUNT"));
 });

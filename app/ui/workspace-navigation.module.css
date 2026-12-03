@@ -49,6 +49,21 @@
 .breadcrumb a { color: var(--muted); text-decoration: none; }
 .breadcrumb a:hover { text-decoration: underline; }
 .breadcrumb b { color: var(--text); font-weight: 600; }
+.authNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 10px 24px 0;
+  padding: 10px 13px;
+  border: 1px solid color-mix(in srgb, var(--brand-teal) 28%, var(--line));
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: 500 12px/1.5 var(--font);
+}
+.authNotice a { flex: none; color: var(--brand-teal); font-weight: 700; text-decoration: none; }
+.authNotice a:hover { text-decoration: underline; }
 .empty { margin: 8px 10px; color: var(--muted); font: 500 13px/1.5 var(--font); }
 .skip {
   position: fixed;
@@ -81,6 +96,10 @@
 .overlay .drawer { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
 .drawer .filter { margin: 12px 0 0; }
 .drawer nav { min-height: 80px; overscroll-behavior: contain; }
+
+@media (max-width: 780px) {
+  .authNotice { align-items: flex-start; margin: 8px 12px 0; font-size: 11px; }
+}
 
 :global(:root[data-theme="white"]) .drawer :global(.mobile-drawer-brand) > span > span {
   color: #23624d;
