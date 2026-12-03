@@ -33,7 +33,7 @@ test("source inspection exposes bounded provider excerpts with a verification li
   const html = render([{ title: "Quarterly results", url: "https://example.com/results", publisher: "Example News", publishedAt: null, snippet: "<script>run()</script> Revenue grew & outlook improved." }]);
   assert.match(html, /<details class="excerpt"><summary>Provider excerpt<\/summary>/);
   assert.match(html, /&lt;script&gt;run\(\)&lt;\/script&gt; Revenue grew &amp; outlook improved\./);
-  assert.match(html, /Not independently checked against the publisher page\./);
+  assert.match(html, /Provider text is not independently checked against the publisher page or quote-matched\./);
   assert.doesNotMatch(html, /<script>/);
 
   const longExcerpt = render([{ title: "Quarterly results", url: "https://example.com/results", publisher: "Example News", publishedAt: null, snippet: "x".repeat(700) }]);
@@ -51,5 +51,26 @@ test("provider excerpt disclosure is localized in Simplified Chinese", () => {
   language = "zh-CN";
   const html = render([{ title: "公告", url: "https://example.com/news", publisher: "Example", publishedAt: null, snippet: "业绩更新摘要" }]);
   assert.match(html, /提供方摘录/);
-  assert.match(html, /尚未与发布者页面独立核对。/);
+  assert.match(html, /提供方文本未经独立核对发布者页面或逐字引文匹配。/);
+});
+
+test("source review metadata keeps timing and relevance limits visible", () => {
+  language = "en";
+  const html = render([{ title: "Quarterly results", url: "https://example.com/results", publisher: "Example News", publishedAt: "2026-10-30T12:00:00.000Z", snippet: "Reported results.", review: { snapshotAt: "2026-10-31T20:00:00.000Z", temporalStatus: "dated_by_snapshot", scope: ["NVDA · NVIDIA"], publisherPage: "not_checked" } }]);
+  assert.match(html, /Research snapshot/);
+  assert.match(html, /Publication timing/);
+  assert.match(html, /Dated before snapshot/);
+  assert.match(html, /NVDA · NVIDIA · query scope; relevance not independently reviewed/);
+  assert.match(html, /Publisher page/);
+  assert.match(html, /Publisher page not checked/);
+  assert.match(html, /Quote match/);
+  assert.match(html, /Period fit/);
+
+  language = "zh-CN";
+  const localized = render([{ title: "季度业绩", url: "https://example.com/results", publisher: "发行方", publishedAt: null, review: { snapshotAt: "2026-10-31T20:00:00.000Z", temporalStatus: "date_only_before_snapshot", scope: ["NVDA · NVIDIA"], publisherPage: "not_checked" } }]);
+  assert.match(localized, /研究快照/);
+  assert.match(localized, /仅知发布日期早于快照/);
+  assert.match(localized, /查询范围；相关性未经独立审核/);
+  assert.match(localized, /未检查原始发布页面/);
+  language = "en";
 });
