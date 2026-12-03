@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getBitgetStockPerp } from "../lib/bitget-market.ts";
+import { getBitgetStockPerp, getBitgetStockPerpTickerSnapshot, STOCK_PERP_UNIVERSE } from "../lib/bitget-market.ts";
 
 const instrument = {
   symbol: "NVDAUSDT",
@@ -70,4 +70,27 @@ test("Bitget keeps the cached response available if an uncached freshness retry 
   assert.equal(calls.filter(call => call.url.includes("/market/tickers")).length, 2);
   assert.equal(asset?.lastPrice, 151);
   assert.equal(asset?.providerTimestamp, now - 60_000);
+});
+
+test("Bitget refreshes a stale all-market futures ticker snapshot and reports its provider time", async (t) => {
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (input, init = {}) => {
+    calls.push({ url: String(input), init });
+    if (init.cache === "no-store") {
+      return Response.json({ code: "00000", requestTime: now, data: [ticker(155, now)] });
+    }
+    return Response.json({ code: "00000", requestTime: now - 60_000, data: [ticker(151, now - 60_000)] });
+  });
+
+  const snapshot = await getBitgetStockPerpTickerSnapshot();
+  const tickerCalls = calls.filter(call => call.url.includes("/market/tickers?category=USDT-FUTURES"));
+  assert.equal(tickerCalls.length, 2);
+  assert.equal(tickerCalls[0].init.next.revalidate, 12);
+  assert.equal(tickerCalls[1].init.cache, "no-store");
+  assert.equal(snapshot.expected, STOCK_PERP_UNIVERSE.length);
+  assert.equal(snapshot.generatedAt, now);
+  assert.equal(snapshot.assets.find(asset => asset.symbol === "NVDAUSDT")?.lastPrice, 155);
+  assert.equal(snapshot.assets.find(asset => asset.symbol === "NVDAUSDT")?.providerTimestamp, now);
 });

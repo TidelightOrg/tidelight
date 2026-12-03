@@ -112,6 +112,7 @@ test("nightwatch can keep its shorter future skew on the same descriptor", () =>
 
 test("the stock-perpetual universe remains explicit and is never inferred from a Reality prefix", () => {
   assert.ok(STOCK_PERP_UNIVERSE.includes("NVDAUSDT"));
+  assert.equal(STOCK_PERP_UNIVERSE.includes("ACNUSDT"), false);
   assert.ok(!STOCK_PERP_UNIVERSE.includes("BRK.BUSDT"));
   assert.equal(canonicalKindForMarketAsset({ kind: "rtoken", isReality: false }), "us_stock_perpetual");
 });

@@ -71,7 +71,7 @@ export type MarketAsset = {
 
 export type CandleInterval = "15m" | "1H" | "4H" | "1D";
 export type AlphaMarketCategory = "SPOT" | "USDT-FUTURES";
-export const STOCK_PERP_UNIVERSE = ["NVDAUSDT", "AMDUSDT", "MSFTUSDT", "AAPLUSDT", "METAUSDT", "AMZNUSDT", "GOOGLUSDT", "TSLAUSDT", "INTCUSDT", "ASMLUSDT", "QCOMUSDT", "MUUSDT", "MSTRUSDT", "CRCLUSDT", "QQQUSDT", "ACNUSDT", "RDDTUSDT", "PLTRUSDT", "HOODUSDT", "UNHUSDT", "LLYUSDT", "FUTUUSDT", "APPUSDT", "ORCLUSDT", "BABAUSDT", "MRVLUSDT", "ARMUSDT", "PEPUSDT", "GMEUSDT", "MAUSDT", "JDUSDT", "IBMUSDT", "CSCOUSDT", "MCDUSDT", "GEUSDT"] as const;
+export const STOCK_PERP_UNIVERSE = ["NVDAUSDT", "AMDUSDT", "MSFTUSDT", "AAPLUSDT", "METAUSDT", "AMZNUSDT", "GOOGLUSDT", "TSLAUSDT", "INTCUSDT", "ASMLUSDT", "QCOMUSDT", "MUUSDT", "MSTRUSDT", "CRCLUSDT", "QQQUSDT", "RDDTUSDT", "PLTRUSDT", "HOODUSDT", "UNHUSDT", "LLYUSDT", "FUTUUSDT", "APPUSDT", "ORCLUSDT", "BABAUSDT", "MRVLUSDT", "ARMUSDT", "PEPUSDT", "GMEUSDT", "MAUSDT", "JDUSDT", "IBMUSDT", "CSCOUSDT", "MCDUSDT", "GEUSDT"] as const;
 export type MarketCandle = {
   timestamp: number;
   providerTimestamp?: number | null;
@@ -364,6 +364,34 @@ export async function getBitgetStockPerp(symbol: string): Promise<MarketAsset | 
     low24h: numberOrNull(ticker.lowPrice24h), volume24h: numberOrNull(ticker.volume24h),
     turnover24h: numberOrNull(ticker.turnover24h), providerTimestamp: numberOrNull(ticker.ts),
     logoUrl: getLogo(underlying, underlying, true),
+  };
+}
+
+export async function getBitgetStockPerpTickerSnapshot() {
+  const response = await fetchBitget<BitgetTicker[]>("/market/tickers?category=USDT-FUTURES", 12, 4_000);
+  const tickerBySymbol = new Map<string, BitgetTicker>();
+  for (const ticker of response.data) {
+    if (typeof ticker?.symbol === "string") tickerBySymbol.set(ticker.symbol.toUpperCase(), ticker);
+  }
+  const receivedAt = Date.now();
+  const generatedAt = typeof response.requestTime === "number" && Number.isSafeInteger(response.requestTime) && response.requestTime > 0
+    ? response.requestTime
+    : receivedAt;
+
+  return {
+    provider: "Bitget" as const,
+    category: "USDT-FUTURES" as const,
+    generatedAt,
+    receivedAt,
+    expected: STOCK_PERP_UNIVERSE.length,
+    assets: STOCK_PERP_UNIVERSE.map(symbol => {
+      const ticker = tickerBySymbol.get(symbol);
+      return {
+        symbol,
+        lastPrice: ticker ? numberOrNull(ticker.lastPrice) : null,
+        providerTimestamp: ticker ? numberOrNull(ticker.ts) : null,
+      };
+    }),
   };
 }
 
