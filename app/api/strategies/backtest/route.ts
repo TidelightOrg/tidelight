@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { getBitgetAsset, getBitgetCandles, getBitgetStockPerp, type AlphaMarketCategory, type CandleInterval } from "@/lib/bitget-market";
+import { getBitgetAsset, getBitgetCandles, getBitgetHistoricalFunding, getBitgetStockPerp, type AlphaMarketCategory, type CandleInterval } from "@/lib/bitget-market";
 import { ALPHA_STRATEGIES, BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, InsufficientBacktestHistoryError, prepareBacktestCandles, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward, type StrategyKey, type WalkForwardResult } from "@/lib/backtest";
+import { BACKTEST_FUNDING_MAX_AGE_MS, BacktestFundingUnavailableError, validateBacktestFundingSettlements } from "@/lib/backtest-funding";
 import { createBacktestExperimentManifest, createBacktestMarketObservation } from "@/lib/backtest-manifest";
 import { createClient } from "@/lib/supabase/server";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
@@ -49,21 +50,35 @@ export async function POST(request: Request) {
     const asset = marketCategory === "SPOT" ? await getBitgetAsset(symbol) : await getBitgetStockPerp(symbol);
     if (!asset) return Response.json({ error: marketCategory === "SPOT" ? "That Reality rToken is not an active Bitget spot market." : "This US stock perpetual is not in the supported, currently active Bitget contract set." }, { status: 404 });
     if (marketCategory === "SPOT" && !asset.isReality) return Response.json({ error: "Choose a verified Reality rToken, for example RNVDAUSDT." }, { status: 422 });
-    const fetchedCandles = await getBitgetCandles(symbol, interval, 1000, marketCategory);
     const evaluatedAt = Date.now();
-    const candles = prepareBacktestCandles(fetchedCandles, interval, evaluatedAt);
-    const result = runBacktest(symbol, interval, candles, evaluatedAt, strategyKey);
-    const variantLedger = createBacktestVariantLedger(BACKTEST_VARIANT_KEYS.map(key => ({ strategyKey: key, result: key === strategyKey ? result : runBacktest(symbol, interval, candles, evaluatedAt, key) })), strategyKey);
+    if (marketCategory === "USDT-FUTURES" && interval !== "4H") throw new BacktestFundingUnavailableError("Funding-aware stock-perpetual replay currently requires 4-hour candles with complete Bitget settlement history.");
+    const fetchedCandles = await getBitgetCandles(symbol, interval, 1000, marketCategory);
+    const eligibleCandles = marketCategory === "USDT-FUTURES"
+      ? fetchedCandles.filter(candle => candle.timestamp >= evaluatedAt - BACKTEST_FUNDING_MAX_AGE_MS)
+      : fetchedCandles;
+    const candles = prepareBacktestCandles(eligibleCandles, interval, evaluatedAt);
+    let fundingSettlements: Awaited<ReturnType<typeof getBitgetHistoricalFunding>>["settlements"] | undefined;
+    let fundingReceivedAt: number | undefined;
+    if (marketCategory === "USDT-FUTURES") {
+      const coverageStart = candles[50]?.timestamp + 4 * 60 * 60 * 1000;
+      const coverageEnd = candles.at(-1)!.timestamp + 4 * 60 * 60 * 1000;
+      const archive = await getBitgetHistoricalFunding(symbol, coverageStart, coverageEnd);
+      fundingSettlements = archive.settlements;
+      fundingReceivedAt = archive.receivedAt;
+      if (!validateBacktestFundingSettlements(fundingSettlements, candles, interval, evaluatedAt)) throw new BacktestFundingUnavailableError("Bitget funding history does not completely cover this 4-hour replay. No price-only fallback was saved.");
+    }
+    const result = runBacktest(symbol, interval, candles, evaluatedAt, strategyKey, fundingSettlements);
+    const variantLedger = createBacktestVariantLedger(BACKTEST_VARIANT_KEYS.map(key => ({ strategyKey: key, result: key === strategyKey ? result : runBacktest(symbol, interval, candles, evaluatedAt, key, fundingSettlements) })), strategyKey);
     let walkForward: WalkForwardResult | null = null;
     let walkForwardStatus = "";
-    try { walkForward = runWalkForward(symbol, interval, candles, evaluatedAt, strategyKey); }
+    try { walkForward = runWalkForward(symbol, interval, candles, evaluatedAt, strategyKey, fundingSettlements); }
     catch (error) { walkForwardStatus = error instanceof Error ? error.message : "More completed history is required for rolling windows."; }
-    const costSensitivity = runCostSensitivity(symbol, interval, candles, evaluatedAt, strategyKey);
-    const momentumResult = strategyKey === "channel_breakout_v1" ? result : runBacktest(symbol, interval, candles, evaluatedAt, "channel_breakout_v1");
+    const costSensitivity = runCostSensitivity(symbol, interval, candles, evaluatedAt, strategyKey, fundingSettlements);
+    const momentumResult = strategyKey === "channel_breakout_v1" ? result : runBacktest(symbol, interval, candles, evaluatedAt, "channel_breakout_v1", fundingSettlements);
     const benchmarks = {
-      ...runBacktestReferenceBaselines(candles, result.splitIndex, candles.length),
+      ...runBacktestReferenceBaselines(candles, result.splitIndex, candles.length, fundingSettlements),
       momentum: { strategyKey: "channel_breakout_v1" as const, returnPct: momentumResult.test.totalReturnPct, maxDrawdownPct: momentumResult.test.maxDrawdownPct, trades: momentumResult.test.trades },
-      randomEntry: runRandomEntryPlacebo(candles, interval, evaluatedAt, strategyKey, result.test.totalReturnPct),
+      randomEntry: runRandomEntryPlacebo(candles, interval, evaluatedAt, strategyKey, result.test.totalReturnPct, 100, fundingSettlements),
     };
     const candleHash = createHash("sha256").update(JSON.stringify(candles)).digest("hex");
     const assetKind = marketCategory === "SPOT" ? asset.kind : "stock-perpetual";
@@ -83,9 +98,10 @@ export async function POST(request: Request) {
       slippageBpsPerSide: result.parameters.slippageBpsPerSide,
       initialEquity: result.parameters.initialEquity,
       sourceRevision: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
+      ...(fundingSettlements ? { fundingSettlements, fundingReceivedAt } : {}),
     });
     const marketObservation = createBacktestMarketObservation({ asset, candles, interval, capturedAt: evaluatedAt });
-    const replayParameters = { ...result.parameters, marketCategory, experimentManifest, variantLedger, ...(hypothesis ? { hypothesis } : {}) };
+    const replayParameters = { ...result.parameters, marketCategory, experimentManifest, variantLedger, ...(fundingSettlements ? { fundingSettlements, fundingReceivedAt } : {}), ...(hypothesis ? { hypothesis } : {}) };
     const { data, error } = await supabase.from("strategy_backtest_runs").insert({
       user_id: user.id,
       symbol,
@@ -103,9 +119,10 @@ export async function POST(request: Request) {
       console.error("Backtest persistence failed", error.code);
       return Response.json({ error: "The run completed, but could not be saved. Please try again." }, { status: 503 });
     }
-    return Response.json({ run: { ...result, parameters: replayParameters, id: data.id, runId: data.id, createdAt: data.created_at, assetName: asset.name, assetKind, candleHash, candles, walkForward, walkForwardStatus, costSensitivity, benchmarks, researchRunId, providerTimestamp: asset.providerTimestamp, experimentManifest, marketObservation: marketObservation.observation, marketObservationDigest: marketObservation.digest, sessionHours: asset.tradingSessions, weekendTradable: asset.weekendTradable } }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ run: { ...result, parameters: replayParameters, id: data.id, runId: data.id, createdAt: data.created_at, assetName: asset.name, assetKind, candleHash, candles, ...(fundingSettlements ? { fundingSettlements } : {}), walkForward, walkForwardStatus, costSensitivity, benchmarks, researchRunId, providerTimestamp: asset.providerTimestamp, experimentManifest, marketObservation: marketObservation.observation, marketObservationDigest: marketObservation.digest, sessionHours: asset.tradingSessions, weekendTradable: asset.weekendTradable } }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Backtest unavailable.";
+    if (error instanceof BacktestFundingUnavailableError) return Response.json({ error: message, code: error.code }, { status: 422, headers: { "Cache-Control": "no-store" } });
     if (error instanceof InsufficientBacktestHistoryError) {
       console.info("Strategy backtest history insufficient", { symbol, interval, marketCategory, message: message.slice(0, 180) });
       return Response.json({ error: message, code: error.code }, { status: 422, headers: { "Cache-Control": "no-store" } });

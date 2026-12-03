@@ -20,13 +20,14 @@ const candles = Array.from({ length: 400 }, (_, index) => {
 test("insufficient market history returns an actionable 422 instead of a provider outage", async () => {
   globalThis.backtestHistoryRouteTest = { candles, providerFailure: false };
   const mocks = {
-    "@/lib/bitget-market": `export const getBitgetAsset=async()=>({symbol:'RAAPLUSDT',name:'Apple',isReality:true,kind:'rtoken',providerTimestamp:null,tradingSessions:[],weekendTradable:true}); export const getBitgetStockPerp=async()=>null; export const getBitgetCandles=async()=>{ if(globalThis.backtestHistoryRouteTest.providerFailure) throw new Error('provider-timeout'); return globalThis.backtestHistoryRouteTest.candles; };`,
+    "@/lib/bitget-market": `export const getBitgetAsset=async()=>({symbol:'RAAPLUSDT',name:'Apple',isReality:true,kind:'rtoken',providerTimestamp:null,tradingSessions:[],weekendTradable:true}); export const getBitgetStockPerp=async()=>null; export const getBitgetCandles=async()=>{ if(globalThis.backtestHistoryRouteTest.providerFailure) throw new Error('provider-timeout'); return globalThis.backtestHistoryRouteTest.candles; }; export const getBitgetHistoricalFunding=async()=>({settlements:[],receivedAt:Date.now()});`,
     "@/lib/supabase/server": "export const createClient=async()=>({});",
     "@/lib/supabase/auth-user": "export const getServerAuthState=async()=>({user:{id:'test-owner'},errorCode:null});",
   };
   const hooks = registerHooks({ resolve(specifier, _context, nextResolve) {
     if (specifier === "@/lib/backtest") return { url: new URL("../lib/backtest.ts", import.meta.url).href, shortCircuit: true };
     if (specifier === "@/lib/backtest-manifest") return { url: new URL("../lib/backtest-manifest.ts", import.meta.url).href, shortCircuit: true };
+    if (specifier === "@/lib/backtest-funding") return { url: new URL("../lib/backtest-funding.ts", import.meta.url).href, shortCircuit: true };
     if (mocks[specifier]) return { url: `data:text/javascript,${encodeURIComponent(mocks[specifier])}`, shortCircuit: true };
     return nextResolve(specifier);
   } });
