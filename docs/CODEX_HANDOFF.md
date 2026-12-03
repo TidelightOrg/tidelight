@@ -1,7 +1,7 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 3 December 2026 at 09:43 UTC
+**Continuation refreshed:** 3 December 2026 at 09:56 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
@@ -22,6 +22,10 @@
 **Archived candle spacing · PR #654.** Private and public saved replays show adjacent candle timestamp spacing only when the archived experiment manifest verifies. The display reports pairs matching the selected interval, longer and shorter spacings, and the largest longer spacing with its UTC endpoints. It does not claim that a longer gap is missing data because the current replay has no instrument-specific exchange calendar. No stored fields or migration are added; diagnostics are derived from the verified archive.
 
 **Bounded order quote freshness · PR #655.** Futures live-order, manual-order, paper-order, paper-close, and Nightwatch exit paths now share a future-safe timestamp and positive-price check. Existing stale windows remain 30 seconds for live orders, 60 seconds for futures paper, and 120 seconds for Nightwatch; the accepted future skew is five seconds. PR #655 merged as `374f1bfd53e7341011cf32893dc181baffb9d4ef`. Production deployment `dpl_G9YdW6BuByj3Rb538QXdq7aF9x2L` reached READY; at 09:39 UTC, health reported `374f1bfd53e7` and `/strategies` returned HTTP 200. An anonymous live-order request returned 401 before the authenticated order path; no authenticated order attempt was made.
+
+**Research Monitor capture-time freshness · PR #656.** Saved quote labels now use the shared instrument-freshness policy at the recorded observation time; a quote beyond the allowed future skew is unverified, while the two-minute stale limit remains. PR #656 merged as `c40c892f5be5bf9d4ff646a71561523849261d9b`. Production deployment `dpl_HAUmEyM1cJLzbQWEytpszRcFCHyo` reached READY. At 09:50 UTC, health reported `c40c892f5be5`, and `/monitor` returned its signed-out login redirect. This confirms deployment and the route's signed-out guard, not an authenticated monitor history or rendered quote label.
+
+**Public market quote freshness · PR #657.** Market Map cards and the home radar now use the shared freshness descriptor against the actual payload stale window. Timestamps outside its 60-second future-skew allowance show as unverified; the radar does not clamp a small allowed future offset to “now.” Its feed status now describes stale or unverified quotes accurately, with Chinese copy. No persistence or schema changes.
 
 **Landing and theme polish · PRs #636–#640.** The landing page now has a clearer research-first hierarchy, direct paths into the six existing workspaces/use cases, a compact five-market strip, a guided research walkthrough, and the current developer entry points. PR #638 made the white theme use a genuinely white page background and refined the desktop/mobile composition. PRs #637 and #640 give the market links accurate accessible names and keep ticker text unchanged under Chinese localization. The changes reuse existing research, navigation, market and SDK capabilities; they add no parallel feature surface. The 678-test suite, typecheck, and production build passed on the main landing increment; the final ticker/localization increment passed 19 focused tests and typecheck. The production browser matrix then passed all eight combinations of 320/1440 px, white/dark theme, and English/Chinese: zero WCAG 2.1 A/AA Axe findings and no horizontal overflow. The live white-theme page body computed to `rgb(255, 255, 255)`; dark mode remained dark. This checks signed-out public rendering, not signed-in workflows.
 

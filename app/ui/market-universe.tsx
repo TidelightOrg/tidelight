@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { MarketAsset } from "@/lib/bitget-market";
+import { describeInstrumentFreshness } from "@/lib/instrument-identity";
 import { issuerLogoUrl } from "@/lib/issuer-logo";
 import IssuerLogo from "@/app/ui/issuer-logo";
 
@@ -43,9 +44,10 @@ function easternSessionReference(now = new Date()) {
 }
 
 function freshness(timestamp: number | null, staleAfterMs: number) {
-  if (!timestamp) return { label: "Timestamp unavailable", fresh: false };
-  const age = Math.max(0, Date.now() - timestamp);
-  if (age > staleAfterMs) return { label: `Updated ${Math.floor(age / 60_000)}m ago`, fresh: false };
+  const described = describeInstrumentFreshness({ providerTimestampMs: timestamp, evaluatedAtMs: Date.now(), staleAfterMs });
+  if (described.status === "unverified") return { label: timestamp === null ? "Timestamp unavailable" : "Timestamp unverified", fresh: false };
+  const age = Math.max(0, described.evaluatedAtMs - (described.providerTimestampMs ?? 0));
+  if (described.status === "stale") return { label: `Updated ${Math.floor(age / 60_000)}m ago`, fresh: false };
   return { label: age < 10_000 ? "Just updated" : `Updated ${Math.floor(age / 1000)}s ago`, fresh: true };
 }
 
