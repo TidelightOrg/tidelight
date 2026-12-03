@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import WatchlistBoard from "@/app/ui/watchlist-board";
 import { getServerUser } from "@/lib/supabase/auth-user";
@@ -26,6 +27,7 @@ export default async function WatchlistPage({ searchParams }: { searchParams: Pr
     <section className="page-heading compact-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> YOUR COMPANY RADAR</div><h1>Keep a closer <span>watch.</span></h1><p>Build a personal map of the companies behind the stories you follow.</p></div></section>
     {params.added ? <p className="action-notice">Added to your watchlist.</p> : null}{params.removed ? <p className="action-notice">Removed from your watchlist.</p> : null}
     {params.error === "market" ? <p className="action-error">We couldn’t verify that pair on Bitget Spot. Check the exact symbol on the Market map and try again.</p> : params.error ? <p className="action-error">That update didn’t go through. Please try again.</p> : null}
+    {user ? <p>Follow NVIDIA, Apple, Microsoft, Amazon, or Tesla to get verified earnings updates in <Link href="/notifications">Notifications</Link>.</p> : null}
     <WatchlistBoard items={watchlist} signedIn={Boolean(user)} suggestedSymbol={params.symbol?.toUpperCase().match(/^[A-Z0-9]{2,32}$/) ? params.symbol.toUpperCase() : ""} />
     <div className="route-footnote"><span>i</span> Market coverage and current Bitget public spot quotes are available in the Market map. Saved company radar items remain private to your signed-in workspace.</div>
   </div>;

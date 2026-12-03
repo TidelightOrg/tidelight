@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/community-media-retention",
       "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/watchlist-earnings",
+      "schedule": "0 23 * * *"
     }
   ]
 }
