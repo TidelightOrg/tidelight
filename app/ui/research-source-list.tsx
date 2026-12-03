@@ -9,6 +9,7 @@ export type ResearchReference = {
   url: string;
   publisher: string;
   publishedAt: string | null;
+  snippet?: string;
   via?: "Public feeds" | "AgentKey" | "Issuer primary source" | "Official source" | "Independent reporting";
 };
 
@@ -65,6 +66,9 @@ export default function ResearchSourceList({ sources, macro = false }: { sources
         <ul className={styles.references} aria-label={chinese ? "研究来源" : "Research sources"}>
           {filtered.map((source, index) => {
             const timestamp = source.publishedAt ? Date.parse(source.publishedAt) : NaN;
+            const excerpt = source.snippet?.trim() ?? "";
+            const excerptCharacters = Array.from(excerpt);
+            const excerptPreview = excerptCharacters.slice(0, 600).join("");
             return (
               <li key={`${source.url}-${index}`}>
                 <div className={styles.byline}>
@@ -73,6 +77,11 @@ export default function ResearchSourceList({ sources, macro = false }: { sources
                   {source.via && <em className={styles.channel}>{translate(source.via)}</em>}
                 </div>
                 <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title} <span aria-hidden="true">↗</span></a>
+                {excerpt ? <details className={styles.excerpt}>
+                  <summary>{translate("Provider excerpt")}</summary>
+                  <p className={styles.excerptText}>{excerptPreview}{excerptCharacters.length > 600 ? "…" : ""}</p>
+                  <small className={styles.excerptNote}>{translate("Not independently checked against the publisher page.")}</small>
+                </details> : null}
               </li>
             );
           })}
