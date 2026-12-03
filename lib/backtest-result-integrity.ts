@@ -1,4 +1,4 @@
-import type { BacktestMetrics, BacktestReferenceBaselines } from "@/lib/backtest";
+import type { BacktestMetrics, BacktestReferenceBaselines, RandomEntryPlacebo, WalkForwardResult } from "@/lib/backtest";
 
 const REQUIRED_NUMBERS = ["totalReturnPct", "buyAndHoldReturnPct", "maxDrawdownPct", "endingEquity"] as const;
 const NULLABLE_NUMBERS = ["sharpeRatio", "sortinoRatio", "winRatePct"] as const;
@@ -65,4 +65,67 @@ export function backtestReferenceBaselinesMatch(saved: unknown, reproduced: Back
   return Boolean(original
     && referenceBaselineMatches(original.cash, reproduced.cash)
     && referenceBaselineMatches(original.fixedExposure, reproduced.fixedExposure));
+}
+
+export function backtestWalkForwardMatches(saved: unknown, reproduced: WalkForwardResult): boolean {
+  const original = object(saved);
+  if (!original || !Array.isArray(original.folds) || original.folds.length !== reproduced.folds.length
+    || original.totalFolds !== reproduced.totalFolds || original.positiveFolds !== reproduced.positiveFolds
+    || original.evaluationStart !== reproduced.evaluationStart || original.evaluationEnd !== reproduced.evaluationEnd
+    || !sameNumber(original.meanReturnPct, reproduced.meanReturnPct)) return false;
+  return original.folds.every((value, index) => {
+    const fold = object(value);
+    const expected = reproduced.folds[index];
+    const metrics = fold ? object(fold.metrics) : null;
+    return Boolean(fold && metrics
+      && fold.index === expected.index
+      && fold.trainStart === expected.trainStart
+      && fold.testStart === expected.testStart
+      && fold.testEnd === expected.testEnd
+      && sameNumber(metrics.totalReturnPct, expected.metrics.totalReturnPct)
+      && sameNumber(metrics.buyAndHoldReturnPct, expected.metrics.buyAndHoldReturnPct)
+      && sameNumber(metrics.maxDrawdownPct, expected.metrics.maxDrawdownPct)
+      && Number.isSafeInteger(metrics.trades)
+      && metrics.trades === expected.metrics.trades);
+  });
+}
+
+type CostSensitivity = Array<{ label: string; feeBpsPerSide: number; slippageBpsPerSide: number; returnPct: number }>;
+
+export function backtestCostSensitivityMatches(saved: unknown, reproduced: CostSensitivity): boolean {
+  if (!Array.isArray(saved) || saved.length !== reproduced.length) return false;
+  return saved.every((value, index) => {
+    const scenario = object(value);
+    const expected = reproduced[index];
+    return Boolean(scenario
+      && scenario.label === expected.label
+      && scenario.feeBpsPerSide === expected.feeBpsPerSide
+      && scenario.slippageBpsPerSide === expected.slippageBpsPerSide
+      && sameNumber(scenario.returnPct, expected.returnPct));
+  });
+}
+
+export function backtestMomentumBaselineMatches(saved: unknown, reproduced: { strategyKey: "channel_breakout_v1"; returnPct: number; maxDrawdownPct: number; trades: number }): boolean {
+  const original = object(saved);
+  return Boolean(original
+    && original.strategyKey === reproduced.strategyKey
+    && sameNumber(original.returnPct, reproduced.returnPct)
+    && sameNumber(original.maxDrawdownPct, reproduced.maxDrawdownPct)
+    && Number.isSafeInteger(original.trades)
+    && original.trades === reproduced.trades);
+}
+
+export function backtestRandomEntryPlaceboMatches(saved: unknown, reproduced: RandomEntryPlacebo): boolean {
+  const original = object(saved);
+  return Boolean(original
+    && original.version === reproduced.version
+    && original.initialState === reproduced.initialState
+    && original.simulations === reproduced.simulations
+    && original.seed === reproduced.seed
+    && sameNumber(original.trainingEntryRatePerBar, reproduced.trainingEntryRatePerBar)
+    && sameNumber(original.trainingExitRatePerBar, reproduced.trainingExitRatePerBar)
+    && sameNumber(original.medianReturnPct, reproduced.medianReturnPct)
+    && sameNumber(original.p05ReturnPct, reproduced.p05ReturnPct)
+    && sameNumber(original.p95ReturnPct, reproduced.p95ReturnPct)
+    && sameNumber(original.beatsStrategyPct, reproduced.beatsStrategyPct));
 }
