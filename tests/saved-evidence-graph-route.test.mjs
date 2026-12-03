@@ -46,7 +46,7 @@ function setup(userId) {
 const mocks = {
   "next/server": "export const NextResponse=class extends Response { static json(data,init={}) { return Response.json(data,init); } };",
   "@/lib/supabase/admin": "export const createAdminClient=()=>globalThis.savedEvidenceGraphTest.db;",
-  "@/lib/supabase/auth-user": "export const getServerAuthState=async()=>{if(globalThis.savedEvidenceGraphTest.authError)throw globalThis.savedEvidenceGraphTest.authError;return globalThis.savedEvidenceGraphTest.auth;};",
+  "@/lib/supabase/auth-user": "export const getServerAuthState=async()=>{if(globalThis.savedEvidenceGraphTest.authError)throw globalThis.savedEvidenceGraphTest.authError;return globalThis.savedEvidenceGraphTest.auth;}; export const isAuthVerificationUnavailable=auth=>auth.errorName==='AuthRetryableFetchError'||auth.errorStatus===429||(auth.errorStatus!==null&&auth.errorStatus>=500)||(auth.errorName!==null&&auth.errorStatus===null&&auth.errorName!=='AuthSessionMissingError'&&auth.errorCode===null);",
 };
 
 test("authentication infrastructure exceptions return private JSON 503", async () => {

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { decodeVerifiedAuthUser, encodeVerifiedAuthUser } from "../lib/supabase/verified-auth-claims.ts";
+import { isAuthVerificationUnavailable } from "../lib/supabase/auth-errors.ts";
 
 const root = new URL("../", import.meta.url);
 
@@ -29,7 +30,7 @@ test("the Overview evidence action reuses proxy-verified identity and distinguis
   const evidenceAction = actions.slice(actions.indexOf("export async function createEvidenceBrief"));
 
   assert.match(evidenceAction, /getServerAuthState\(\)/);
-  assert.match(evidenceAction, /if \(auth\.errorCode\) return \{ error: "Tidelight could not verify your sign-in just now\./);
+  assert.match(evidenceAction, /if \(isAuthVerificationUnavailable\(auth\)\) return \{ error: "Tidelight could not verify your sign-in just now\./);
   assert.match(evidenceAction, /if \(!user\) return \{ error: "Sign in to create a private evidence brief\." \}/);
   assert.doesNotMatch(evidenceAction, /supabase\.auth\.getUser\(\)/);
 });
@@ -44,8 +45,17 @@ test("account server actions use the proxy-verified identity helper instead of r
     const body = actions.slice(start, next < 0 ? undefined : next);
     assert.match(body, /getServerAuthState\(\)/, `${name} must reuse proxy-verified auth`);
   }
-  assert.match(actions, /if \(auth\.errorCode\) redirect\("\/watchlist\?error=auth"\)/);
+  assert.match(actions, /if \(isAuthVerificationUnavailable\(auth\)\) redirect\("\/watchlist\?error=auth"\)/);
   assert.match(actions, /delete\(\)\.eq\("id", id\)\.eq\("user_id", user\.id\)/, "removal must stay scoped to the verified account");
+});
+
+test("auth classification distinguishes retryable outages from a confirmed missing session", () => {
+  assert.equal(isAuthVerificationUnavailable({ errorCode: null, errorName: "AuthRetryableFetchError", errorStatus: null }), true);
+  assert.equal(isAuthVerificationUnavailable({ errorCode: null, errorName: "AuthApiError", errorStatus: 429 }), true);
+  assert.equal(isAuthVerificationUnavailable({ errorCode: "unexpected_failure", errorName: "AuthApiError", errorStatus: 503 }), true);
+  assert.equal(isAuthVerificationUnavailable({ errorCode: null, errorName: "AuthSessionMissingError", errorStatus: null }), false);
+  assert.equal(isAuthVerificationUnavailable({ errorCode: "invalid_credentials", errorName: "AuthApiError", errorStatus: 400 }), false);
+  assert.equal(isAuthVerificationUnavailable({ errorCode: null, errorName: null, errorStatus: null }), false);
 });
 
 test("strategy persistence and replay access use proxy-verified identity", async () => {

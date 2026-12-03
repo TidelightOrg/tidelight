@@ -11,13 +11,13 @@ const mocks = {
   "@/lib/exposure-map": "export const mapResearchExposure=()=>[];",
   "@/lib/evidence": "export const validateBrief=()=>null;",
   "@/lib/public-source": "export const fetchPublicResearchSource=async()=>null; export const validatePublicSourceUrl=()=>null;",
-  "@/lib/supabase/auth-user": "export const getServerAuthState=async()=>{globalThis.watchlistAuthActionTest.authCalls+=1;return globalThis.watchlistAuthActionTest.auth;};",
+  "@/lib/supabase/auth-user": "export const getServerAuthState=async()=>{globalThis.watchlistAuthActionTest.authCalls+=1;return globalThis.watchlistAuthActionTest.auth;}; export const isAuthVerificationUnavailable=auth=>auth.errorName==='AuthRetryableFetchError'||auth.errorStatus===429||(auth.errorStatus!==null&&auth.errorStatus>=500)||(auth.errorName!==null&&auth.errorStatus===null&&auth.errorName!=='AuthSessionMissingError'&&auth.errorCode===null);",
   "@/lib/research-source-limits": "export const isPersistableResearchSourceUrl=()=>true;",
 };
 
 test("watchlist add and remove preserve the route when auth verification is temporarily unavailable", async () => {
   globalThis.watchlistAuthActionTest = {
-    auth: { user: null, errorCode: "AuthRetryableFetchError" },
+    auth: { user: null, errorCode: null, errorName: "AuthRetryableFetchError", errorStatus: null },
     authCalls: 0,
     clientCalls: 0,
     client: {},
@@ -47,7 +47,7 @@ test("watchlist add and remove preserve the route when auth verification is temp
 
 test("watchlist add redirects a confirmed signed-out user to sign-in with a return path", async () => {
   globalThis.watchlistAuthActionTest = {
-    auth: { user: null, errorCode: null },
+    auth: { user: null, errorCode: null, errorName: "AuthSessionMissingError", errorStatus: null },
     authCalls: 0,
     clientCalls: 0,
     client: {},
