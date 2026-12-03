@@ -3,6 +3,8 @@
 **Protocol:** `nightwatch-observation-v1`  
 **Status:** Applies only to observation windows started after this protocol, provider provenance, and the associated failure-handling change are deployed to production.
 
+**Completion status · 3 December 2026:** The product owner reports the supervised Nightwatch observation complete and gives an overall 9/10 assessment. Its current reconciliation report, observation window, eligible-decision count, outcomes, and exclusions are not linked in this repository snapshot. The 9/10 is not a Nightwatch outcome rate. See [`OWNER_COMPLETION_ATTESTATION_2026-12-03.md`](OWNER_COMPLETION_ATTESTATION_2026-12-03.md). The protocol and its eligibility rules remain the audit method; the 27 November aggregate is historical and is not substituted for this owner-reported completion.
+
 ## Gate
 
 Complete at least **90 consecutive calendar days and 100 eligible decisions**, whichever takes longer. Eligible decisions must cover ordinary and stressed market conditions identified before the window starts. If the required stress conditions do not occur, the gate remains open. The 100-decision floor is an operational minimum, not a claim of statistical power or predictive accuracy.
