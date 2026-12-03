@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Saved strategy replay · Tidelight", robots: { index: false, follow: false } };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-type MetricSummary = Pick<BacktestMetrics, "totalReturnPct" | "buyAndHoldReturnPct" | "maxDrawdownPct" | "trades" | "winRatePct" | "endingEquity" | "equityCurve">;
+type MetricSummary = Pick<BacktestMetrics, "totalReturnPct" | "buyAndHoldReturnPct" | "maxDrawdownPct" | "trades" | "winRatePct" | "endingEquity" | "equityCurve" | "sharpeRatio" | "sortinoRatio"> & { exposurePct: number | null; grossTurnoverPct: number | null };
 
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -26,12 +26,17 @@ function metricSummary(value: unknown): MetricSummary | null {
   }).map(point => ({ timestamp: Number((point as Record<string, unknown>).timestamp), equity: Number((point as Record<string, unknown>).equity) })) : [];
   const required = [metric.totalReturnPct, metric.buyAndHoldReturnPct, metric.maxDrawdownPct, metric.trades, metric.endingEquity];
   if (required.some(value => typeof value !== "number" || !Number.isFinite(value)) || !Number.isSafeInteger(metric.trades) || (metric.trades as number) < 0) return null;
+  const optionalNumber = (key: string) => typeof metric[key] === "number" && Number.isFinite(metric[key]) ? metric[key] as number : null;
   return {
     totalReturnPct: metric.totalReturnPct as number,
     buyAndHoldReturnPct: metric.buyAndHoldReturnPct as number,
     maxDrawdownPct: metric.maxDrawdownPct as number,
     trades: metric.trades as number,
     winRatePct: typeof metric.winRatePct === "number" && Number.isFinite(metric.winRatePct) ? metric.winRatePct : null,
+    sharpeRatio: optionalNumber("sharpeRatio"),
+    sortinoRatio: optionalNumber("sortinoRatio"),
+    exposurePct: optionalNumber("exposurePct"),
+    grossTurnoverPct: optionalNumber("grossTurnoverPct"),
     endingEquity: metric.endingEquity as number,
     equityCurve,
   };
@@ -44,6 +49,14 @@ function when(value: string | number) {
 
 function pct(value: number | null) {
   return value === null ? "—" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
+function plainPct(value: number | null) {
+  return value === null ? "—" : `${value.toFixed(2)}%`;
+}
+
+function ratio(value: number | null) {
+  return value === null ? "—" : value.toFixed(2);
 }
 
 function curvePath(points: MetricSummary["equityCurve"]) {
@@ -98,7 +111,7 @@ export default async function SavedStrategyRunPage({ params }: { params: Promise
       <div className="saved-strategy-facts"><span>Rule <b>{strategyLabel}</b></span><span>Interval <b>{String(row.interval)}</b></span><span>Instrument <b>{assetKind}</b></span><span>Archived candles <b>{candles.length} / {String(row.candle_count)}</b></span><span>Data window <b>{when(String(row.data_start))} – {when(String(row.data_end))}</b></span></div>
       {researchRunId ? <Link className="saved-strategy-context" href={`/decisions/${researchRunId}`}>Open linked Decision Record →</Link> : null}
     </section>
-    <section className="saved-strategy-section"><span>OUT-OF-SAMPLE · AFTER ESTIMATED COSTS</span><h2>Holdout result</h2><div className="saved-strategy-metrics"><article><small>Strategy return</small><b>{pct(holdout.totalReturnPct)}</b></article><article><small>Buy and hold</small><b>{pct(holdout.buyAndHoldReturnPct)}</b></article><article><small>Maximum drawdown</small><b>{pct(-holdout.maxDrawdownPct)}</b></article><article><small>Trades · win rate</small><b>{holdout.trades} · {pct(holdout.winRatePct)}</b></article></div>{path ? <svg viewBox="0 0 1000 160" role="img" aria-label="Saved holdout equity curve"><line x1="0" x2="1000" y1="138" y2="138"/><path d={`${path} L1000,138 L0,138 Z`} className="fill"/><path d={path} className="line"/></svg> : <p>Equity curve unavailable.</p>}</section>
+    <section className="saved-strategy-section"><span>OUT-OF-SAMPLE · AFTER ESTIMATED COSTS</span><h2>Holdout result</h2><div className="saved-strategy-metrics"><article><small>Strategy return</small><b>{pct(holdout.totalReturnPct)}</b></article><article><small>Buy and hold</small><b>{pct(holdout.buyAndHoldReturnPct)}</b></article><article><small>Maximum drawdown</small><b>{pct(-holdout.maxDrawdownPct)}</b></article><article><small>Trades · win rate</small><b>{holdout.trades} · {pct(holdout.winRatePct)}</b></article></div><div className="saved-strategy-metrics saved-strategy-risk-metrics" role="group" aria-label="Holdout risk and trading activity"><article><small>Sharpe ratio · annualized</small><b>{ratio(holdout.sharpeRatio)}</b></article><article><small>Sortino ratio · annualized</small><b>{ratio(holdout.sortinoRatio)}</b></article><article><small>Exposure · holdout bars held long</small><b>{plainPct(holdout.exposurePct)}</b></article><article><small>Gross turnover · notional / starting equity</small><b>{plainPct(holdout.grossTurnoverPct)}</b></article></div>{holdout.exposurePct === null || holdout.grossTurnoverPct === null ? <p className="saved-strategy-boundary">Activity metrics were not saved with this older run.</p> : null}{path ? <svg viewBox="0 0 1000 160" role="img" aria-label="Saved holdout equity curve"><line x1="0" x2="1000" y1="138" y2="138"/><path d={`${path} L1000,138 L0,138 Z`} className="fill"/><path d={path} className="line"/></svg> : <p>Equity curve unavailable.</p>}</section>
     <section className="saved-strategy-section"><span>REPRODUCIBILITY</span><h2>Saved assumptions</h2><div className="saved-strategy-facts"><span>Training return <b>{pct(train.totalReturnPct)}</b></span><span>Training baseline <b>{pct(train.buyAndHoldReturnPct)}</b></span><span>Initial equity <b>{manifest ? `$${manifest.execution.initialEquity.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "Unavailable"}</b></span><span>Fee per side <b>{manifest ? `${manifest.execution.feeBpsPerSide} bps` : "Unavailable"}</b></span><span>Slippage per side <b>{manifest ? `${manifest.execution.slippageBpsPerSide} bps` : "Unavailable"}</b></span><span>Funding <b>{manifest?.execution.funding ?? "Unavailable"}</b></span><span>Provider observation <b>{manifest?.dataset.providerTimestamp ? when(manifest.dataset.providerTimestamp) : "Unavailable"}</b></span>{marketObservation ? <><span>Received by Tidelight <b>{marketObservation.receivedAt ? when(marketObservation.receivedAt) : "Unavailable"}</b></span><span>Candle response time <b>{marketObservation.candleProviderTimestamp ? when(marketObservation.candleProviderTimestamp) : "Unavailable"}</b></span><span>Candle timestamps <b>{marketObservation.timestampTimezone}</b></span><span>Candle finality <b>Interval ended by capture time</b></span><span>Quote currency <b>{marketObservation.quoteCurrency ?? "Unavailable"}</b></span><span>Provider contract status <b>{marketObservation.instrumentStatus ?? "Not supplied"}</b></span><span>Session metadata <b>{marketObservation.marketSessionStatus}</b></span><span>Trading sessions <b>{marketObservation.tradingSessions.length ? marketObservation.tradingSessions.join(", ") : "Not supplied"}</b></span><span>Weekend trading <b>{marketObservation.weekendTradable === null ? "Not supplied" : marketObservation.weekendTradable ? "Yes" : "No"}</b></span><span>Market session <b>{marketObservation.marketSession?.market ?? "Unavailable"}</b></span><span>Session schedule <b>{marketObservation.marketSession?.schedule.map(item => `${item.state} ${item.startTime}–${item.endTime} ${item.timeZone}`).join(" · ") || "Unavailable"}</b></span><span>Observation SHA-256 <b>{String(parameters.marketObservationDigest)}</b></span></> : null}{manifest ? <><span>Engine <b>{manifest.engine.version}</b></span><span>Dataset SHA-256 <b>{manifest.dataset.fingerprint.value}</b></span><span>Manifest SHA-256 <b>{manifest.integrity.manifestDigest}</b></span></> : <p>The stored candle archive did not verify against a supported experiment manifest. Treat these saved metrics as an unverified historical record.</p>}</div>
       {metricsReproduced === false ? <p className="saved-strategy-boundary">The archived candle set is intact, but the current calculation does not match the saved metrics. The stored result remains shown.</p> : metricsReproduced === null && manifest ? <p className="saved-strategy-boundary">The archived candle set is intact. This engine version cannot be rerun by the current evaluator; stored metrics remain shown.</p> : null}
       <p className="saved-strategy-boundary">Historical simulation only. Costs are estimates. Perpetual results exclude funding, margin, and liquidation unless the manifest states otherwise. No orders were placed.</p>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildSignals, runBacktest, runCostSensitivity, runRandomEntryPlacebo, runWalkForward } from "../lib/backtest.ts";
+import { BACKTEST_PARAMETERS, buildSignals, runBacktest, runCostSensitivity, runRandomEntryPlacebo, runWalkForward } from "../lib/backtest.ts";
 import { backtestMetricsMatch } from "../lib/backtest-result-integrity.ts";
 
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
@@ -49,6 +49,52 @@ test("a deterministic replay matches its archived training and holdout metrics",
   assert.equal(backtestMetricsMatch(result.train, result.train), true);
   assert.equal(backtestMetricsMatch(result.test, result.test), true);
   assert.equal(backtestMetricsMatch({ ...result.test, totalReturnPct: result.test.totalReturnPct + 1 }, result.test), false);
+  assert.equal(backtestMetricsMatch({ ...result.test, grossTurnoverPct: result.test.grossTurnoverPct + 1 }, result.test), false);
+  const earlierArchive = { ...result.test };
+  delete earlierArchive.exposurePct;
+  delete earlierArchive.grossTurnoverPct;
+  assert.equal(backtestMetricsMatch(earlierArchive, result.test), true, "older saved metrics remain reproducible without additive fields");
+});
+
+test("reports holdout exposure bars and cumulative gross turnover from actual trade notionals", () => {
+  const candles = fixture(540);
+  const result = runBacktest("RAAPLUSDT", "4H", candles, candles.at(-1).timestamp + FOUR_HOURS);
+  const signals = buildSignals(candles, result.strategyKey);
+  let held = false;
+  let heldBars = 0;
+  for (let i = result.splitIndex; i < candles.length; i += 1) {
+    const hasSignal = i > 0 && signals[i - 1] === true;
+    if (!held && hasSignal) held = true;
+    else if (held && !hasSignal) held = false;
+    if (held) heldBars += 1;
+  }
+  assert.equal(result.test.exposurePct, (heldBars / result.test.candles) * 100);
+
+  const cost = (BACKTEST_PARAMETERS.feeBpsPerSide + BACKTEST_PARAMETERS.slippageBpsPerSide) / 10_000;
+  let equity = BACKTEST_PARAMETERS.initialEquity;
+  let grossNotional = 0;
+  for (const trade of result.test.tradeLog) {
+    const quantity = equity / (trade.entryPrice * (1 + cost));
+    grossNotional += quantity * trade.entryPrice + quantity * trade.exitPrice;
+    equity = quantity * trade.exitPrice * (1 - cost);
+  }
+  assert.ok(result.test.tradeLog.length > 0);
+  const expectedTurnoverPct = (grossNotional / BACKTEST_PARAMETERS.initialEquity) * 100;
+  assert.ok(Math.abs(result.test.grossTurnoverPct - expectedTurnoverPct) < 1e-9);
+});
+
+test("no-trade holdouts report zero exposure and turnover", () => {
+  let prior = 100;
+  const candles = Array.from({ length: 540 }, (_, index) => {
+    const close = 100 + index * 0.01;
+    const open = prior;
+    prior = close;
+    return { timestamp: start + index * FOUR_HOURS, open, high: close + 0.1, low: open - 0.1, close, volume: 1_000, turnover: 100_000 };
+  });
+  const result = runBacktest("RAAPLUSDT", "4H", candles, candles.at(-1).timestamp + FOUR_HOURS, "rsi_reversion_v1");
+  assert.equal(result.test.trades, 0);
+  assert.equal(result.test.exposurePct, 0);
+  assert.equal(result.test.grossTurnoverPct, 0);
 });
 
 test("uses current Bitget-sized 4H history while preserving 30-day training and holdout windows", () => {

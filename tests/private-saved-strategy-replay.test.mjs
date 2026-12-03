@@ -16,6 +16,9 @@ test("private saved replay route is owner-scoped and verifies the archived exper
   assert.match(page, /Session schedule/);
   assert.match(page, /backtestManifestMatchesRun/);
   assert.match(page, /backtestMetricsMatch/);
+  assert.match(page, /grossTurnoverPct/);
+  assert.match(page, /Holdout risk and trading activity/);
+  assert.match(page, /Activity metrics were not saved with this older run/);
   assert.match(page, /ARCHIVE AND METRICS REPRODUCED/);
   assert.match(page, /does not request new market data/);
   assert.doesNotMatch(page, /\.insert\(|\.update\(|\.delete\(/);
@@ -23,5 +26,6 @@ test("private saved replay route is owner-scoped and verifies the archived exper
   assert.match(history, /strategies\/runs\/\$\{encodeURIComponent\(item\.id\)\}/);
   assert.match(recordView, /decisionRecordHref\.savedStrategyRun\(item\.id\)/);
   assert.match(stylesheet, /var\(--panel\)/);
+  assert.match(stylesheet, /saved-strategy-risk-metrics/);
   assert.match(stylesheet, /@media\(max-width:680px\)/);
 });
