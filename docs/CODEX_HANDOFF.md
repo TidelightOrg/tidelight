@@ -1,13 +1,13 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 3 December 2026 at 13:52 UTC
+**Continuation refreshed:** 3 December 2026 at 13:57 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 3 December 2026 at 13:52 UTC
+## Current verified continuation point · 3 December 2026 at 13:57 UTC
 
-**Agent Flow source review detail · 3 December 2026.** The shared source inspector joins already-captured evidence-graph passages back to source records, shows a collapsed preview capped at 600 Unicode code points, and now exposes the graph's snapshot time and publication-time precision. It labels the issuer ticker as query scope, distinguishes a retrieved issuer-page excerpt from publisher pages that were not checked, and states that issuer/period relevance and quote matching remain unreviewed or unverified. Simplified Chinese strings are included. No fetch, storage, or source-verification path was added. Implementation is on `codex/agent-flow-source-review-status`; production is unchanged until review and merge, and authenticated presentation remains unobserved. Local verification passed 733 application tests, typecheck, production build, focused ESLint, and `git diff --check`. The repository-wide lint/comment-baseline command remains affected by the pre-existing untracked third-party `work/axe.min.js`.
+**Agent Flow source review detail · PR #665 · 3 December 2026.** The shared source inspector joins already-captured evidence-graph passages back to source records, shows a collapsed preview capped at 600 Unicode code points, and exposes the graph's snapshot time and publication-time precision. It labels the issuer ticker as query scope, distinguishes a retrieved issuer-page excerpt from publisher pages that were not checked, and states that issuer/period relevance and quote matching remain unreviewed or unverified. Simplified Chinese strings are included. No fetch, storage, or source-verification path was added. PR #665 merged as `675cca0cd38caab1ef98679784cfc55a0e6620d1`. At 13:57 UTC, production `/api/system/health` reported deployment `675cca0cd38c`; `/flow` and `/judge` returned HTTP 200. Those signed-out route checks do not verify an authenticated research result or visually confirm the source metadata. Local verification passed 733 application tests, typecheck, production build, focused ESLint, and `git diff --check`.
 
 **Public market freshness deployment · PR #657.** Production deployment `dpl_5zNmnjRE8PDPbhs1qdAKNB5tcsqM` reached READY on `91af3b40ba04b6fad74feff2124ca0ea1724a4fd`. At 10:06 UTC, `/api/system/health`, `/`, and `/markets` returned HTTP 200; the market-universe endpoint returned 3,583 assets whose provider timestamps were 3.6–4.8 seconds old. A direct Bitget ticker request at 10:05 UTC returned 3,657 rows with timestamps 1.5–2.7 seconds old. A separate Tidelight market-universe response at 10:02 UTC had timestamps about 13 minutes old; the later repeat was fresh. The cause of that earlier stale response is unknown, so these observations do not establish an ongoing feed guarantee.
 
