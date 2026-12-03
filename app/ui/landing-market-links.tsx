@@ -30,7 +30,7 @@ export function LandingMarketLinks() {
     {catalog && catalog.assets.length > 0 && <ul className={styles.marketList}>
       {catalog.assets.map((market) => <li key={market.symbol}>
         <Link href={`/markets/${encodeURIComponent(market.symbol)}`} prefetch={false} aria-label={`${market.ticker} · ${market.symbol}`}>
-          <strong>{market.ticker}</strong><small>· {market.symbol}</small>
+          <code>{market.ticker}</code><small>· {market.symbol}</small>
         </Link>
       </li>)}
     </ul>}
