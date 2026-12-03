@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeInternalRedirect } from "@/lib/auth/safe-redirect";
+import { classifyServerSessionState, type ServerSessionState } from "@/lib/auth/session-check";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -31,13 +32,26 @@ export default function LoginPage() {
     return safeInternalRedirect(candidate, window.location.origin) ?? "/";
   }
 
-  async function confirmServerSession() {
+  async function confirmServerSession(): Promise<ServerSessionState> {
+    let state: ServerSessionState = "unavailable";
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const response = await fetch("/api/auth/session", { cache: "no-store" });
-      if (response.ok && (await response.json()).authenticated === true) return true;
+      try {
+        const response = await fetch("/api/auth/session", { cache: "no-store" });
+        const payload: unknown = await response.json().catch(() => null);
+        state = classifyServerSessionState(response.status, payload);
+        if (state === "authenticated") return state;
+      } catch {
+        state = "unavailable";
+      }
       if (attempt === 0) await new Promise(resolve => window.setTimeout(resolve, 150));
     }
-    return false;
+    return state;
+  }
+
+  function serverSessionError(state: ServerSessionState) {
+    return state === "unavailable"
+      ? "Your sign-in was accepted, but Tidelight could not verify the server session while its authentication service is unavailable. Wait a moment, then refresh this page."
+      : "Your sign-in was accepted, but Tidelight could not establish a session. Please try again.";
   }
 
   useEffect(() => {
@@ -45,6 +59,8 @@ export default function LoginPage() {
     const authError = params.get("error");
     const urlError = authError === "session"
       ? "Tidelight couldn't finish signing you in. Your account provider returned, but no valid app session was found. Try again or contact support."
+      : authError === "auth-unavailable"
+        ? "Tidelight could not verify this sign-in because its authentication service is temporarily unavailable. Wait a moment and try again. If the link has expired, request a new one."
       : authError === "link"
         ? "This sign-in link is invalid or has expired. Request a fresh link and open it on this device."
         : null;
@@ -60,7 +76,14 @@ export default function LoginPage() {
     try {
       const { error: passkeyError } = await createClient().auth.signInWithPasskey();
       if (passkeyError) setError("Passkey sign-in could not be completed. Check the passkey provider setup or choose another sign-in method.");
-      else { const client = createClient(); const { data: { user } } = await client.auth.getUser(); if (!user || !(await confirmServerSession())) { setError("Your sign-in was accepted, but Tidelight could not establish a session. Please try again. If this continues, contact support."); return; } await client.from("security_events").insert({ user_id: user.id, event_type: "passkey_signin", metadata: {} }); router.replace(requestedNext()); router.refresh(); }
+      else {
+        const client = createClient();
+        const { data: { user } } = await client.auth.getUser();
+        const serverSession = await confirmServerSession();
+        if (serverSession !== "authenticated") { setError(serverSessionError(serverSession)); return; }
+        if (user) await client.from("security_events").insert({ user_id: user.id, event_type: "passkey_signin", metadata: {} });
+        router.replace(requestedNext()); router.refresh();
+      }
     } catch {
       setError("Passkey sign-in is unavailable on this device or provider setup. Choose another sign-in method.");
     } finally { setPasskeyBusy(false); }
@@ -80,7 +103,8 @@ export default function LoginPage() {
       if (method === "code" && codeSent) {
         const { data: verified, error: verifyError } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: "email" });
         if (verifyError) throw verifyError;
-        if (!(await confirmServerSession())) throw new Error("Your code was accepted, but Tidelight could not establish a session. Please try again.");
+        const serverSession = await confirmServerSession();
+        if (serverSession !== "authenticated") throw new Error(serverSessionError(serverSession));
         const isNew = verified.user?.created_at && Date.now() - Date.parse(verified.user.created_at) < 10 * 60 * 1000;
         router.replace(requestedNext() !== "/" ? requestedNext() : isNew ? "/settings?setup=username#profile" : "/");
         router.refresh();
@@ -97,11 +121,11 @@ export default function LoginPage() {
       if (authError) throw authError;
       if (method === "code") setCodeSent(true);
       else if (method === "link" || isSignUp) setSent(true);
-      else { if (!(await confirmServerSession())) throw new Error("Your password was accepted, but Tidelight could not establish a session. Please try again."); router.replace(requestedNext()); router.refresh(); }
+      else { const serverSession = await confirmServerSession(); if (serverSession !== "authenticated") throw new Error(serverSessionError(serverSession)); router.replace(requestedNext()); router.refresh(); }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "";
       const normalized = message.toLowerCase();
-      setError(message.includes("could not establish a session")
+      setError(message.includes("could not establish a session") || message.includes("authentication service is unavailable")
         ? message
         : method === "code"
         ? codeSent

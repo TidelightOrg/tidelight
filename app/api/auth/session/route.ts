@@ -1,19 +1,21 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getServerAuthState, isAuthVerificationUnavailable } from "@/lib/supabase/auth-user";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const headers = { "Cache-Control": "no-store, max-age=0" };
   try {
-    const supabase = await createClient();
-    const { data: { user }, error } = await supabase.auth.getUser();
-    return NextResponse.json({ authenticated: Boolean(user && !error) }, {
-      headers: { "Cache-Control": "no-store, max-age=0" },
+    const auth = await getServerAuthState();
+    const unavailable = isAuthVerificationUnavailable(auth);
+    return NextResponse.json({ authenticated: !unavailable && Boolean(auth.user), verificationUnavailable: unavailable }, {
+      status: unavailable ? 503 : 200,
+      headers,
     });
   } catch {
-    return NextResponse.json({ authenticated: false }, {
+    return NextResponse.json({ authenticated: false, verificationUnavailable: true }, {
       status: 503,
-      headers: { "Cache-Control": "no-store, max-age=0" },
+      headers,
     });
   }
 }
