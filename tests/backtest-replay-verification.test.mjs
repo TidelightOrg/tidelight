@@ -1,0 +1,56 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runBacktest } from "../lib/backtest.ts";
+import { createBacktestExperimentManifest, BACKTEST_ENGINE_VERSION } from "../lib/backtest-manifest.ts";
+import { reproduceBacktestMetrics } from "../lib/backtest-replay-verification.ts";
+
+const start = 1_750_000_000_000;
+const day = 24 * 60 * 60 * 1000;
+const candles = Array.from({ length: 250 }, (_, index) => {
+  const close = 100 + index * 0.08 + Math.sin(index / 7) * 3;
+  return { timestamp: start + index * day, open: close - 0.2, high: close + 1, low: close - 1, close, volume: 1000 + index, turnover: (1000 + index) * close };
+});
+const capturedAt = candles.at(-1).timestamp + day;
+const result = runBacktest("RAAPLUSDT", "1D", candles, capturedAt, "sma_trend_v1");
+const manifest = createBacktestExperimentManifest({
+  symbol: "RAAPLUSDT",
+  marketCategory: "SPOT",
+  interval: "1D",
+  assetName: "Apple Inc.",
+  assetKind: "Reality rToken",
+  strategyKey: "sma_trend_v1",
+  candles,
+  splitIndex: result.splitIndex,
+  trainStart: result.trainStart,
+  capturedAt,
+  providerTimestamp: capturedAt - 1000,
+  feeBpsPerSide: result.parameters.feeBpsPerSide,
+  slippageBpsPerSide: result.parameters.slippageBpsPerSide,
+  initialEquity: result.parameters.initialEquity,
+  sourceRevision: "a".repeat(40),
+});
+
+const input = {
+  engineVersion: manifest.engine.version,
+  symbol: "RAAPLUSDT",
+  interval: "1D",
+  strategyKey: "sma_trend_v1",
+  candles,
+  capturedAt,
+  trainMetrics: result.train,
+  holdoutMetrics: result.test,
+};
+
+test("public and private replay verification reproduces both saved metric windows", () => {
+  assert.equal(reproduceBacktestMetrics(input), true);
+});
+
+test("metric edits fail reproduction while unsupported engines remain explicitly unmeasured", () => {
+  assert.equal(reproduceBacktestMetrics({ ...input, holdoutMetrics: { ...result.test, totalReturnPct: result.test.totalReturnPct + 1 } }), false);
+  assert.equal(reproduceBacktestMetrics({ ...input, engineVersion: "alpha-backtest-v2" }), null);
+  assert.equal(reproduceBacktestMetrics({ ...input, strategyKey: "unknown_strategy" }), null);
+});
+
+test("replay verification remains fail-closed on malformed archived candles", () => {
+  assert.equal(reproduceBacktestMetrics({ ...input, engineVersion: BACKTEST_ENGINE_VERSION, candles: [] }), false);
+});
