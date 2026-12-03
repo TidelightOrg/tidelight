@@ -15,7 +15,8 @@ test("server-render auth uses proxy-verified claims without trusting browser-sup
   ]);
 
   assert.match(authHelper, /supabase\.auth\.getUser\(\)/);
-  assert.doesNotMatch(authHelper, /from ["']react["']|auth\.getSession\(/);
+  assert.match(authHelper, /import \{ cache \} from ["']react["']/);
+  assert.doesNotMatch(authHelper, /auth\.getSession\(/);
   assert.match(authHelper, /decodeVerifiedAuthUser/);
   assert.match(proxy, /request\.headers\.delete\("x-tidelight-verified-auth-user"\)/);
   assert.match(proxy, /if \(!error\)[\s\S]*encodeVerifiedAuthUser\(data\?\.claims\)/);

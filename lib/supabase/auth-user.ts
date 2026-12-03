@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { decodeVerifiedAuthUser } from "@/lib/supabase/verified-auth-claims";
@@ -6,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export { isAuthVerificationUnavailable } from "./auth-errors";
 
-export async function getServerAuthState() {
+export const getServerAuthState = cache(async () => {
   const verifiedUser = decodeVerifiedAuthUser((await headers()).get("x-tidelight-verified-auth-user"));
   if (verifiedUser) return { user: verifiedUser, errorCode: null, errorName: null, errorStatus: null };
 
@@ -18,7 +19,7 @@ export async function getServerAuthState() {
     errorName: error?.name ?? null,
     errorStatus: typeof error?.status === "number" ? error.status : null,
   };
-}
+});
 
 export async function getServerUser(auth?: Awaited<ReturnType<typeof getServerAuthState>>) {
   const user = (auth ?? await getServerAuthState()).user;

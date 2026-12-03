@@ -13,6 +13,7 @@ test("temporary auth verification failures do not render the watchlist as signed
     readFile(new URL("lib/supabase/auth-user.ts", root), "utf8"),
   ]);
 
+  assert.match(authUser, /getServerAuthState = cache\(async \(\) =>/);
   assert.match(authUser, /getServerUser\(auth\?: Awaited<ReturnType<typeof getServerAuthState>>\)/);
   assert.match(layout, /const auth = isStandalonePublicHost \? null : await getServerAuthState\(\)/);
   assert.match(layout, /authUnavailable=\{authUnavailable\}/);
