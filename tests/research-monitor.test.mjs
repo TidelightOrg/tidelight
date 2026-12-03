@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { describeInstrumentFreshness } from "../lib/instrument-identity.ts";
 
 const files = {
   migration: new URL("../supabase/migrations/20261026190000_research_monitor_foundation.sql", import.meta.url),
@@ -81,6 +82,17 @@ test("monitor history pins the reviewed thesis revision and ticker-specific evid
   assert.ok(ui.includes("assetFor(latest, monitor.ticker)"));
   assert.ok(ui.includes("sources(run?.summary, ticker)"));
   assert.ok(ui.includes("monitorRevision=${monitor.thesis_revision}"));
+});
+
+test("Monitor quote labels use bounded freshness at the observation capture time", async () => {
+  const ui = await readFile(files.ui, "utf8");
+  const capturedAt = Date.parse("2026-12-03T09:00:00.000Z");
+  assert.equal(describeInstrumentFreshness({ providerTimestampMs: capturedAt - 120_000, evaluatedAtMs: capturedAt }).status, "fresh");
+  assert.equal(describeInstrumentFreshness({ providerTimestampMs: capturedAt - 120_001, evaluatedAtMs: capturedAt }).status, "stale");
+  assert.equal(describeInstrumentFreshness({ providerTimestampMs: capturedAt + 60_001, evaluatedAtMs: capturedAt }).status, "unverified");
+  assert.ok(ui.includes('import { describeInstrumentFreshness } from "@/lib/instrument-identity";'));
+  assert.ok(ui.includes("evaluatedAtMs: Date.parse(observation.observed_at)"));
+  assert.ok(!ui.includes("quoteAge <= 120_000"));
 });
 
 test("active monitors are independent of paginated archived monitors", async () => {
