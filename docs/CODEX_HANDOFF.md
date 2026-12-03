@@ -1,11 +1,13 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 3 December 2026 at 11:49 UTC
+**Continuation refreshed:** 3 December 2026 at 13:09 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 3 December 2026 at 11:49 UTC
+## Current verified continuation point · 3 December 2026 at 13:09 UTC
+
+**Agent Flow source excerpt disclosure · 3 December 2026.** The shared research source inspector now exposes existing provider-supplied `snippet` values through a collapsed disclosure, capped at 600 Unicode code points and labeled as not independently checked against the publisher page. React renders excerpt content as text; the feature adds no page fetching, persistence, or source-validation claim. Local verification passed 730 application tests, typecheck, production build, tracked-file ESLint, and the developer package-catalog check. The full local lint/comment-baseline commands also inspect a pre-existing untracked third-party file at `work/axe.min.js` and fail on that artifact; the changed files and all tracked files have no ESLint errors. Production rendering has not yet been verified.
 
 **Public market freshness deployment · PR #657.** Production deployment `dpl_5zNmnjRE8PDPbhs1qdAKNB5tcsqM` reached READY on `91af3b40ba04b6fad74feff2124ca0ea1724a4fd`. At 10:06 UTC, `/api/system/health`, `/`, and `/markets` returned HTTP 200; the market-universe endpoint returned 3,583 assets whose provider timestamps were 3.6–4.8 seconds old. A direct Bitget ticker request at 10:05 UTC returned 3,657 rows with timestamps 1.5–2.7 seconds old. A separate Tidelight market-universe response at 10:02 UTC had timestamps about 13 minutes old; the later repeat was fresh. The cause of that earlier stale response is unknown, so these observations do not establish an ongoing feed guarantee.
 
