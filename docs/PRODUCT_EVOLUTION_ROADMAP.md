@@ -384,11 +384,11 @@ Only begin this phase after the prior proof gates hold.
 
 The owner reports the independent benchmark labels/adjudication, source-fit review, first-time-user sessions, provider-rights confirmation, authenticated production workflows, and supervised Nightwatch observation complete. Do not rerun these completed reviews. Their detailed reports are not linked in this checkout; preserve the owner-confirmed status without inventing metrics or scope.
 
-1. **Ship and verify the funded Strategy Lab replay.** The current implementation captures a bounded Bitget stock-perpetual settlement archive, requires complete alignment to 4-hour candle closes, fingerprints it in a v2 manifest, and keeps v1 saved runs reproducible. Verify the pull request, deployment, and live route behavior once this code is merged; live funding endpoint behavior was not reachable from the development workspace.
+1. **Ship and verify the funded Strategy Lab replay.** PR #668 adds a bounded Bitget stock-perpetual settlement archive, validates every UTC settlement against the captured 4-hour or 8-hour contract cadence, fingerprints it in a v2 manifest, and keeps v1 saved runs reproducible. Its Vercel preview and public routes returned HTTP 200; a live parser capture verified 539 completed candles, 245 settlement rows, exact schedule coverage, and a valid manifest. Finish the review fixes, merge after review threads and checks are clear, then verify the merged production deployment. The owner confirms the outstanding independent benchmark, source-fit, first-user session, rights, authenticated-workflow, and supervised Nightwatch validation is complete; no repeat research session is needed.
 2. **Extend instrument execution only with captured contract evidence.** Prioritize contract sizing/multipliers, ticks, mark-price methodology, margin, and liquidation. Bind every new input to versioned official exchange data and its capture; keep a scenario unsupported where required history or specification is unavailable.
 3. **Maintain a clear boundary for Futures Paper.** It remains a learning simulator until funding and the rest of the relevant execution model are represented and independently checked. Preserve its existing controls and do not imply simulated P&L matches exchange P&L.
 4. **Continue product polish against the completed user-session findings.** Use the owner's existing observations and current interface implementation as the source for targeted fixes; do not repeat the completed sessions or add overlapping navigation/features without a documented gap.
-4. Run private beta with research and paper-only controls; collect outcome evidence.
+5. Run private beta with research and paper-only controls; collect outcome evidence.
 
 ## North-star metrics and scorecard
 

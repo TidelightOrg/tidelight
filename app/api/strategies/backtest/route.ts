@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { getBitgetAsset, getBitgetCandles, getBitgetHistoricalFunding, getBitgetStockPerp, type AlphaMarketCategory, type CandleInterval } from "@/lib/bitget-market";
 import { ALPHA_STRATEGIES, BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, InsufficientBacktestHistoryError, prepareBacktestCandles, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward, type StrategyKey, type WalkForwardResult } from "@/lib/backtest";
-import { BACKTEST_FUNDING_MAX_AGE_MS, BacktestFundingUnavailableError, validateBacktestFundingSettlements } from "@/lib/backtest-funding";
+import { BACKTEST_FUNDING_MAX_AGE_MS, BacktestFundingUnavailableError, validateBacktestFundingSettlements, type BacktestFundingIntervalHours } from "@/lib/backtest-funding";
 import { createBacktestExperimentManifest, createBacktestMarketObservation } from "@/lib/backtest-manifest";
 import { createClient } from "@/lib/supabase/server";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
@@ -58,27 +58,29 @@ export async function POST(request: Request) {
       : fetchedCandles;
     const candles = prepareBacktestCandles(eligibleCandles, interval, evaluatedAt);
     let fundingSettlements: Awaited<ReturnType<typeof getBitgetHistoricalFunding>>["settlements"] | undefined;
+    let fundingIntervalHours: BacktestFundingIntervalHours | undefined;
     let fundingReceivedAt: number | undefined;
     if (marketCategory === "USDT-FUTURES") {
       const coverageStart = candles[50]?.timestamp + 4 * 60 * 60 * 1000;
       const coverageEnd = candles.at(-1)!.timestamp + 4 * 60 * 60 * 1000;
       const archive = await getBitgetHistoricalFunding(symbol, coverageStart, coverageEnd);
       fundingSettlements = archive.settlements;
+      fundingIntervalHours = archive.settlementIntervalHours;
       fundingReceivedAt = archive.receivedAt;
-      if (!validateBacktestFundingSettlements(fundingSettlements, candles, interval, evaluatedAt)) throw new BacktestFundingUnavailableError("Bitget funding history does not completely cover this 4-hour replay. No price-only fallback was saved.");
+      if (!validateBacktestFundingSettlements(fundingSettlements, candles, interval, evaluatedAt, fundingIntervalHours)) throw new BacktestFundingUnavailableError("Bitget funding history does not completely cover the captured settlement schedule for this 4-hour replay. No price-only fallback was saved.");
     }
-    const result = runBacktest(symbol, interval, candles, evaluatedAt, strategyKey, fundingSettlements);
-    const variantLedger = createBacktestVariantLedger(BACKTEST_VARIANT_KEYS.map(key => ({ strategyKey: key, result: key === strategyKey ? result : runBacktest(symbol, interval, candles, evaluatedAt, key, fundingSettlements) })), strategyKey);
+    const result = runBacktest(symbol, interval, candles, evaluatedAt, strategyKey, fundingSettlements, fundingIntervalHours);
+    const variantLedger = createBacktestVariantLedger(BACKTEST_VARIANT_KEYS.map(key => ({ strategyKey: key, result: key === strategyKey ? result : runBacktest(symbol, interval, candles, evaluatedAt, key, fundingSettlements, fundingIntervalHours) })), strategyKey);
     let walkForward: WalkForwardResult | null = null;
     let walkForwardStatus = "";
-    try { walkForward = runWalkForward(symbol, interval, candles, evaluatedAt, strategyKey, fundingSettlements); }
+    try { walkForward = runWalkForward(symbol, interval, candles, evaluatedAt, strategyKey, fundingSettlements, fundingIntervalHours); }
     catch (error) { walkForwardStatus = error instanceof Error ? error.message : "More completed history is required for rolling windows."; }
-    const costSensitivity = runCostSensitivity(symbol, interval, candles, evaluatedAt, strategyKey, fundingSettlements);
-    const momentumResult = strategyKey === "channel_breakout_v1" ? result : runBacktest(symbol, interval, candles, evaluatedAt, "channel_breakout_v1", fundingSettlements);
+    const costSensitivity = runCostSensitivity(symbol, interval, candles, evaluatedAt, strategyKey, fundingSettlements, fundingIntervalHours);
+    const momentumResult = strategyKey === "channel_breakout_v1" ? result : runBacktest(symbol, interval, candles, evaluatedAt, "channel_breakout_v1", fundingSettlements, fundingIntervalHours);
     const benchmarks = {
-      ...runBacktestReferenceBaselines(candles, result.splitIndex, candles.length, fundingSettlements),
+      ...runBacktestReferenceBaselines(candles, result.splitIndex, candles.length, fundingSettlements, fundingIntervalHours, evaluatedAt),
       momentum: { strategyKey: "channel_breakout_v1" as const, returnPct: momentumResult.test.totalReturnPct, maxDrawdownPct: momentumResult.test.maxDrawdownPct, trades: momentumResult.test.trades },
-      randomEntry: runRandomEntryPlacebo(candles, interval, evaluatedAt, strategyKey, result.test.totalReturnPct, 100, fundingSettlements),
+      randomEntry: runRandomEntryPlacebo(candles, interval, evaluatedAt, strategyKey, result.test.totalReturnPct, 100, fundingSettlements, fundingIntervalHours),
     };
     const candleHash = createHash("sha256").update(JSON.stringify(candles)).digest("hex");
     const assetKind = marketCategory === "SPOT" ? asset.kind : "stock-perpetual";
@@ -98,10 +100,10 @@ export async function POST(request: Request) {
       slippageBpsPerSide: result.parameters.slippageBpsPerSide,
       initialEquity: result.parameters.initialEquity,
       sourceRevision: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
-      ...(fundingSettlements ? { fundingSettlements, fundingReceivedAt } : {}),
+      ...(fundingSettlements ? { fundingSettlements, fundingIntervalHours, fundingReceivedAt } : {}),
     });
     const marketObservation = createBacktestMarketObservation({ asset, candles, interval, capturedAt: evaluatedAt });
-    const replayParameters = { ...result.parameters, marketCategory, experimentManifest, variantLedger, ...(fundingSettlements ? { fundingSettlements, fundingReceivedAt } : {}), ...(hypothesis ? { hypothesis } : {}) };
+    const replayParameters = { ...result.parameters, marketCategory, experimentManifest, variantLedger, ...(fundingSettlements ? { fundingSettlements, fundingIntervalHours, fundingReceivedAt } : {}), ...(hypothesis ? { hypothesis } : {}) };
     const { data, error } = await supabase.from("strategy_backtest_runs").insert({
       user_id: user.id,
       symbol,
@@ -119,7 +121,7 @@ export async function POST(request: Request) {
       console.error("Backtest persistence failed", error.code);
       return Response.json({ error: "The run completed, but could not be saved. Please try again." }, { status: 503 });
     }
-    return Response.json({ run: { ...result, parameters: replayParameters, id: data.id, runId: data.id, createdAt: data.created_at, assetName: asset.name, assetKind, candleHash, candles, ...(fundingSettlements ? { fundingSettlements } : {}), walkForward, walkForwardStatus, costSensitivity, benchmarks, researchRunId, providerTimestamp: asset.providerTimestamp, experimentManifest, marketObservation: marketObservation.observation, marketObservationDigest: marketObservation.digest, sessionHours: asset.tradingSessions, weekendTradable: asset.weekendTradable } }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ run: { ...result, parameters: replayParameters, id: data.id, runId: data.id, createdAt: data.created_at, assetName: asset.name, assetKind, candleHash, candles, ...(fundingSettlements ? { fundingSettlements, fundingIntervalHours } : {}), walkForward, walkForwardStatus, costSensitivity, benchmarks, researchRunId, providerTimestamp: asset.providerTimestamp, experimentManifest, marketObservation: marketObservation.observation, marketObservationDigest: marketObservation.digest, sessionHours: asset.tradingSessions, weekendTradable: asset.weekendTradable } }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Backtest unavailable.";
     if (error instanceof BacktestFundingUnavailableError) return Response.json({ error: message, code: error.code }, { status: 422, headers: { "Cache-Control": "no-store" } });

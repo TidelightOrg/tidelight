@@ -423,13 +423,18 @@ export async function getBitgetCandles(symbol: string, interval: CandleInterval,
   }).sort((left, right) => left.timestamp - right.timestamp);
 }
 
-export async function getBitgetHistoricalFunding(symbol: string, startTime: number, endTime: number): Promise<{ settlements: MarketFundingSettlement[]; receivedAt: number }> {
+export async function getBitgetHistoricalFunding(symbol: string, startTime: number, endTime: number): Promise<{ settlements: MarketFundingSettlement[]; settlementIntervalHours: 4 | 8; receivedAt: number }> {
   const historyCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
   if (!STOCK_PERP_UNIVERSE.includes(symbol as typeof STOCK_PERP_UNIVERSE[number]) || !Number.isSafeInteger(startTime) || !Number.isSafeInteger(endTime) || startTime < historyCutoff || endTime <= startTime || endTime > Date.now() || endTime - startTime > 90 * 24 * 60 * 60 * 1000) {
     throw new Error("Historical funding is available only for supported stock perpetuals within the documented 90-day history window.");
   }
   const pageSize = 100;
-  const pages = await Promise.all(Array.from({ length: 6 }, async (_, index) => {
+  const intervalQuery = new URLSearchParams({ category: "USDT-FUTURES", symbol });
+  const currentFundingTask = (async () => {
+    await paceBitgetFundingPage();
+    return fetchBitget<Array<{ fundingRateInterval?: string | number }>>(`/market/current-fund-rate?${intervalQuery}`, 0);
+  })();
+  const pageTasks = Array.from({ length: 6 }, async (_, index) => {
     const pageNo = index + 1;
     const query = new URLSearchParams({ symbol, productType: "USDT-FUTURES", pageNo: String(pageNo), pageSize: String(pageSize) });
     await paceBitgetFundingPage();
@@ -442,7 +447,11 @@ export async function getBitgetHistoricalFunding(symbol: string, startTime: numb
     const body = await response.json() as { code?: string; data?: unknown };
     if (body.code !== "00000" || !Array.isArray(body.data)) throw new Error("Bitget returned an invalid historical funding archive.");
     return body.data as Array<{ fundingRate?: unknown; fundingTime?: unknown }>;
-  }));
+  });
+  const [currentFunding, pages] = await Promise.all([currentFundingTask, Promise.all(pageTasks)]);
+  const rawInterval = currentFunding.data[0]?.fundingRateInterval;
+  const settlementIntervalHours = rawInterval == null || String(rawInterval).trim() === "" ? Number.NaN : Number(rawInterval);
+  if (settlementIntervalHours !== 4 && settlementIntervalHours !== 8) throw new Error("Bitget did not return a supported current stock-perpetual funding interval.");
   const settlements = new Map<number, number>();
   for (const page of pages) {
     for (const row of page) {
@@ -458,5 +467,5 @@ export async function getBitgetHistoricalFunding(symbol: string, startTime: numb
     }
   }
   const ordered = [...settlements.entries()].map(([timestamp, rate]) => ({ timestamp, rate })).sort((left, right) => left.timestamp - right.timestamp);
-  return { settlements: ordered, receivedAt: Date.now() };
+  return { settlements: ordered, settlementIntervalHours, receivedAt: Date.now() };
 }

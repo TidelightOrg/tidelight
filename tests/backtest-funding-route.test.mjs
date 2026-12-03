@@ -21,7 +21,7 @@ test("US stock perpetual route saves only a fully covered funding-aware v2 repla
       export const getBitgetAsset=async()=>null;
       export const getBitgetStockPerp=async()=>globalThis.backtestFundingRouteTest.asset;
       export const getBitgetCandles=async()=>globalThis.backtestFundingRouteTest.candles;
-      export const getBitgetHistoricalFunding=async(_symbol,startTime,endTime)=>{const settlements=Array.from({length:Math.floor((endTime-startTime)/(8*60*60*1000))+1},(_,index)=>({timestamp:startTime+index*8*60*60*1000,rate:0.0001}));return {settlements:globalThis.backtestFundingRouteTest.incomplete?settlements.slice(2):settlements,receivedAt:Date.now()};};
+      export const getBitgetHistoricalFunding=async(_symbol,startTime,endTime)=>{const cadence=8*60*60*1000;const first=Math.ceil(startTime/cadence)*cadence;const settlements=Array.from({length:Math.floor((endTime-first)/cadence)+1},(_,index)=>({timestamp:first+index*cadence,rate:0.0001}));return {settlements:globalThis.backtestFundingRouteTest.incomplete?settlements.slice(2):settlements,settlementIntervalHours:8,receivedAt:Date.now()};};
     `,
     "@/lib/supabase/server": `export const createClient=async()=>{
       return {
@@ -49,6 +49,8 @@ test("US stock perpetual route saves only a fully covered funding-aware v2 repla
     const run = (await response.json()).run;
     assert.equal(run.experimentManifest.engine.version, "alpha-backtest-v2");
     assert.equal(run.experimentManifest.execution.funding, "historical_settlements_included");
+    assert.equal(run.experimentManifest.dataset.funding.settlementIntervalHours, 8);
+    assert.equal(run.parameters.fundingIntervalHours, 8);
     assert.ok(run.fundingSettlements.length > 200);
     assert.ok(run.test.fundingCost > 0);
     assert.equal(verifyBacktestExperimentManifest(run.experimentManifest, run.candles, run.fundingSettlements), true);

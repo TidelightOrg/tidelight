@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { AlphaMarketCategory, CandleInterval, MarketAsset, MarketCandle } from "@/lib/bitget-market";
-import { fingerprintBacktestFunding, validateBacktestFundingSettlements, type BacktestFundingSettlement } from "./backtest-funding.ts";
+import { fingerprintBacktestFunding, validateBacktestFundingSettlements, type BacktestFundingIntervalHours, type BacktestFundingSettlement } from "./backtest-funding.ts";
 
 export const BACKTEST_ENGINE_VERSION = "alpha-backtest-v1" as const;
 export const BACKTEST_FUNDED_ENGINE_VERSION = "alpha-backtest-v2" as const;
@@ -26,6 +26,7 @@ export type BacktestExperimentManifest = {
       coverageStart: number;
       coverageEnd: number;
       receivedAt: number;
+      settlementIntervalHours: BacktestFundingIntervalHours;
       markPriceProxy: "4H-candle-close";
     };
   };
@@ -80,6 +81,7 @@ type ManifestInput = {
   initialEquity: number;
   sourceRevision: string | null;
   fundingSettlements?: BacktestFundingSettlement[];
+  fundingIntervalHours?: BacktestFundingIntervalHours;
   fundingReceivedAt?: number;
 };
 
@@ -191,7 +193,7 @@ export function createBacktestExperimentManifest(input: ManifestInput): Backtest
   const sourceRevision = typeof input.sourceRevision === "string" && /^[0-9a-f]{7,64}$/i.test(input.sourceRevision) ? input.sourceRevision : null;
   if (!Number.isSafeInteger(input.trainStart) || !ordered.slice(0, input.splitIndex).some(candle => candle.timestamp === input.trainStart)) throw new Error("The experiment manifest training start must be a training candle within the archive.");
   const funded = input.fundingSettlements !== undefined;
-  if (funded && (input.marketCategory !== "USDT-FUTURES" || !Number.isSafeInteger(input.fundingReceivedAt) || input.fundingReceivedAt! < input.capturedAt || !validateBacktestFundingSettlements(input.fundingSettlements, ordered, input.interval, input.capturedAt))) throw new Error("The historical funding archive is incomplete or unsupported for this experiment.");
+  if (funded && (input.marketCategory !== "USDT-FUTURES" || !Number.isSafeInteger(input.fundingReceivedAt) || input.fundingReceivedAt! < input.capturedAt || !validateBacktestFundingSettlements(input.fundingSettlements, ordered, input.interval, input.capturedAt, input.fundingIntervalHours))) throw new Error("The historical funding archive or settlement cadence is incomplete or unsupported for this experiment.");
   const manifest = {
     schemaVersion: funded ? 2 as const : 1 as const,
     engine: { name: "tidelight-alpha-backtest" as const, version: funded ? BACKTEST_FUNDED_ENGINE_VERSION : BACKTEST_ENGINE_VERSION, sourceRevision },
@@ -213,6 +215,7 @@ export function createBacktestExperimentManifest(input: ManifestInput): Backtest
         coverageStart: ordered[50].timestamp + 4 * 60 * 60 * 1000,
         coverageEnd: last.timestamp + 4 * 60 * 60 * 1000,
         receivedAt: input.fundingReceivedAt!,
+        settlementIntervalHours: input.fundingIntervalHours!,
         markPriceProxy: "4H-candle-close" as const,
       } } : {}),
     },
@@ -256,7 +259,7 @@ export function verifyBacktestExperimentManifest(value: unknown, candles: Market
     if (manifest.engine.version !== BACKTEST_ENGINE_VERSION || manifest.execution.positionModel !== "long_cash" || manifest.execution.funding !== (manifest.instrument.marketCategory === "USDT-FUTURES" ? "excluded" : "not_applicable") || manifest.dataset.funding !== undefined || fundingSettlements !== undefined) return false;
   } else {
     const funding = manifest.dataset.funding;
-    if (manifest.engine.version !== BACKTEST_FUNDED_ENGINE_VERSION || manifest.instrument.marketCategory !== "USDT-FUTURES" || manifest.instrument.interval !== "4H" || manifest.execution.positionModel !== "long_perpetual" || manifest.execution.funding !== "historical_settlements_included" || !funding || funding.provider !== "Bitget" || funding.endpoint !== "/api/v2/mix/market/history-fund-rate" || funding.fingerprint?.algorithm !== "SHA-256" || funding.fingerprint.encoding !== "settlement-v1" || !Number.isSafeInteger(funding.rowCount) || funding.rowCount < 1 || !Number.isSafeInteger(funding.coverageStart) || !Number.isSafeInteger(funding.coverageEnd) || !Number.isSafeInteger(funding.receivedAt) || funding.receivedAt < dataset.capturedAt || funding.coverageStart !== candles[50].timestamp + 4 * 60 * 60 * 1000 || funding.coverageEnd !== candles.at(-1)!.timestamp + 4 * 60 * 60 * 1000 || funding.markPriceProxy !== "4H-candle-close" || !fundingSettlements || !validateBacktestFundingSettlements(fundingSettlements, candles, manifest.instrument.interval, dataset.capturedAt) || funding.rowCount !== fundingSettlements.length || funding.fingerprint.value !== fingerprintBacktestFunding(fundingSettlements)) return false;
+    if (manifest.engine.version !== BACKTEST_FUNDED_ENGINE_VERSION || manifest.instrument.marketCategory !== "USDT-FUTURES" || manifest.instrument.interval !== "4H" || manifest.execution.positionModel !== "long_perpetual" || manifest.execution.funding !== "historical_settlements_included" || !funding || funding.provider !== "Bitget" || funding.endpoint !== "/api/v2/mix/market/history-fund-rate" || funding.fingerprint?.algorithm !== "SHA-256" || funding.fingerprint.encoding !== "settlement-v1" || !Number.isSafeInteger(funding.rowCount) || funding.rowCount < 1 || !Number.isSafeInteger(funding.coverageStart) || !Number.isSafeInteger(funding.coverageEnd) || !Number.isSafeInteger(funding.receivedAt) || funding.receivedAt < dataset.capturedAt || funding.coverageStart !== candles[50].timestamp + 4 * 60 * 60 * 1000 || funding.coverageEnd !== candles.at(-1)!.timestamp + 4 * 60 * 60 * 1000 || funding.markPriceProxy !== "4H-candle-close" || !fundingSettlements || !validateBacktestFundingSettlements(fundingSettlements, candles, manifest.instrument.interval, dataset.capturedAt, funding.settlementIntervalHours) || funding.rowCount !== fundingSettlements.length || funding.fingerprint.value !== fingerprintBacktestFunding(fundingSettlements)) return false;
   }
   try {
     if (dataset.fingerprint.value !== fingerprintBacktestCandles(candles)) return false;
@@ -284,6 +287,7 @@ export function backtestManifestMatchesRun(
     && manifest.execution.feeBpsPerSide === parameters.feeBpsPerSide
     && manifest.execution.slippageBpsPerSide === parameters.slippageBpsPerSide
     && (manifest.schemaVersion !== 2 || manifest.dataset.funding?.receivedAt === parameters.fundingReceivedAt)
+    && (manifest.schemaVersion !== 2 || manifest.dataset.funding?.settlementIntervalHours === parameters.fundingIntervalHours)
     && manifest.dataset.rowCount === row.candle_count
     && manifest.dataset.firstTimestamp === firstTimestamp
     && manifest.dataset.lastTimestamp === lastTimestamp;

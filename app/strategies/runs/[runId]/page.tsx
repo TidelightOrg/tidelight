@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ALPHA_STRATEGIES, parseBacktestReferenceBaselines, type BacktestMetrics, type StrategyKey } from "@/lib/backtest";
 import { summarizeBacktestTradeDistribution } from "@/lib/backtest-outcomes";
-import type { BacktestFundingSettlement } from "@/lib/backtest-funding";
+import type { BacktestFundingIntervalHours, BacktestFundingSettlement } from "@/lib/backtest-funding";
 import { backtestManifestMatchesRun, verifyBacktestExperimentManifest, verifyBacktestMarketObservation } from "@/lib/backtest-manifest";
 import { reproduceBacktestMetrics, reproduceBacktestReferenceBaselines, reproduceBacktestSupplementaryEvidence, reproduceBacktestVariantLedger } from "@/lib/backtest-replay-verification";
 import BacktestOutcomeSummary from "@/app/ui/backtest-outcome-summary";
@@ -92,6 +92,7 @@ export default async function SavedStrategyRunPage({ params }: { params: Promise
   const candles = Array.isArray(row.candles) ? row.candles as MarketCandle[] : [];
   const rawManifest = parameters.experimentManifest;
   const fundingSettlements = Array.isArray(parameters.fundingSettlements) ? parameters.fundingSettlements as BacktestFundingSettlement[] : undefined;
+  const fundingIntervalHours = parameters.fundingIntervalHours === 4 || parameters.fundingIntervalHours === 8 ? parameters.fundingIntervalHours as BacktestFundingIntervalHours : undefined;
   const manifestValid = verifyBacktestExperimentManifest(rawManifest, candles, fundingSettlements);
   const manifest = manifestValid && backtestManifestMatchesRun(row, parameters, rawManifest) ? rawManifest : null;
   const referenceBaselines = parseBacktestReferenceBaselines(parameters.benchmarks);
@@ -111,6 +112,7 @@ export default async function SavedStrategyRunPage({ params }: { params: Promise
     trainMetrics: row.train_metrics,
     holdoutMetrics: row.test_metrics,
     fundingSettlements,
+    fundingIntervalHours,
   }) : null;
   const variantLedgerReproduced = manifest ? reproduceBacktestVariantLedger({
     engineVersion: manifest.engine.version,
@@ -121,6 +123,7 @@ export default async function SavedStrategyRunPage({ params }: { params: Promise
     capturedAt: manifest.dataset.capturedAt,
     ledger: parameters.variantLedger,
     fundingSettlements,
+    fundingIntervalHours,
   }) : null;
   const referenceBaselinesReproduced = manifest ? reproduceBacktestReferenceBaselines({
     engineVersion: manifest.engine.version,
@@ -131,6 +134,7 @@ export default async function SavedStrategyRunPage({ params }: { params: Promise
     capturedAt: manifest.dataset.capturedAt,
     baselines: parameters.benchmarks,
     fundingSettlements,
+    fundingIntervalHours,
   }) : null;
   const savedBenchmarks = object(parameters.benchmarks);
   const archivedEvidence = {
@@ -148,6 +152,7 @@ export default async function SavedStrategyRunPage({ params }: { params: Promise
     capturedAt: manifest.dataset.capturedAt,
     ...archivedEvidence,
     fundingSettlements,
+    fundingIntervalHours,
   }) : { walkForward: null, costSensitivity: null, momentum: null, randomEntry: null };
 
   const researchRunId = typeof parameters.researchRunId === "string" && UUID.test(parameters.researchRunId) ? parameters.researchRunId : null;
@@ -168,9 +173,9 @@ export default async function SavedStrategyRunPage({ params }: { params: Promise
     <BacktestVariantLedger value={parameters.variantLedger} verification={variantLedgerReproduced} />
     <BacktestArchivedEvidence value={archivedEvidence} verification={archivedEvidenceReproduced} className="saved-strategy-section" />
     {manifest ? <BacktestCandleSpacing candles={candles} interval={manifest.instrument.interval} className="saved-strategy-section" /> : null}
-    <section className="saved-strategy-section"><span>REPRODUCIBILITY</span><h2>Saved assumptions</h2><div className="saved-strategy-facts"><span>Training return <b>{pct(train.totalReturnPct)}</b></span><span>Training baseline <b>{pct(train.buyAndHoldReturnPct)}</b></span><span>Initial equity <b>{manifest ? `$${manifest.execution.initialEquity.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "Unavailable"}</b></span><span>Fee per side <b>{manifest ? `${manifest.execution.feeBpsPerSide} bps` : "Unavailable"}</b></span><span>Slippage per side <b>{manifest ? `${manifest.execution.slippageBpsPerSide} bps` : "Unavailable"}</b></span><span>Funding <b>{manifest?.execution.funding ?? "Unavailable"}</b></span>{manifest?.dataset.funding ? <span>Funding archive <b>{manifest.dataset.funding.rowCount} settlements · 4-hour close-price proxy · SHA-256 {manifest.dataset.funding.fingerprint.value}</b></span> : null}<span>Provider observation <b>{manifest?.dataset.providerTimestamp ? when(manifest.dataset.providerTimestamp) : "Unavailable"}</b></span>{marketObservation ? <><span>Received by Tidelight <b>{marketObservation.receivedAt ? when(marketObservation.receivedAt) : "Unavailable"}</b></span><span>Candle response time <b>{marketObservation.candleProviderTimestamp ? when(marketObservation.candleProviderTimestamp) : "Unavailable"}</b></span><span>Candle timestamps <b>{marketObservation.timestampTimezone}</b></span><span>Candle finality <b>Interval ended by capture time</b></span><span>Quote currency <b>{marketObservation.quoteCurrency ?? "Unavailable"}</b></span><span>Provider contract status <b>{marketObservation.instrumentStatus ?? "Not supplied"}</b></span><span>Session metadata <b>{marketObservation.marketSessionStatus}</b></span><span>Trading sessions <b>{marketObservation.tradingSessions.length ? marketObservation.tradingSessions.join(", ") : "Not supplied"}</b></span><span>Weekend trading <b>{marketObservation.weekendTradable === null ? "Not supplied" : marketObservation.weekendTradable ? "Yes" : "No"}</b></span><span>Market session <b>{marketObservation.marketSession?.market ?? "Unavailable"}</b></span><span>Session schedule <b>{marketObservation.marketSession?.schedule.map(item => `${item.state} ${item.startTime}–${item.endTime} ${item.timeZone}`).join(" · ") || "Unavailable"}</b></span><span>Observation SHA-256 <b>{String(parameters.marketObservationDigest)}</b></span></> : null}{manifest ? <><span>Engine <b>{manifest.engine.version}</b></span><span>Dataset SHA-256 <b>{manifest.dataset.fingerprint.value}</b></span><span>Manifest SHA-256 <b>{manifest.integrity.manifestDigest}</b></span></> : <p>The stored candle archive did not verify against a supported experiment manifest. Treat these saved metrics as an unverified historical record.</p>}</div>
+    <section className="saved-strategy-section"><span>REPRODUCIBILITY</span><h2>Saved assumptions</h2><div className="saved-strategy-facts"><span>Training return <b>{pct(train.totalReturnPct)}</b></span><span>Training baseline <b>{pct(train.buyAndHoldReturnPct)}</b></span><span>Initial equity <b>{manifest ? `$${manifest.execution.initialEquity.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "Unavailable"}</b></span><span>Fee per side <b>{manifest ? `${manifest.execution.feeBpsPerSide} bps` : "Unavailable"}</b></span><span>Slippage per side <b>{manifest ? `${manifest.execution.slippageBpsPerSide} bps` : "Unavailable"}</b></span><span>Funding <b>{manifest?.execution.funding ?? "Unavailable"}</b></span>{manifest?.dataset.funding ? <span>Funding archive <b>{manifest.dataset.funding.rowCount} settlements · {manifest.dataset.funding.settlementIntervalHours}-hour schedule · 4-hour close-price proxy · SHA-256 {manifest.dataset.funding.fingerprint.value}</b></span> : null}<span>Provider observation <b>{manifest?.dataset.providerTimestamp ? when(manifest.dataset.providerTimestamp) : "Unavailable"}</b></span>{marketObservation ? <><span>Received by Tidelight <b>{marketObservation.receivedAt ? when(marketObservation.receivedAt) : "Unavailable"}</b></span><span>Candle response time <b>{marketObservation.candleProviderTimestamp ? when(marketObservation.candleProviderTimestamp) : "Unavailable"}</b></span><span>Candle timestamps <b>{marketObservation.timestampTimezone}</b></span><span>Candle finality <b>Interval ended by capture time</b></span><span>Quote currency <b>{marketObservation.quoteCurrency ?? "Unavailable"}</b></span><span>Provider contract status <b>{marketObservation.instrumentStatus ?? "Not supplied"}</b></span><span>Session metadata <b>{marketObservation.marketSessionStatus}</b></span><span>Trading sessions <b>{marketObservation.tradingSessions.length ? marketObservation.tradingSessions.join(", ") : "Not supplied"}</b></span><span>Weekend trading <b>{marketObservation.weekendTradable === null ? "Not supplied" : marketObservation.weekendTradable ? "Yes" : "No"}</b></span><span>Market session <b>{marketObservation.marketSession?.market ?? "Unavailable"}</b></span><span>Session schedule <b>{marketObservation.marketSession?.schedule.map(item => `${item.state} ${item.startTime}–${item.endTime} ${item.timeZone}`).join(" · ") || "Unavailable"}</b></span><span>Observation SHA-256 <b>{String(parameters.marketObservationDigest)}</b></span></> : null}{manifest ? <><span>Engine <b>{manifest.engine.version}</b></span><span>Dataset SHA-256 <b>{manifest.dataset.fingerprint.value}</b></span><span>Manifest SHA-256 <b>{manifest.integrity.manifestDigest}</b></span></> : <p>The stored candle archive did not verify against a supported experiment manifest. Treat these saved metrics as an unverified historical record.</p>}</div>
       {metricsReproduced === false ? <p className="saved-strategy-boundary">The archived candle set is intact, but the current calculation does not match the saved metrics. The stored result remains shown.</p> : metricsReproduced === null && manifest ? <p className="saved-strategy-boundary">The archived candle set is intact. This engine version cannot be rerun by the current evaluator; stored metrics remain shown.</p> : null}
-      <p className="saved-strategy-boundary">Historical simulation only. Costs are estimates. {manifest?.execution.funding === "historical_settlements_included" ? "Perpetual funding uses Bitget settlement rates with a 4-hour candle-close mark-price proxy; margin and liquidation are excluded." : "Only an intact v2 manifest certifies historical funding treatment; older perpetual replays exclude funding or have incomplete assumptions."} No orders were placed.</p>
+      <p className="saved-strategy-boundary">Historical simulation only. Costs are estimates. {manifest?.execution.funding === "historical_settlements_included" ? `Perpetual funding uses Bitget's captured ${manifest.dataset.funding?.settlementIntervalHours}-hour settlement schedule and the 4-hour candle close as a mark-price proxy; margin and liquidation are excluded.` : "Only an intact v2 manifest certifies historical funding treatment; older perpetual replays exclude funding or have incomplete assumptions."} No orders were placed.</p>
     </section>
   </main>;
 }

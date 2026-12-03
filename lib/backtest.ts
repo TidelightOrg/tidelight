@@ -1,5 +1,5 @@
 import type { CandleInterval, MarketCandle } from "@/lib/bitget-market";
-import { BacktestFundingUnavailableError, validateBacktestFundingSettlements, type BacktestFundingSettlement } from "./backtest-funding.ts";
+import { BACKTEST_FUNDING_INTERVAL, BacktestFundingUnavailableError, validateBacktestFundingSettlements, type BacktestFundingIntervalHours, type BacktestFundingSettlement } from "./backtest-funding.ts";
 
 export const BACKTEST_STRATEGY = "sma_trend_v1" as const;
 export type StrategyKey = "sma_trend_v1" | "rsi_reversion_v1" | "channel_breakout_v1" | "weekend_drift_v1" | "trend_pullback_v1" | "semi_breakout_v1";
@@ -146,7 +146,8 @@ export function parseBacktestReferenceBaselines(value: unknown): BacktestReferen
   return cash && fixedExposure ? { cash: cash as BacktestReferenceBaselines["cash"], fixedExposure: fixedExposure as BacktestReferenceBaselines["fixedExposure"] } : null;
 }
 
-export function runBacktestReferenceBaselines(input: MarketCandle[], startIndex: number, endIndex = input.length, fundingSettlements?: BacktestFundingSettlement[]): BacktestReferenceBaselines {
+export function runBacktestReferenceBaselines(input: MarketCandle[], startIndex: number, endIndex = input.length, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours, capturedAt = (input.at(-1)?.timestamp ?? 0) + 4 * 60 * 60 * 1000): BacktestReferenceBaselines {
+  assertBacktestFundingArchive(input, BACKTEST_FUNDING_INTERVAL, capturedAt, fundingSettlements, fundingIntervalHours);
   if (!Number.isSafeInteger(startIndex) || !Number.isSafeInteger(endIndex) || startIndex < 0 || endIndex > input.length || endIndex <= startIndex) {
     throw new RangeError("A non-empty completed holdout window is required for reference baselines.");
   }
@@ -197,6 +198,12 @@ export class InsufficientBacktestHistoryError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "InsufficientBacktestHistoryError";
+  }
+}
+
+function assertBacktestFundingArchive(candles: MarketCandle[], interval: CandleInterval, asOf: number, settlements?: BacktestFundingSettlement[], settlementIntervalHours?: BacktestFundingIntervalHours) {
+  if (settlements && !validateBacktestFundingSettlements(settlements, candles, interval, asOf, settlementIntervalHours)) {
+    throw new BacktestFundingUnavailableError("Historical funding coverage is incomplete or does not align with the captured contract settlement schedule.");
   }
 }
 
@@ -434,6 +441,8 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
     for (let index = start; index < end; index += 1) {
       const closeTimestamp = candles[index].timestamp + candleDuration(interval);
       if (closeTimestamp > entryCloseTimestamp) buyAndHoldFunding += buyAndHoldQuantity * candles[index].close * (fundingByClose.get(closeTimestamp) ?? 0);
+      const markedEquity = BACKTEST_PARAMETERS.initialEquity * (candles[index].close / (firstClose * (1 + cost))) - buyAndHoldFunding;
+      if (fundingSettlements && markedEquity <= 0) throw new BacktestFundingUnavailableError("Historical funding pushes the buy-and-hold comparison below zero before the final close; replay is unavailable without a liquidation model.");
     }
   }
   const buyAndHoldEquity = firstClose && end > start
@@ -467,9 +476,9 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
   };
 }
 
-export function runBacktest(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[]): BacktestResult {
+export function runBacktest(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours): BacktestResult {
   const candles = prepareBacktestCandles(input, interval, asOf);
-  if (fundingSettlements && !validateBacktestFundingSettlements(fundingSettlements, candles, interval, asOf)) throw new Error("Historical funding coverage is incomplete or does not align with the completed 4-hour candles.");
+  assertBacktestFundingArchive(candles, interval, asOf, fundingSettlements, fundingIntervalHours);
   if (candles.length < 80) throw new InsufficientBacktestHistoryError("At least 80 completed candles are required to evaluate this strategy with a holdout window.");
   const splitIndex = resolveBacktestSplitIndex(candles);
   if (splitIndex < BACKTEST_PARAMETERS.slowWindow + 5 || candles.length - splitIndex < 20) throw new InsufficientBacktestHistoryError("This candle history is too short for a meaningful chronological holdout.");
@@ -509,8 +518,9 @@ export function runBacktest(symbol: string, interval: CandleInterval, input: Mar
   };
 }
 
-export function runWalkForward(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[]): WalkForwardResult {
+export function runWalkForward(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours): WalkForwardResult {
   const candles = prepareBacktestCandles(input, interval, asOf);
+  assertBacktestFundingArchive(candles, interval, asOf, fundingSettlements, fundingIntervalHours);
   const fast = movingAverages(candles, BACKTEST_PARAMETERS.fastWindow);
   const slow = movingAverages(candles, BACKTEST_PARAMETERS.slowWindow);
   const signals = buildSignals(candles, strategyKey);
@@ -529,8 +539,9 @@ export function runWalkForward(symbol: string, interval: CandleInterval, input: 
   return { folds, meanReturnPct, positiveFolds: folds.filter((fold) => fold.metrics.totalReturnPct > 0).length, totalFolds: folds.length, evaluationStart: folds[0].testStart, evaluationEnd: folds.at(-1)!.testEnd };
 }
 
-export function runCostSensitivity(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[]) {
+export function runCostSensitivity(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours) {
   const candles = prepareBacktestCandles(input, interval, asOf);
+  assertBacktestFundingArchive(candles, interval, asOf, fundingSettlements, fundingIntervalHours);
   if (candles.length < 80) throw new Error("Cost sensitivity needs at least 80 completed candles.");
   const splitIndex = resolveBacktestSplitIndex(candles);
   const fast = movingAverages(candles, BACKTEST_PARAMETERS.fastWindow);
@@ -543,8 +554,9 @@ export function runCostSensitivity(symbol: string, interval: CandleInterval, inp
   ].map((scenario) => ({ ...scenario, returnPct: measure(candles, fast, slow, splitIndex, candles.length, interval, scenario.feeBpsPerSide, scenario.slippageBpsPerSide, signals, fundingSettlements).totalReturnPct }));
 }
 
-export function runRandomEntryPlacebo(input: MarketCandle[], interval: CandleInterval, asOf: number, strategyKey: StrategyKey, strategyHoldoutReturnPct: number, simulations = 100, fundingSettlements?: BacktestFundingSettlement[]): RandomEntryPlacebo {
+export function runRandomEntryPlacebo(input: MarketCandle[], interval: CandleInterval, asOf: number, strategyKey: StrategyKey, strategyHoldoutReturnPct: number, simulations = 100, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours): RandomEntryPlacebo {
   const candles = prepareBacktestCandles(input, interval, asOf);
+  assertBacktestFundingArchive(candles, interval, asOf, fundingSettlements, fundingIntervalHours);
   if (candles.length < 80) throw new Error("Placebo comparison needs at least 80 completed candles.");
   const count = Math.max(20, Math.min(500, Number.isFinite(simulations) ? Math.floor(simulations) : 100));
   const splitIndex = resolveBacktestSplitIndex(candles);
