@@ -36,6 +36,7 @@ const hooks = registerHooks({
     if (specifier === "server-only") return { url: "data:text/javascript,export {};", shortCircuit: true };
     if (specifier === "@/lib/live-order-policy") return { url: pathToFileURL(path.join(root, "lib/live-order-policy.ts")).href, shortCircuit: true };
     if (specifier === "@/lib/bitget-order-policy") return { url: pathToFileURL(path.join(root, "lib/bitget-order-policy.ts")).href, shortCircuit: true };
+    if (specifier === "@/lib/market-quote-freshness") return { url: pathToFileURL(path.join(root, "lib/market-quote-freshness.ts")).href, shortCircuit: true };
     if (specifier.startsWith("@/lib/bitget-private") && context.parentURL?.includes("/lib/bitget-private.ts")) return nextResolve(specifier, context);
     return nextResolve(specifier, context);
   },
@@ -202,6 +203,18 @@ test("an oversized blocked futures body is refused without keeping its payload",
   assert.equal(state.events[0].values.metadata.symbol, null);
   assert.equal(state.events[0].values.metadata.action, null);
   assert.equal(state.privateCalls.length, 0);
+});
+
+test("an approved live futures order rejects a materially future-dated venue quote", async (t) => {
+  withSwitch(t, "true");
+  const state = resetState({ perp: { lastPrice: 100, providerTimestamp: Date.now() + 60_000 } });
+  t.mock.method(globalThis, "fetch", () => { throw new Error("Instrument metadata should not be requested for an unverified quote"); });
+  const response = await futures.POST(post("/api/futures/live-order", {
+    symbol: "NVDAUSDT", action: "open_long", margin: 20, leverage: 10, confirmation: "PLACE LIVE FUTURES ORDER",
+  }));
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /outside the allowed time window/i);
+  assert.equal(state.privateCalls.some((call) => call.method === "POST" && call.path === "/api/v3/trade/place-order"), false);
 });
 
 test("a signed-out caller is denied before an audit row or an exchange call", async (t) => {

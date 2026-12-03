@@ -5,6 +5,7 @@ import { getBitgetStockPerp, STOCK_PERP_UNIVERSE } from "@/lib/bitget-market";
 import { enqueueFuturesTradeEmail } from "@/lib/email/futures-trade";
 import { drainEmailQueue } from "@/lib/email/delivery";
 import { isPaperLimitImmediatelyMarketable, isPaperOrderTriggered, paperLimitReferencePrice } from "@/lib/futures-paper-order-policy";
+import { FUTURES_PAPER_QUOTE_MAX_AGE_MS, isFreshMarketQuote } from "@/lib/market-quote-freshness";
 
 export const dynamic = "force-dynamic";
 type PaperOrder = { id: string; user_id: string; account_id: string; symbol: string; action: "open_long" | "open_short"; order_type: "limit" | "conditional"; margin: number; leverage: number; limit_price: number | null; trigger_price: number | null; post_only: boolean; reduce_only: boolean; status: "pending" | "processing" | "filled" | "canceled" | "blocked"; reason: string | null; fill_price: number | null; quantity: number | null; fill_id: string | null; processing_at: string | null; created_at: string; filled_at: string | null };
@@ -64,7 +65,7 @@ export async function GET(request: Request) {
   if (url.searchParams.get("evaluate") === "1" && symbol) {
     const hasOpenOrder = orders.some(order => order.symbol === symbol && order.status === "pending");
     const quote = hasOpenOrder ? await getBitgetStockPerp(symbol) : null;
-    if (quote?.lastPrice && quote.providerTimestamp && Date.now() - quote.providerTimestamp <= 60_000) {
+    if (quote && isFreshMarketQuote(quote.lastPrice, quote.providerTimestamp, Date.now(), FUTURES_PAPER_QUOTE_MAX_AGE_MS)) {
       orders = await Promise.all(orders.map(order => order.symbol === symbol && order.status === "pending" ? evaluate(order, user.id, admin, quote.lastPrice, quote.providerTimestamp!) : order));
       const fresh = await admin.from("futures_paper_orders").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50);
       if (!fresh.error && fresh.data) orders = fresh.data as PaperOrder[];
@@ -92,7 +93,7 @@ export async function POST(request: Request) {
   if (!Number.isFinite(orderPrice) || orderPrice <= 0 || body.reduceOnly === true) return NextResponse.json({ error: body.reduceOnly === true ? "Reduce-only entries require a matching open position." : "Enter a valid limit or trigger price." }, { status: 400 });
   try {
     const quote = await getBitgetStockPerp(symbol);
-    if (!quote?.lastPrice || !quote.providerTimestamp || Date.now() - quote.providerTimestamp > 60_000) return NextResponse.json({ error: "Bitget's quote is stale. Try again when fresh market data is available." }, { status: 503 });
+    if (!quote || !isFreshMarketQuote(quote.lastPrice, quote.providerTimestamp, Date.now(), FUTURES_PAPER_QUOTE_MAX_AGE_MS)) return NextResponse.json({ error: "Bitget's quote is outside the allowed time window. Try again when fresh market data is available." }, { status: 503 });
     if (body.priceProtection === true && (!Number.isFinite(Number(body.referencePrice)) || Number(body.referencePrice) <= 0 || Math.abs(quote.lastPrice - Number(body.referencePrice)) / Number(body.referencePrice) > 0.02)) return NextResponse.json({ error: "Price protection paused this order because the quote moved more than 2%. Review the updated market price." }, { status: 409 });
     if (orderPrice < quote.lastPrice * 0.25 || orderPrice > quote.lastPrice * 4) return NextResponse.json({ error: "The order price is outside the permitted review range for this quote." }, { status: 422 });
     if (validType === "limit" && body.postOnly === true && isPaperLimitImmediatelyMarketable(validAction, quote.lastPrice, orderPrice)) return NextResponse.json({ error: "This limit price would execute immediately. Change the price to preserve post-only intent." }, { status: 422 });
@@ -107,7 +108,7 @@ export async function POST(request: Request) {
     const { data, error } = await admin.from("futures_paper_orders").insert({ user_id: user.id, account_id: account.id, symbol, action: validAction, order_type: validType, margin, leverage, limit_price: validType === "limit" ? orderPrice : null, trigger_price: validType === "conditional" ? orderPrice : null, post_only: body.postOnly === true, reduce_only: false }).select("*").single();
     if (error || !data) throw error ?? new Error("Paper order was not saved.");
     let order = data as PaperOrder;
-    if (isPaperOrderTriggered(validType, validAction, quote.lastPrice, orderPrice)) order = await evaluate(order, user.id, admin, quote.lastPrice, quote.providerTimestamp);
+    if (isPaperOrderTriggered(validType, validAction, quote.lastPrice, orderPrice)) order = await evaluate(order, user.id, admin, quote.lastPrice, quote.providerTimestamp!);
     return NextResponse.json({ order }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Futures paper order creation failed", error instanceof Error && "code" in error ? String(error.code) : "unavailable");

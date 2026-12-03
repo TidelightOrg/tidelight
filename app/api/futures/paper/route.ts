@@ -5,6 +5,7 @@ import { createBacktestMarketObservation } from "@/lib/backtest-manifest";
 import { getBitgetCandles, getBitgetStockPerp, STOCK_PERP_UNIVERSE } from "@/lib/bitget-market";
 import { decideFuturesPaper } from "@/lib/futures-paper-agent";
 import { ALPHA_STRATEGIES, type StrategyKey } from "@/lib/backtest";
+import { FUTURES_PAPER_QUOTE_MAX_AGE_MS, isFreshMarketQuote } from "@/lib/market-quote-freshness";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -71,7 +72,7 @@ export async function POST(request: Request) {
       cashUsd: Number(accountResult.data?.cash_balance ?? 10000), playbookKey: actualPlaybook,
       research: researchResult.data?.status === "complete" ? { question: researchResult.data.question, summary: researchResult.data.summary } : null,
     }, { budgetMs: 38000, deadlineAt }) : { proposedAction: "close", action: "close", confidence: 1, rationale: "Account owner requested a paper exit.", evidence: [`${symbol} verified Bitget market`], risks: ["Paper mark can differ from a live exchange fill"], invalidation: "Position closed" };
-    if (mode === "close" && (!asset.providerTimestamp || now - asset.providerTimestamp > 60_000 || asset.providerTimestamp > now + 60_000)) return NextResponse.json({ error: "The live Bitget mark is stale; manual paper exit was not recorded." }, { status: 422 });
+    if (mode === "close" && !isFreshMarketQuote(asset.lastPrice, asset.providerTimestamp, now, FUTURES_PAPER_QUOTE_MAX_AGE_MS)) return NextResponse.json({ error: "The live Bitget mark is outside the allowed time window; manual paper exit was not recorded." }, { status: 422 });
     const mark = mode === "close" ? asset.lastPrice : latest.close;
     const asOfMs = mode === "close" ? now : candleEnd;
     const admin = createAdminClient();

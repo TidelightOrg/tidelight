@@ -6,6 +6,7 @@ import { bitgetPrivateRequest, getBitgetCredentials, BitgetRequestError } from "
 import { getBitgetStockPerp, STOCK_PERP_UNIVERSE } from "@/lib/bitget-market";
 import { MAX_ORDER_ATTEMPTS_PER_HOUR } from "@/lib/bitget-order-policy";
 import { isLiveOrderExecutionEnabled, LIVE_ORDER_DISABLED_MESSAGE, LiveOrderExecutionDisabledError, liveOrderBlockedAudit, readBlockedOrderPreview } from "@/lib/live-order-policy";
+import { FUTURES_LIVE_QUOTE_MAX_AGE_MS, isFreshMarketQuote } from "@/lib/market-quote-freshness";
 
 export const dynamic = "force-dynamic";
 const MAX_MARGIN = 250;
@@ -56,7 +57,7 @@ export async function POST(request:Request) {
       bitgetPrivateRequest(credentials,"GET","/api/v3/position/current-position?category=USDT-FUTURES&symbol="+encodeURIComponent(symbol)),
       bitgetPrivateRequest(credentials,"GET","/api/v3/account/assets"),
     ]);
-    if(!market?.lastPrice||!market.providerTimestamp||Date.now()-market.providerTimestamp>30000)return NextResponse.json({error:"Bitget's contract quote is stale. No live order was sent."},{status:503});
+    if(!market||!isFreshMarketQuote(market.lastPrice,market.providerTimestamp,Date.now(),FUTURES_LIVE_QUOTE_MAX_AGE_MS))return NextResponse.json({error:"Bitget's contract quote is outside the allowed time window. No live order was sent."},{status:503});
     const settings=settingsResult.data as {holdMode?:string;symbolConfigList?:Array<{category:string;symbol:string;marginMode:string;leverage:string}>};
     const holdMode=settings.holdMode;
     if(holdMode!=="one_way_mode"&&holdMode!=="hedge_mode")return NextResponse.json({error:"Bitget did not return a supported position mode. No live order was sent."},{status:409});

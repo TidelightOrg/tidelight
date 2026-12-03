@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getBitgetStockPerp, STOCK_PERP_UNIVERSE } from "@/lib/bitget-market";
 import { enqueueFuturesTradeEmail } from "@/lib/email/futures-trade";
 import { drainEmailQueue } from "@/lib/email/delivery";
+import { FUTURES_PAPER_QUOTE_MAX_AGE_MS, isFreshMarketQuote } from "@/lib/market-quote-freshness";
 
 export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
@@ -21,7 +22,8 @@ export async function POST(request: Request) {
   if ((action === "open_long" || action === "open_short") && (!Number.isFinite(margin) || margin < 10 || margin > 250)) return NextResponse.json({ error: "Paper margin must be between 10 and 250 USDT." }, { status: 400 });
   try {
     const market = await getBitgetStockPerp(symbol);
-    if (!market || !market.lastPrice || !market.providerTimestamp || Date.now() - market.providerTimestamp > 60_000) return NextResponse.json({ error: "Bitget's contract mark is stale. Try again when a fresh quote is available." }, { status: 503 });
+    const evaluatedAtMs = Date.now();
+    if (!market || !isFreshMarketQuote(market.lastPrice, market.providerTimestamp, evaluatedAtMs, FUTURES_PAPER_QUOTE_MAX_AGE_MS)) return NextResponse.json({ error: "Bitget's contract mark is outside the allowed time window. Try again when fresh market data is available." }, { status: 503 });
     if (action !== "close" && body.priceProtection === true && (!Number.isFinite(Number(body.referencePrice)) || Number(body.referencePrice) <= 0 || Math.abs(market.lastPrice - Number(body.referencePrice)) / Number(body.referencePrice) > 0.02)) return NextResponse.json({ error: "Price protection paused this order because the quote moved more than 2%. Review the updated market price." }, { status: 409 });
     const admin = createAdminClient();
     const { data, error } = await admin.rpc("futures_paper_manual_order", {
