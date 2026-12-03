@@ -163,7 +163,7 @@ export function runBacktestReferenceBaselines(input: MarketCandle[], startIndex:
   const exitPrice = input[endIndex - 1].close;
   const quantity = allocation / (entryPrice * (1 + cost));
   const startCloseAt = input[startIndex].timestamp + 4 * 60 * 60 * 1000;
-  const fundingByClose = new Map((fundingSettlements ?? []).map(item => [item.timestamp, item.rate]));
+  const fundingByClose = new Map((fundingSettlements ?? []).map(item => [item.timestamp, item]));
   let peak: number = initialEquity;
   let maxDrawdown = 0;
   let fundingCost = 0;
@@ -171,7 +171,10 @@ export function runBacktestReferenceBaselines(input: MarketCandle[], startIndex:
   for (let index = startIndex; index < endIndex; index += 1) {
     const isExit = index === endIndex - 1;
     const closeTimestamp = input[index].timestamp + 4 * 60 * 60 * 1000;
-    if (closeTimestamp > startCloseAt) fundingCost += quantity * input[index].close * (fundingByClose.get(closeTimestamp) ?? 0);
+    if (closeTimestamp > startCloseAt) {
+      const settlement = fundingByClose.get(closeTimestamp);
+      fundingCost += quantity * (settlement?.markPrice ?? input[index].close) * (settlement?.rate ?? 0);
+    }
     const equity = heldCash + quantity * input[index].close * (isExit ? 1 - cost : 1) - fundingCost;
     if (fundingSettlements && equity <= 0) throw new BacktestFundingUnavailableError("Historical funding pushes the fixed-exposure comparison below zero; replay is unavailable without a liquidation model.");
     peak = Math.max(peak, equity);
@@ -202,7 +205,8 @@ export class InsufficientBacktestHistoryError extends Error {
 }
 
 function assertBacktestFundingArchive(candles: MarketCandle[], interval: CandleInterval, asOf: number, settlements?: BacktestFundingSettlement[], settlementIntervalHours?: BacktestFundingIntervalHours) {
-  if (settlements && !validateBacktestFundingSettlements(settlements, candles, interval, asOf, settlementIntervalHours)) {
+  const requiresMarkPrices = settlements?.some(item => item.markPrice !== undefined || item.markCandleTimestamp !== undefined) ?? false;
+  if (settlements && !validateBacktestFundingSettlements(settlements, candles, interval, asOf, settlementIntervalHours, requiresMarkPrices)) {
     throw new BacktestFundingUnavailableError("Historical funding coverage is incomplete or does not align with the captured contract settlement schedule.");
   }
 }
@@ -362,7 +366,7 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
   let entryEquity = 0;
   let accruedFunding = 0;
   let fundingCost = 0;
-  const fundingByClose = new Map((fundingSettlements ?? []).map(item => [item.timestamp, item.rate]));
+  const fundingByClose = new Map((fundingSettlements ?? []).map(item => [item.timestamp, item]));
   let peak = cash;
   let maxDrawdown = 0;
   let trades = 0;
@@ -399,8 +403,8 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
     }
     if (quantity > 0) {
       const closeTimestamp = candles[i].timestamp + candleDuration(interval);
-      const settlementRate = fundingByClose.get(closeTimestamp) ?? 0;
-      const fee = quantity * candles[i].close * settlementRate;
+      const settlement = fundingByClose.get(closeTimestamp);
+      const fee = quantity * (settlement?.markPrice ?? candles[i].close) * (settlement?.rate ?? 0);
       accruedFunding += fee;
       fundingCost += fee;
     }
@@ -437,10 +441,13 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
   if (firstClose && fundingSettlements?.length) {
     const buyAndHoldQuantity = BACKTEST_PARAMETERS.initialEquity / (firstClose * (1 + cost));
     const entryCloseTimestamp = candles[start].timestamp + candleDuration(interval);
-    const fundingByClose = new Map(fundingSettlements.map(item => [item.timestamp, item.rate]));
+    const fundingByClose = new Map(fundingSettlements.map(item => [item.timestamp, item]));
     for (let index = start; index < end; index += 1) {
       const closeTimestamp = candles[index].timestamp + candleDuration(interval);
-      if (closeTimestamp > entryCloseTimestamp) buyAndHoldFunding += buyAndHoldQuantity * candles[index].close * (fundingByClose.get(closeTimestamp) ?? 0);
+      if (closeTimestamp > entryCloseTimestamp) {
+        const settlement = fundingByClose.get(closeTimestamp);
+        buyAndHoldFunding += buyAndHoldQuantity * (settlement?.markPrice ?? candles[index].close) * (settlement?.rate ?? 0);
+      }
       const markedEquity = BACKTEST_PARAMETERS.initialEquity * (candles[index].close / (firstClose * (1 + cost))) - buyAndHoldFunding;
       if (fundingSettlements && markedEquity <= 0) throw new BacktestFundingUnavailableError("Historical funding pushes the buy-and-hold comparison below zero before the final close; replay is unavailable without a liquidation model.");
     }

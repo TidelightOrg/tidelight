@@ -83,6 +83,37 @@ export type MarketCandle = {
   turnover: number | null;
 };
 export type MarketFundingSettlement = { timestamp: number; rate: number };
+export type BitgetStockPerpContractSpecification = {
+  symbol: string;
+  baseCoin: string;
+  quoteCoin: string;
+  makerFeeRate: string;
+  takerFeeRate: string;
+  minTradeNum: string;
+  minTradeUSDT: string;
+  priceEndStep: string;
+  pricePlace: string;
+  volumePlace: string;
+  sizeMultiplier: string;
+  maxOrderQty: string | null;
+  maxMarketOrderQty: string | null;
+  minLever: string;
+  maxLever: string;
+  openCostUpRatio: string;
+  posLimit: string;
+  supportMarginCoins: string[];
+  symbolType: string;
+  symbolStatus: string;
+  fundInterval: "4" | "8";
+  isRwa: string | null;
+};
+export type BitgetStockPerpContractCapture = {
+  specification: BitgetStockPerpContractSpecification;
+  providerTimestamp: number;
+  receivedAt: number;
+};
+export type BitgetFundingMark = { fundingTimestamp: number; candleTimestamp: number; close: number };
+export type BitgetHistoricalFundingMarkCapture = { marks: BitgetFundingMark[]; providerTimestamp: number; receivedAt: number };
 
 type RealityMarketState = {
   market: string;
@@ -190,6 +221,131 @@ function numberOrNull(value: string | undefined): number | null {
   if (value === undefined || value === "") return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
+}
+
+function providerDecimal(value: unknown, label: string, { min = 0, max = Number.MAX_VALUE, optional = false } = {}): string | null {
+  if (value == null || (typeof value === "string" && value.trim() === "")) {
+    if (optional) return null;
+    throw new Error(`Bitget contract specification is missing ${label}.`);
+  }
+  if (typeof value !== "string" && typeof value !== "number") throw new Error(`Bitget contract specification has an invalid ${label}.`);
+  const raw = String(value);
+  const numeric = Number(raw);
+  if (!/^(?:\d+)(?:\.\d+)?$/.test(raw) || !Number.isFinite(numeric) || numeric < min || numeric > max) throw new Error(`Bitget contract specification has an invalid ${label}.`);
+  return raw;
+}
+
+function providerInteger(value: unknown, label: string, max = 18): string {
+  const raw = typeof value === "number" || typeof value === "string" ? String(value) : "";
+  const numeric = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(numeric) || numeric > max) throw new Error(`Bitget contract specification has an invalid ${label}.`);
+  return raw;
+}
+
+async function fetchBitgetClassic<T>(path: string): Promise<BitgetEnvelope<T>> {
+  await paceBitgetFundingPage();
+  const response = await fetch(`https://api.bitget.com/api/v2/mix/${path}`, {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(9_000),
+  });
+  if (!response.ok) throw new Error(`Bitget contract market returned HTTP ${response.status}`);
+  const body = await response.json() as BitgetEnvelope<T>;
+  if (body.code !== "00000" || body.data == null || !Number.isSafeInteger(body.requestTime) || body.requestTime! <= 0) throw new Error("Bitget returned an invalid contract market response.");
+  return body;
+}
+
+export async function getBitgetStockPerpContractSpecification(symbol: string): Promise<BitgetStockPerpContractCapture> {
+  if (!STOCK_PERP_UNIVERSE.includes(symbol as typeof STOCK_PERP_UNIVERSE[number])) throw new Error("Contract specifications are available only for supported Bitget stock perpetuals.");
+  const query = new URLSearchParams({ productType: "USDT-FUTURES", symbol });
+  const body = await fetchBitgetClassic<Array<Record<string, unknown>>>(`market/contracts?${query}`);
+  const row = body.data.find(item => item?.symbol === symbol);
+  if (!row) throw new Error("Bitget did not return the requested stock-perpetual contract specification.");
+  const stringField = (value: unknown, label: string) => {
+    if (typeof value !== "string" || !value.trim() || value.length > 48) throw new Error(`Bitget contract specification has an invalid ${label}.`);
+    return value;
+  };
+  const makerFeeRate = providerDecimal(row.makerFeeRate, "maker fee", { max: 1 })!;
+  const takerFeeRate = providerDecimal(row.takerFeeRate, "taker fee", { max: 1 })!;
+  const minTradeNum = providerDecimal(row.minTradeNum, "minimum quantity", { min: Number.MIN_VALUE })!;
+  const minTradeUSDT = providerDecimal(row.minTradeUSDT, "minimum order notional", { min: Number.MIN_VALUE })!;
+  const sizeMultiplier = providerDecimal(row.sizeMultiplier, "quantity multiplier", { min: Number.MIN_VALUE })!;
+  const maxOrderQty = providerDecimal(row.maxOrderQty, "maximum quantity", { optional: true });
+  const maxMarketOrderQty = providerDecimal(row.maxMarketOrderQty, "maximum market quantity", { optional: true });
+  const minLever = providerDecimal(row.minLever, "minimum leverage", { min: Number.MIN_VALUE, max: 1000 })!;
+  const maxLever = providerDecimal(row.maxLever, "maximum leverage", { min: Number.MIN_VALUE, max: 1000 })!;
+  if (Number(maxLever) < Number(minLever)) throw new Error("Bitget contract leverage bounds are inconsistent.");
+  const fundInterval = String(row.fundInterval ?? "");
+  if (fundInterval !== "4" && fundInterval !== "8") throw new Error("Bitget did not return a supported stock-perpetual funding interval.");
+  const supportMarginCoins = Array.isArray(row.supportMarginCoins) ? row.supportMarginCoins.filter((coin): coin is string => typeof coin === "string" && coin.length <= 16) : [];
+  if (!supportMarginCoins.includes("USDT")) throw new Error("The captured contract does not confirm USDT as a supported margin asset.");
+  const specification: BitgetStockPerpContractSpecification = {
+    symbol,
+    baseCoin: stringField(row.baseCoin, "base currency"),
+    quoteCoin: stringField(row.quoteCoin, "quote currency"),
+    makerFeeRate,
+    takerFeeRate,
+    minTradeNum,
+    minTradeUSDT,
+    priceEndStep: providerDecimal(row.priceEndStep, "price increment", { min: Number.MIN_VALUE })!,
+    pricePlace: providerInteger(row.pricePlace, "price precision"),
+    volumePlace: providerInteger(row.volumePlace, "quantity precision"),
+    sizeMultiplier,
+    maxOrderQty,
+    maxMarketOrderQty,
+    minLever,
+    maxLever,
+    openCostUpRatio: providerDecimal(row.openCostUpRatio, "opening cost ratio", { max: 1 })!,
+    posLimit: providerDecimal(row.posLimit, "position limit", { optional: true }) ?? "0",
+    supportMarginCoins: [...new Set(supportMarginCoins)].sort(),
+    symbolType: stringField(row.symbolType, "contract type"),
+    symbolStatus: stringField(row.symbolStatus, "contract status"),
+    fundInterval,
+    isRwa: typeof row.isRwa === "string" ? row.isRwa.slice(0, 8) : null,
+  };
+  if (specification.symbolType !== "perpetual" || specification.symbolStatus !== "normal") throw new Error("The Bitget stock-perpetual contract is not currently in normal trading status.");
+  const receivedAt = Date.now();
+  if (body.requestTime! > receivedAt + 5_000 || receivedAt - body.requestTime! > 120_000) throw new Error("Bitget returned a stale contract specification.");
+  return { specification, providerTimestamp: body.requestTime!, receivedAt };
+}
+
+export async function getBitgetHistoricalFundingMarkPrices(symbol: string, settlements: MarketFundingSettlement[]): Promise<BitgetHistoricalFundingMarkCapture> {
+  const fourHours = 4 * 60 * 60 * 1000;
+  const maxAge = 90 * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  if (!STOCK_PERP_UNIVERSE.includes(symbol as typeof STOCK_PERP_UNIVERSE[number]) || !settlements.length || settlements.length > 1000) throw new Error("Historical mark prices are available only for supported stock-perpetual funding settlements.");
+  const ordered = [...settlements].sort((left, right) => left.timestamp - right.timestamp);
+  if (ordered.some((item, index) => !Number.isSafeInteger(item.timestamp) || item.timestamp % fourHours !== 0 || (index > 0 && item.timestamp <= ordered[index - 1].timestamp))) throw new Error("The Bitget funding timestamps do not align with 4-hour mark candles.");
+  const firstCandle = ordered[0].timestamp - fourHours;
+  const lastCandle = ordered.at(-1)!.timestamp - fourHours;
+  if (firstCandle < now - maxAge || ordered.at(-1)!.timestamp > now || lastCandle < firstCandle) throw new Error("Historical mark prices are outside Bitget's supported 90-day archive window.");
+  const candles = new Map<number, { open: number; high: number; low: number; close: number }>();
+  let providerTimestamp = 0;
+  const pageIntervals = 200;
+  for (let pageStart = firstCandle; pageStart <= lastCandle; pageStart += pageIntervals * fourHours) {
+    const pageEnd = Math.min(lastCandle, pageStart + (pageIntervals - 1) * fourHours);
+    const query = new URLSearchParams({ symbol, productType: "USDT-FUTURES", granularity: "4H", startTime: String(pageStart), endTime: String(pageEnd + fourHours), limit: String(pageIntervals) });
+    const body = await fetchBitgetClassic<string[][]>(`market/history-mark-candles?${query}`);
+    providerTimestamp = Math.max(providerTimestamp, body.requestTime ?? 0);
+    for (const row of body.data) {
+      if (!Array.isArray(row) || row.length < 5) throw new Error("Bitget returned an invalid historical mark-price candle.");
+      const timestamp = numberOrNull(row[0]);
+      const [open, high, low, close] = row.slice(1, 5).map(value => numberOrNull(value));
+      if (timestamp === null || !Number.isSafeInteger(timestamp) || timestamp < pageStart || timestamp > pageEnd || timestamp % fourHours !== 0 || open === null || high === null || low === null || close === null || Math.min(open, high, low, close) <= 0 || high < Math.max(open, close, low) || low > Math.min(open, close, high)) throw new Error("Bitget returned malformed historical mark-price values.");
+      const prior = candles.get(timestamp);
+      if (prior && (prior.open !== open || prior.high !== high || prior.low !== low || prior.close !== close)) throw new Error("Bitget returned conflicting historical mark-price candles.");
+      candles.set(timestamp, { open, high, low, close });
+    }
+  }
+  const marks = ordered.map(settlement => {
+    const candleTimestamp = settlement.timestamp - fourHours;
+    const candle = candles.get(candleTimestamp);
+    if (!candle) throw new Error("Bitget historical mark-price coverage is incomplete at a funding settlement.");
+    return { fundingTimestamp: settlement.timestamp, candleTimestamp, close: candle.close };
+  });
+  const receivedAt = Date.now();
+  if (!providerTimestamp || providerTimestamp > receivedAt + 5_000 || receivedAt - providerTimestamp > 120_000) throw new Error("Bitget returned a stale historical mark-price capture.");
+  return { marks, providerTimestamp, receivedAt };
 }
 
 function getLogo(baseCoin: string, underlyingTicker: string | null, isReality: boolean): string | null {

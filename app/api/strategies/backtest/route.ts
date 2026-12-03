@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { getBitgetAsset, getBitgetCandles, getBitgetHistoricalFunding, getBitgetStockPerp, type AlphaMarketCategory, type CandleInterval } from "@/lib/bitget-market";
+import { getBitgetAsset, getBitgetCandles, getBitgetHistoricalFunding, getBitgetHistoricalFundingMarkPrices, getBitgetStockPerp, getBitgetStockPerpContractSpecification, type AlphaMarketCategory, type CandleInterval } from "@/lib/bitget-market";
 import { ALPHA_STRATEGIES, BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, InsufficientBacktestHistoryError, prepareBacktestCandles, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward, type StrategyKey, type WalkForwardResult } from "@/lib/backtest";
-import { BACKTEST_FUNDING_MAX_AGE_MS, BacktestFundingUnavailableError, validateBacktestFundingSettlements, type BacktestFundingIntervalHours } from "@/lib/backtest-funding";
+import { BACKTEST_FUNDING_MAX_AGE_MS, BacktestFundingUnavailableError, BacktestInstrumentEvidenceUnavailableError, validateBacktestFundingSettlements, type BacktestFundingIntervalHours } from "@/lib/backtest-funding";
 import { createBacktestExperimentManifest, createBacktestMarketObservation } from "@/lib/backtest-manifest";
 import { createClient } from "@/lib/supabase/server";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
@@ -60,6 +60,9 @@ export async function POST(request: Request) {
     let fundingSettlements: Awaited<ReturnType<typeof getBitgetHistoricalFunding>>["settlements"] | undefined;
     let fundingIntervalHours: BacktestFundingIntervalHours | undefined;
     let fundingReceivedAt: number | undefined;
+    let fundingMarkProviderTimestamp: number | undefined;
+    let fundingMarkReceivedAt: number | undefined;
+    let contractSpecification: Awaited<ReturnType<typeof getBitgetStockPerpContractSpecification>> | undefined;
     if (marketCategory === "USDT-FUTURES") {
       const coverageStart = candles[50]?.timestamp + 4 * 60 * 60 * 1000;
       const coverageEnd = candles.at(-1)!.timestamp + 4 * 60 * 60 * 1000;
@@ -68,6 +71,23 @@ export async function POST(request: Request) {
       fundingIntervalHours = archive.settlementIntervalHours;
       fundingReceivedAt = archive.receivedAt;
       if (!validateBacktestFundingSettlements(fundingSettlements, candles, interval, evaluatedAt, fundingIntervalHours)) throw new BacktestFundingUnavailableError("Bitget funding history does not completely cover the captured settlement schedule for this 4-hour replay. No price-only fallback was saved.");
+      let markArchive: Awaited<ReturnType<typeof getBitgetHistoricalFundingMarkPrices>>;
+      let contractCapture: Awaited<ReturnType<typeof getBitgetStockPerpContractSpecification>>;
+      try {
+        [markArchive, contractCapture] = await Promise.all([
+          getBitgetHistoricalFundingMarkPrices(symbol, fundingSettlements),
+          getBitgetStockPerpContractSpecification(symbol),
+        ]);
+      } catch {
+        throw new BacktestInstrumentEvidenceUnavailableError("Bitget did not return a complete historical mark archive and current contract specification. No perpetual result was saved; retry when both captures are available.");
+      }
+      if (contractCapture.specification.fundInterval !== String(fundingIntervalHours)) throw new BacktestInstrumentEvidenceUnavailableError("Bitget's contract specification and funding-history schedule changed during capture. Retry to obtain one consistent instrument snapshot.");
+      if (markArchive.marks.length !== fundingSettlements.length || markArchive.marks.some((mark, index) => mark.fundingTimestamp !== fundingSettlements![index].timestamp)) throw new BacktestInstrumentEvidenceUnavailableError("Bitget historical mark-price coverage does not align with every captured funding settlement.");
+      fundingSettlements = fundingSettlements.map((settlement, index) => ({ ...settlement, markPrice: markArchive.marks[index].close, markCandleTimestamp: markArchive.marks[index].candleTimestamp }));
+      fundingMarkProviderTimestamp = markArchive.providerTimestamp;
+      fundingMarkReceivedAt = markArchive.receivedAt;
+      contractSpecification = contractCapture;
+      if (!validateBacktestFundingSettlements(fundingSettlements, candles, interval, evaluatedAt, fundingIntervalHours, true)) throw new BacktestInstrumentEvidenceUnavailableError("The archived mark prices do not fully match the captured funding schedule. No price-only fallback was saved.");
     }
     const result = runBacktest(symbol, interval, candles, evaluatedAt, strategyKey, fundingSettlements, fundingIntervalHours);
     const variantLedger = createBacktestVariantLedger(BACKTEST_VARIANT_KEYS.map(key => ({ strategyKey: key, result: key === strategyKey ? result : runBacktest(symbol, interval, candles, evaluatedAt, key, fundingSettlements, fundingIntervalHours) })), strategyKey);
@@ -100,10 +120,10 @@ export async function POST(request: Request) {
       slippageBpsPerSide: result.parameters.slippageBpsPerSide,
       initialEquity: result.parameters.initialEquity,
       sourceRevision: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
-      ...(fundingSettlements ? { fundingSettlements, fundingIntervalHours, fundingReceivedAt } : {}),
+      ...(fundingSettlements ? { fundingSettlements, fundingIntervalHours, fundingReceivedAt, fundingMarkProviderTimestamp, fundingMarkReceivedAt, contractSpecification } : {}),
     });
     const marketObservation = createBacktestMarketObservation({ asset, candles, interval, capturedAt: evaluatedAt });
-    const replayParameters = { ...result.parameters, marketCategory, experimentManifest, variantLedger, ...(fundingSettlements ? { fundingSettlements, fundingIntervalHours, fundingReceivedAt } : {}), ...(hypothesis ? { hypothesis } : {}) };
+    const replayParameters = { ...result.parameters, marketCategory, experimentManifest, variantLedger, ...(fundingSettlements ? { fundingSettlements, fundingIntervalHours, fundingReceivedAt, fundingMarkReceivedAt, contractSpecificationReceivedAt: contractSpecification?.receivedAt } : {}), ...(hypothesis ? { hypothesis } : {}) };
     const { data, error } = await supabase.from("strategy_backtest_runs").insert({
       user_id: user.id,
       symbol,
@@ -125,6 +145,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Backtest unavailable.";
     if (error instanceof BacktestFundingUnavailableError) return Response.json({ error: message, code: error.code }, { status: 422, headers: { "Cache-Control": "no-store" } });
+    if (error instanceof BacktestInstrumentEvidenceUnavailableError) return Response.json({ error: message, code: error.code }, { status: 422, headers: { "Cache-Control": "no-store" } });
     if (error instanceof InsufficientBacktestHistoryError) {
       console.info("Strategy backtest history insufficient", { symbol, interval, marketCategory, message: message.slice(0, 180) });
       return Response.json({ error: message, code: error.code }, { status: 422, headers: { "Cache-Control": "no-store" } });

@@ -33,6 +33,9 @@ A saved run is evidence only when its manifest, dataset fingerprint, and holdout
 - Deterministic random long/cash placebo. Entry and exit hazards are estimated only from the strategy's training-window conditional state transitions, then applied to the untouched holdout with identical fee and slippage assumptions. (`lib/backtest.ts`)
 - An unobserved prior state has no estimated transitions; keep its hazard at zero. (`lib/backtest.ts`)
 - measure() uses signal[i - 1] at candle i's open, so set the signal immediately before the first holdout candle from training-only rates. (`lib/backtest.ts`)
+- Keep the existing price-only v1 and settlement-funded v2 replay paths intact. New v3 perpetual runs require a complete, aligned archive of historical 4-hour Bitget mark-candle closes plus a captured current contract specification; reject a run when either evidence capture is incomplete. (`lib/backtest-manifest.ts`, `lib/bitget-market.ts`)
+- Fingerprint the mark-price capture and canonical contract-specification fields in the v3 experiment manifest, and verify both during private/public replay. Use the stored mark close for funding-cost calculations across the strategy and every comparison path. (`lib/backtest-manifest.ts`, `lib/backtest.ts`, `lib/backtest-replay-verification.ts`)
+- Preserve the distinction between archived contract evidence and a modeled fill: v3 does not yet apply the specification's quantity/price increments, fee rates, leverage, margin, multipliers, or liquidation behavior. The aligned 4-hour mark close is a sampled historical value, not the exact settlement tick. (`app/ui/strategy-lab.tsx`)
 
 ## Consequences
 

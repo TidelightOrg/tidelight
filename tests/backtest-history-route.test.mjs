@@ -20,7 +20,7 @@ const candles = Array.from({ length: 400 }, (_, index) => {
 test("insufficient market history returns an actionable 422 instead of a provider outage", async () => {
   globalThis.backtestHistoryRouteTest = { candles, providerFailure: false };
   const mocks = {
-    "@/lib/bitget-market": `export const getBitgetAsset=async()=>({symbol:'RAAPLUSDT',name:'Apple',isReality:true,kind:'rtoken',providerTimestamp:null,tradingSessions:[],weekendTradable:true}); export const getBitgetStockPerp=async()=>null; export const getBitgetCandles=async()=>{ if(globalThis.backtestHistoryRouteTest.providerFailure) throw new Error('provider-timeout'); return globalThis.backtestHistoryRouteTest.candles; }; export const getBitgetHistoricalFunding=async()=>({settlements:[],receivedAt:Date.now()});`,
+    "@/lib/bitget-market": `export const getBitgetAsset=async()=>({symbol:'RAAPLUSDT',name:'Apple',isReality:true,kind:'rtoken',providerTimestamp:null,tradingSessions:[],weekendTradable:true}); export const getBitgetStockPerp=async()=>null; export const getBitgetCandles=async()=>{ if(globalThis.backtestHistoryRouteTest.providerFailure) throw new Error('provider-timeout'); return globalThis.backtestHistoryRouteTest.candles; }; export const getBitgetHistoricalFunding=async()=>({settlements:[],receivedAt:Date.now()}); export const getBitgetHistoricalFundingMarkPrices=async()=>({marks:[],providerTimestamp:Date.now(),receivedAt:Date.now()}); export const getBitgetStockPerpContractSpecification=async()=>({});`,
     "@/lib/supabase/server": "export const createClient=async()=>({});",
     "@/lib/supabase/auth-user": "export const getServerAuthState=async()=>({user:{id:'test-owner'},errorCode:null});",
   };

@@ -1,12 +1,13 @@
 import { ALPHA_STRATEGIES, BACKTEST_VARIANT_KEYS, parseBacktestVariantLedger, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward, type StrategyKey } from "./backtest.ts";
-import { BACKTEST_ENGINE_VERSION, BACKTEST_FUNDED_ENGINE_VERSION } from "./backtest-manifest.ts";
+import { BACKTEST_ENGINE_VERSION, BACKTEST_FUNDED_ENGINE_VERSION, BACKTEST_MARKED_ENGINE_VERSION } from "./backtest-manifest.ts";
 import { backtestCostSensitivityMatches, backtestMetricsMatch, backtestMomentumBaselineMatches, backtestRandomEntryPlaceboMatches, backtestReferenceBaselinesMatch, backtestVariantMetricsMatch, backtestWalkForwardMatches } from "./backtest-result-integrity.ts";
 import type { CandleInterval, MarketCandle } from "./bitget-market.ts";
 import { BACKTEST_FUNDING_INTERVAL_HOURS, type BacktestFundingIntervalHours, type BacktestFundingSettlement } from "./backtest-funding.ts";
 
 function supportsEngine(version: string, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours) {
   return version === BACKTEST_ENGINE_VERSION ? fundingSettlements === undefined && fundingIntervalHours === undefined
-    : version === BACKTEST_FUNDED_ENGINE_VERSION ? Array.isArray(fundingSettlements) && BACKTEST_FUNDING_INTERVAL_HOURS.includes(fundingIntervalHours as BacktestFundingIntervalHours) : false;
+    : version === BACKTEST_FUNDED_ENGINE_VERSION ? Array.isArray(fundingSettlements) && !fundingSettlements.some(item => item.markPrice !== undefined || item.markCandleTimestamp !== undefined) && BACKTEST_FUNDING_INTERVAL_HOURS.includes(fundingIntervalHours as BacktestFundingIntervalHours)
+      : version === BACKTEST_MARKED_ENGINE_VERSION ? Array.isArray(fundingSettlements) && fundingSettlements.length > 0 && fundingSettlements.every(item => Number.isFinite(item.markPrice) && Number.isSafeInteger(item.markCandleTimestamp)) && BACKTEST_FUNDING_INTERVAL_HOURS.includes(fundingIntervalHours as BacktestFundingIntervalHours) : false;
 }
 
 export function reproduceBacktestMetrics(input: {
@@ -27,7 +28,7 @@ export function reproduceBacktestMetrics(input: {
 
   try {
     const reproduced = runBacktest(input.symbol, input.interval as CandleInterval, input.candles, input.capturedAt, input.strategyKey as StrategyKey, input.fundingSettlements, input.fundingIntervalHours);
-    const requireFundingCost = input.engineVersion === BACKTEST_FUNDED_ENGINE_VERSION;
+    const requireFundingCost = input.engineVersion === BACKTEST_FUNDED_ENGINE_VERSION || input.engineVersion === BACKTEST_MARKED_ENGINE_VERSION;
     return backtestMetricsMatch(input.trainMetrics, reproduced.train, requireFundingCost)
       && backtestMetricsMatch(input.holdoutMetrics, reproduced.test, requireFundingCost);
   } catch {
@@ -121,7 +122,7 @@ export function reproduceBacktestSupplementaryEvidence(input: {
   }
 
   if (input.walkForward != null) {
-    try { states.walkForward = backtestWalkForwardMatches(input.walkForward, runWalkForward(input.symbol, input.interval as CandleInterval, input.candles, input.capturedAt, input.strategyKey as StrategyKey, input.fundingSettlements, input.fundingIntervalHours), input.engineVersion === BACKTEST_FUNDED_ENGINE_VERSION); }
+    try { states.walkForward = backtestWalkForwardMatches(input.walkForward, runWalkForward(input.symbol, input.interval as CandleInterval, input.candles, input.capturedAt, input.strategyKey as StrategyKey, input.fundingSettlements, input.fundingIntervalHours), input.engineVersion !== BACKTEST_ENGINE_VERSION); }
     catch { states.walkForward = false; }
   }
   if (input.costSensitivity != null) {

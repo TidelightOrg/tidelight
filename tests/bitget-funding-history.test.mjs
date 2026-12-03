@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getBitgetHistoricalFunding } from "../lib/bitget-market.ts";
+import { getBitgetHistoricalFunding, getBitgetHistoricalFundingMarkPrices, getBitgetStockPerpContractSpecification } from "../lib/bitget-market.ts";
 
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -51,4 +51,73 @@ test("Bitget funding rejects unsupported symbols, overlong windows and malformed
 test("Bitget funding rejects an unknown contract interval", async (t) => {
   t.mock.method(globalThis, "fetch", async () => Response.json({ code: "00000", data: [{ fundingRateInterval: "12" }] }));
   await assert.rejects(getBitgetHistoricalFunding("NVDAUSDT", start, end), /did not return a supported current stock-perpetual funding interval/);
+});
+
+test("Bitget contract capture retains exact exchange sizing, tick, fee and leverage inputs", async (t) => {
+  let request;
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    request = { url: new URL(String(input)), init };
+    return Response.json({ code: "00000", requestTime: Date.now(), data: [{
+      symbol: "NVDAUSDT", baseCoin: "NVDA", quoteCoin: "USDT", makerFeeRate: "0.0002", takerFeeRate: "0.0006",
+      minTradeNum: "0.01", minTradeUSDT: "5", priceEndStep: "1", pricePlace: "2", volumePlace: "2", sizeMultiplier: "0.01",
+      maxOrderQty: "71000", maxMarketOrderQty: "17000", minLever: "1", maxLever: "100", openCostUpRatio: "0.01", posLimit: "0.2",
+      supportMarginCoins: ["USDT"], symbolType: "perpetual", symbolStatus: "normal", fundInterval: "8", isRwa: "YES",
+    }] });
+  });
+  const capture = await getBitgetStockPerpContractSpecification("NVDAUSDT");
+  assert.equal(request.url.pathname, "/api/v2/mix/market/contracts");
+  assert.equal(request.url.searchParams.get("productType"), "USDT-FUTURES");
+  assert.equal(request.url.searchParams.get("symbol"), "NVDAUSDT");
+  assert.equal(request.init.cache, "no-store");
+  assert.equal(capture.specification.sizeMultiplier, "0.01");
+  assert.equal(capture.specification.minTradeNum, "0.01");
+  assert.equal(capture.specification.priceEndStep, "1");
+  assert.equal(capture.specification.takerFeeRate, "0.0006");
+  assert.deepEqual(capture.specification.supportMarginCoins, ["USDT"]);
+  assert.equal(capture.specification.fundInterval, "8");
+  assert.ok(Number.isSafeInteger(capture.providerTimestamp));
+  assert.ok(Number.isSafeInteger(capture.receivedAt));
+});
+
+test("Bitget historical mark capture pages in bounded windows and aligns each settlement to the preceding 4H close", async (t) => {
+  const last = Math.floor((Date.now() - FOUR_HOURS) / FOUR_HOURS) * FOUR_HOURS;
+  const first = last - 200 * FOUR_HOURS;
+  const settlements = Array.from({ length: 201 }, (_, index) => ({ timestamp: first + index * FOUR_HOURS, rate: 0 }));
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = new URL(String(input));
+    requests.push({ url, init });
+    const pageStart = Number(url.searchParams.get("startTime"));
+    const pageEnd = Number(url.searchParams.get("endTime"));
+    const rows = [];
+    for (let timestamp = pageStart; timestamp < pageEnd; timestamp += FOUR_HOURS) {
+      const close = 100 + timestamp / FOUR_HOURS % 100;
+      rows.push([String(timestamp), String(close), String(close + 1), String(close - 1), String(close), "0", "0"]);
+    }
+    return Response.json({ code: "00000", requestTime: Date.now(), data: rows });
+  });
+  const capture = await getBitgetHistoricalFundingMarkPrices("NVDAUSDT", settlements);
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(({ url, init }) => url.pathname === "/api/v2/mix/market/history-mark-candles" && init.cache === "no-store"));
+  assert.ok(requests.every(({ url }) => url.searchParams.get("granularity") === "4H" && url.searchParams.get("limit") === "200"));
+  assert.equal(capture.marks.length, settlements.length);
+  assert.deepEqual(capture.marks[0], { fundingTimestamp: settlements[0].timestamp, candleTimestamp: settlements[0].timestamp - FOUR_HOURS, close: 100 + (settlements[0].timestamp - FOUR_HOURS) / FOUR_HOURS % 100 });
+  assert.equal(capture.marks.at(-1).fundingTimestamp, settlements.at(-1).timestamp);
+  assert.ok(Number.isSafeInteger(capture.providerTimestamp));
+  assert.ok(Number.isSafeInteger(capture.receivedAt));
+});
+
+test("Bitget historical mark capture refuses missing or unaligned settlement prices", async (t) => {
+  const settlementTime = Math.floor((Date.now() - FOUR_HOURS) / FOUR_HOURS) * FOUR_HOURS;
+  await assert.rejects(getBitgetHistoricalFundingMarkPrices("UNKNOWNUSDT", [{ timestamp: settlementTime, rate: 0 }]), /supported stock-perpetual/);
+  await assert.rejects(getBitgetHistoricalFundingMarkPrices("NVDAUSDT", [{ timestamp: settlementTime + 1, rate: 0 }]), /do not align/);
+  t.mock.method(globalThis, "fetch", async () => Response.json({ code: "00000", requestTime: Date.now(), data: [] }));
+  await assert.rejects(getBitgetHistoricalFundingMarkPrices("NVDAUSDT", [{ timestamp: settlementTime, rate: 0 }]), /coverage is incomplete/);
+});
+
+test("Bitget historical mark capture rejects a stale provider response", async (t) => {
+  const settlementTime = Math.floor((Date.now() - FOUR_HOURS) / FOUR_HOURS) * FOUR_HOURS;
+  const candleTime = settlementTime - FOUR_HOURS;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ code: "00000", requestTime: Date.now() - 121_000, data: [[String(candleTime), "100", "101", "99", "100", "0", "0"]] }));
+  await assert.rejects(getBitgetHistoricalFundingMarkPrices("NVDAUSDT", [{ timestamp: settlementTime, rate: 0 }]), /stale historical mark-price capture/);
 });

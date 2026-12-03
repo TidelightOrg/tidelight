@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   const experimentManifest = params.experimentManifest ?? null;
   if (experimentManifest !== null && !verifyBacktestExperimentManifest(experimentManifest, candles, fundingSettlements)) return NextResponse.json({ error: "The archived candles or funding settlements do not match this experiment manifest." }, { status: 422 });
   if (experimentManifest !== null) {
-    const manifestIdentity = experimentManifest as { instrument?: { symbol?: unknown; marketCategory?: unknown; interval?: unknown; assetName?: unknown; assetKind?: unknown }; strategy?: { key?: unknown }; execution?: { initialEquity?: unknown; feeBpsPerSide?: unknown; slippageBpsPerSide?: unknown }; dataset?: { funding?: { receivedAt?: unknown; settlementIntervalHours?: unknown } } };
+    const manifestIdentity = experimentManifest as { instrument?: { symbol?: unknown; marketCategory?: unknown; interval?: unknown; assetName?: unknown; assetKind?: unknown }; strategy?: { key?: unknown }; execution?: { initialEquity?: unknown; feeBpsPerSide?: unknown; slippageBpsPerSide?: unknown }; dataset?: { funding?: { receivedAt?: unknown; settlementIntervalHours?: unknown }; markPrices?: { receivedAt?: unknown }; contractSpecification?: { receivedAt?: unknown } } };
     if (manifestIdentity.instrument?.symbol !== run.symbol
       || String(manifestIdentity.instrument?.interval).toUpperCase() !== String(run.interval).toUpperCase()
       || manifestIdentity.strategy?.key !== run.strategy_key
@@ -43,6 +43,8 @@ export async function POST(request: Request) {
       || manifestIdentity.execution?.slippageBpsPerSide !== params.slippageBpsPerSide
       || (manifestIdentity.dataset?.funding && manifestIdentity.dataset.funding.receivedAt !== params.fundingReceivedAt)
       || (manifestIdentity.dataset?.funding && manifestIdentity.dataset.funding.settlementIntervalHours !== params.fundingIntervalHours)
+      || (manifestIdentity.dataset?.markPrices && manifestIdentity.dataset.markPrices.receivedAt !== params.fundingMarkReceivedAt)
+      || (manifestIdentity.dataset?.contractSpecification && manifestIdentity.dataset.contractSpecification.receivedAt !== params.contractSpecificationReceivedAt)
       || run.candle_count !== (experimentManifest as { dataset: { rowCount: number } }).dataset.rowCount
       || Date.parse(run.data_start) !== (experimentManifest as { dataset: { firstTimestamp: number } }).dataset.firstTimestamp
       || Date.parse(run.data_end) !== (experimentManifest as { dataset: { lastTimestamp: number } }).dataset.lastTimestamp) {
