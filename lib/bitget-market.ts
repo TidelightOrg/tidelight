@@ -161,6 +161,13 @@ async function fetchBitget<T>(path: string, revalidate: number, timeoutMs = 9000
   if (!response.ok) throw new Error(`Bitget returned HTTP ${response.status}`);
   const body = (await response.json()) as BitgetEnvelope<T>;
   if (body.code !== "00000" || body.data === undefined || body.data === null) throw new Error(`Bitget market response ${body.code ?? "invalid"}`);
+  if (revalidate > 0 && typeof body.requestTime === "number" && Number.isSafeInteger(body.requestTime) && Date.now() - body.requestTime > revalidate * 2_000) {
+    try {
+      return await fetchBitget<T>(path, 0, timeoutMs);
+    } catch {
+      return body;
+    }
+  }
   return body;
 }
 
