@@ -2,11 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { parseBacktestReferenceBaselines } from "@/lib/backtest";
 import { backtestManifestMatchesRun, verifyBacktestExperimentManifest, type BacktestExperimentManifest } from "@/lib/backtest-manifest";
-import { reproduceBacktestMetrics, reproduceBacktestVariantLedger } from "@/lib/backtest-replay-verification";
+import { reproduceBacktestMetrics, reproduceBacktestReferenceBaselines, reproduceBacktestVariantLedger } from "@/lib/backtest-replay-verification";
 import { summarizeBacktestTradeDistribution } from "@/lib/backtest-outcomes";
 import type { MarketCandle } from "@/lib/bitget-market";
 import { createClient } from "@/lib/supabase/server";
 import BacktestOutcomeSummary from "@/app/ui/backtest-outcome-summary";
+import BacktestReferenceBaselineStatus from "@/app/ui/backtest-reference-baseline-status";
 import BacktestVariantLedger from "@/app/ui/backtest-variant-ledger";
 import "./strategy-replay.css";
 
@@ -72,6 +73,15 @@ export default async function StrategyReplayPage({ params }: { params: Promise<{
     capturedAt: manifest.dataset.capturedAt,
     ledger: replayParameters.variantLedger,
   }) : null;
+  const referenceBaselinesReproduced = manifest ? reproduceBacktestReferenceBaselines({
+    engineVersion: manifest.engine.version,
+    symbol: replay.run.symbol,
+    interval: replay.run.interval,
+    strategyKey: replay.run.strategyKey,
+    candles: replay.candles,
+    capturedAt: manifest.dataset.capturedAt,
+    baselines: replayParameters.benchmarks,
+  }) : null;
   const reproducibilityLabel = !manifest ? "ARCHIVE UNVERIFIED" : metricsReproduced === true ? "ARCHIVE AND METRICS REPRODUCED" : metricsReproduced === false ? "ARCHIVE VERIFIED · METRIC MISMATCH" : "ARCHIVE VERIFIED · REPRODUCTION UNAVAILABLE";
   return <main className="strategy-replay-page"><header><Link href="/judge">← TIDELIGHT / JUDGE MODE</Link><span>PUBLIC STRATEGY EVIDENCE · EXPIRES {new Date(data.expires_at).toLocaleDateString()}</span></header><section className="strategy-replay-hero"><span>REPRODUCIBLE STRATEGY REPLAY · {token.slice(0, 8).toUpperCase()}</span><h1>{replay.asset.name}<br/><em>{replay.run.symbol}</em></h1><p>{replay.notice}</p><div className="strategy-replay-meta"><span>Rule <b>{String(replay.run.parameters.strategyLabel ?? replay.run.strategyKey)}</b></span><span>Interval <b>{replay.run.interval}</b></span><span>Market <b>{replay.asset.kind}</b></span><span>Archived candles <b>{replay.candles.length}</b></span><span>Data window <b>{new Date(replay.run.dataStart).toLocaleDateString()} – {new Date(replay.run.dataEnd).toLocaleDateString()}</b></span></div><a href={`/api/strategy-replays/${token}`}>Download full replay JSON ↗</a></section><section className="strategy-replay-section">
   <span>OUT-OF-SAMPLE · AFTER COSTS</span>
@@ -97,7 +107,8 @@ export default async function StrategyReplayPage({ params }: { params: Promise<{
   {referenceBaselines ? <div className="strategy-replay-metrics strategy-replay-reference-grid" role="group" aria-label="Cash and fixed-allocation benchmarks">
     <article><small>Cash · flat</small><b>{pct(referenceBaselines.cash.returnPct)}</b><small>Max drawdown {pct(-referenceBaselines.cash.maxDrawdownPct)} · no trading costs</small></article>
     <article><small>50% long / cash · fixed starting allocation</small><b>{pct(referenceBaselines.fixedExposure.returnPct)}</b><small>Max drawdown {pct(-referenceBaselines.fixedExposure.maxDrawdownPct)} · gross turnover {plainPct(referenceBaselines.fixedExposure.grossTurnoverPct)}</small></article>
-  </div> : <p className="strategy-replay-boundary">Cash and fixed-allocation comparisons were not saved with this older public replay.</p>}
+  </div> : <p className="strategy-replay-boundary">{replayParameters.benchmarks == null ? "Cash and fixed-allocation comparisons were not saved with this older public replay." : "Stored reference baselines are incomplete or invalid."}</p>}
+  <BacktestReferenceBaselineStatus value={replayParameters.benchmarks} verification={referenceBaselinesReproduced} className="strategy-replay-boundary" />
   <p className="strategy-replay-boundary">The fixed-allocation baseline allocates half of starting equity to a long position at the first holdout close and exits at the last close, with the configured fee and slippage charged on both sides.</p>
 </section>
 <BacktestOutcomeSummary distribution={tradeOutcomeDistribution} />

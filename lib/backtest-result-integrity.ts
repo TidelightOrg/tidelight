@@ -1,4 +1,4 @@
-import type { BacktestMetrics } from "@/lib/backtest";
+import type { BacktestMetrics, BacktestReferenceBaselines } from "@/lib/backtest";
 
 const REQUIRED_NUMBERS = ["totalReturnPct", "buyAndHoldReturnPct", "maxDrawdownPct", "endingEquity"] as const;
 const NULLABLE_NUMBERS = ["sharpeRatio", "sortinoRatio", "winRatePct"] as const;
@@ -47,4 +47,22 @@ export function backtestVariantMetricsMatch(saved: unknown, reproduced: Backtest
     && Number.isSafeInteger(original.trades)
     && original.trades === reproduced.trades
     && sameNullableNumber(original.winRatePct, reproduced.winRatePct);
+}
+
+function referenceBaselineMatches(saved: unknown, reproduced: BacktestReferenceBaselines["cash"] | BacktestReferenceBaselines["fixedExposure"]): boolean {
+  const original = object(saved);
+  return Boolean(original
+    && original.version === reproduced.version
+    && original.allocationPct === reproduced.allocationPct
+    && sameNumber(original.returnPct, reproduced.returnPct)
+    && sameNumber(original.maxDrawdownPct, reproduced.maxDrawdownPct)
+    && sameNumber(original.endingEquity, reproduced.endingEquity)
+    && sameNumber(original.grossTurnoverPct, reproduced.grossTurnoverPct));
+}
+
+export function backtestReferenceBaselinesMatch(saved: unknown, reproduced: BacktestReferenceBaselines): boolean {
+  const original = object(saved);
+  return Boolean(original
+    && referenceBaselineMatches(original.cash, reproduced.cash)
+    && referenceBaselineMatches(original.fixedExposure, reproduced.fixedExposure));
 }

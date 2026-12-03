@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, runBacktest } from "../lib/backtest.ts";
+import { BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, runBacktest, runBacktestReferenceBaselines } from "../lib/backtest.ts";
 import { createBacktestExperimentManifest, BACKTEST_ENGINE_VERSION } from "../lib/backtest-manifest.ts";
-import { reproduceBacktestMetrics, reproduceBacktestVariantLedger } from "../lib/backtest-replay-verification.ts";
+import { reproduceBacktestMetrics, reproduceBacktestReferenceBaselines, reproduceBacktestVariantLedger } from "../lib/backtest-replay-verification.ts";
 
 const start = 1_750_000_000_000;
 const day = 24 * 60 * 60 * 1000;
@@ -46,6 +46,8 @@ const variantResults = BACKTEST_VARIANT_KEYS.map(strategyKey => ({
 }));
 const variantLedger = createBacktestVariantLedger(variantResults, result.strategyKey);
 const variantInput = { engineVersion: manifest.engine.version, symbol: "RAAPLUSDT", interval: "1D", selectedStrategyKey: "sma_trend_v1", candles, capturedAt, ledger: variantLedger };
+const baselines = runBacktestReferenceBaselines(candles, result.splitIndex, candles.length);
+const baselineInput = { engineVersion: manifest.engine.version, symbol: "RAAPLUSDT", interval: "1D", strategyKey: "sma_trend_v1", candles, capturedAt, baselines };
 
 test("public and private replay verification reproduces both saved metric windows", () => {
   assert.equal(reproduceBacktestMetrics(input), true);
@@ -70,4 +72,14 @@ test("all archived rule metrics reproduce and edited or misattributed selection 
   assert.equal(reproduceBacktestVariantLedger({ ...variantInput, ledger: { ...variantLedger, variants: [] } }), false);
   assert.equal(reproduceBacktestVariantLedger({ ...variantInput, ledger: undefined }), null);
   assert.equal(reproduceBacktestVariantLedger({ ...variantInput, engineVersion: "alpha-backtest-v2" }), null);
+});
+
+test("archived reference baselines reproduce from the same verified holdout candles", () => {
+  assert.equal(reproduceBacktestReferenceBaselines(baselineInput), true);
+  assert.equal(reproduceBacktestReferenceBaselines({ ...baselineInput, baselines: { ...baselines, cash: { ...baselines.cash, returnPct: 2 } } }), false);
+  assert.equal(reproduceBacktestReferenceBaselines({ ...baselineInput, baselines: { ...baselines, fixedExposure: { ...baselines.fixedExposure, grossTurnoverPct: baselines.fixedExposure.grossTurnoverPct + 1 } } }), false);
+  assert.equal(reproduceBacktestReferenceBaselines({ ...baselineInput, baselines: undefined }), null);
+  assert.equal(reproduceBacktestReferenceBaselines({ ...baselineInput, engineVersion: "alpha-backtest-v2" }), null);
+  assert.equal(reproduceBacktestReferenceBaselines({ ...baselineInput, strategyKey: "unknown_strategy" }), null);
+  assert.equal(reproduceBacktestReferenceBaselines({ ...baselineInput, candles: [] }), false);
 });
