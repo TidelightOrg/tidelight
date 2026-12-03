@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ALPHA_STRATEGIES, BACKTEST_STRATEGY, type StrategyKey, type BacktestMetrics, type BacktestReferenceBaselines, type BacktestResult, type RandomEntryPlacebo, type WalkForwardResult } from "@/lib/backtest";
+import { summarizeBacktestTradeDistribution } from "@/lib/backtest-outcomes";
 import { STOCK_PERP_UNIVERSE, type AlphaMarketCategory, type CandleInterval, type MarketCandle } from "@/lib/bitget-market";
 import { hasAlignedHoldout } from "@/lib/alpha-matrix";
 import { assessSharpeDecay } from "@/lib/alpha-generalization";
 import StrategyReplayShare from "@/app/ui/strategy-replay-share";
+import BacktestOutcomeSummary from "@/app/ui/backtest-outcome-summary";
 
 type SavedRun = {
   id: string;
@@ -149,6 +151,7 @@ export default function StrategyLab({ signedIn, initialRuns, initialSymbol = "RA
 
   const display = run;
   const test = display?.test;
+  const tradeOutcomeDistribution = display ? summarizeBacktestTradeDistribution(display.test.tradeLog) : null;
   const sharpeDecay = display ? assessSharpeDecay(display.train, display.test) : null;
   const latestSaved = initialRuns[0];
   const matrixReturn = matrix.length ? matrix.reduce((sum, item) => sum + item.test.totalReturnPct, 0) / matrix.length : null;
@@ -178,6 +181,7 @@ export default function StrategyLab({ signedIn, initialRuns, initialSymbol = "RA
         {signedIn ? <StrategyReplayShare runId={display.runId} /> : null}
         {display.parameters.hypothesis ? <div className="alpha-saved-hypothesis"><span>HYPOTHESIS SAVED WITH THIS RUN</span><p>{display.parameters.hypothesis.thesis}</p></div> : null}<div className="strategy-metric-grid"><MetricCard label="Holdout return" value={pct(test?.totalReturnPct)} note="After estimated costs" positive={(test?.totalReturnPct ?? 0) >= 0}/><MetricCard label="Buy & hold" value={pct(test?.buyAndHoldReturnPct)} note="Same holdout window" positive={(test?.buyAndHoldReturnPct ?? 0) >= 0}/><MetricCard label="Max drawdown" value={pct(test?.maxDrawdownPct ? -test.maxDrawdownPct : 0)} note="Marked at each candle close" positive={false}/><MetricCard label="Trades · win rate" value={`${test?.trades ?? 0} · ${test?.winRatePct == null ? "—" : `${test.winRatePct.toFixed(0)}%`}`} note="Closed positions in holdout"/></div>
         <div className="strategy-risk-grid" role="group" aria-label="Holdout risk and trading activity"><MetricCard label="Sharpe ratio" value={number(test?.sharpeRatio)} note="Annualized return / volatility"/><MetricCard label="Sortino ratio" value={number(test?.sortinoRatio)} note="Annualized return / downside deviation"/><MetricCard label="Exposure" value={plainPct(test?.exposurePct)} note="Share of holdout bars held long"/><MetricCard label="Gross turnover" value={plainPct(test?.grossTurnoverPct)} note="Entry + exit notional / $10,000 start"/></div>
+        <BacktestOutcomeSummary distribution={tradeOutcomeDistribution}/>
         <div className="strategy-walkforward strategy-walkforward-limited" role="status"><span className="eyebrow small-eyebrow">HOLDOUT EVIDENCE CHECK</span><p><b>{display.validation.verdict === "outperformed_benchmark" ? "Outperformed the same-window baseline." : display.validation.verdict === "underperformed_benchmark" ? "Underperformed the same-window baseline." : display.validation.verdict === "insufficient_trades" ? "Too few closed trades for a useful comparison." : "Matched the same-window baseline."}</b> Training: {display.validation.trainingDays.toFixed(0)} days · holdout: {display.validation.holdoutDays.toFixed(0)} days · excess return: <span className={display.validation.holdoutExcessReturnPct >= 0 ? "metric-positive" : "metric-negative"}>{pct(display.validation.holdoutExcessReturnPct)}</span>. This is historical evidence, not a forecast.</p></div>
         {display.benchmarks ? <section className="strategy-benchmark-panel" aria-label="Same-window strategy baselines">
           <header><span className="eyebrow small-eyebrow">BASELINES · SAME HOLDOUT · AFTER ESTIMATED COSTS</span><b>How does it compare?</b></header>
