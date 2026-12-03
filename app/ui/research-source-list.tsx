@@ -11,6 +11,12 @@ export type ResearchReference = {
   publishedAt: string | null;
   snippet?: string;
   via?: "Public feeds" | "AgentKey" | "Issuer primary source" | "Official source" | "Independent reporting";
+  review?: {
+    snapshotAt: string;
+    temporalStatus: "dated_by_snapshot" | "date_only_before_snapshot" | "undated";
+    scope: string[];
+    publisherPage: "issuer_excerpt_received" | "not_checked";
+  };
 };
 
 export default function ResearchSourceList({ sources, macro = false }: { sources: ResearchReference[]; macro?: boolean }) {
@@ -29,6 +35,7 @@ export default function ResearchSourceList({ sources, macro = false }: { sources
   const summary = chinese ? `查看 ${sources.length} 个来源` : `Inspect ${sources.length} ${sources.length === 1 ? "source" : "sources"}`;
   const count = chinese ? `显示 ${filtered.length} / ${sources.length} 个来源` : `Showing ${filtered.length} of ${sources.length} sources`;
   const dates = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
+  const dateTimes = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
 
   function clearFilters() {
     setQuery("");
@@ -77,10 +84,18 @@ export default function ResearchSourceList({ sources, macro = false }: { sources
                   {source.via && <em className={styles.channel}>{translate(source.via)}</em>}
                 </div>
                 <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title} <span aria-hidden="true">↗</span></a>
+                {source.review ? <dl className={styles.review}>
+                  <div><dt>{translate("Research snapshot")}</dt><dd><time dateTime={source.review.snapshotAt}>{dateTimes.format(Date.parse(source.review.snapshotAt))}</time></dd></div>
+                  <div><dt>{translate("Publication timing")}</dt><dd>{translate(({ dated_by_snapshot: "Dated before snapshot", date_only_before_snapshot: "Date only before snapshot", undated: "Publication date unavailable" })[source.review.temporalStatus])}</dd></div>
+                  <div><dt>{translate("Research scope")}</dt><dd>{source.review.scope.join(", ")} · {translate("query scope; relevance not independently reviewed")}</dd></div>
+                  <div><dt>{translate("Publisher page")}</dt><dd>{translate(source.review.publisherPage === "issuer_excerpt_received" ? "Issuer page excerpt captured" : "Publisher page not checked")}</dd></div>
+                  <div><dt>{translate("Period fit")}</dt><dd>{translate("not independently reviewed")}</dd></div>
+                  {excerpt ? <div><dt>{translate("Quote match")}</dt><dd>{translate("not verified")}</dd></div> : null}
+                </dl> : null}
                 {excerpt ? <details className={styles.excerpt}>
                   <summary>{translate("Provider excerpt")}</summary>
                   <p className={styles.excerptText}>{excerptPreview}{excerptCharacters.length > 600 ? "…" : ""}</p>
-                  <small className={styles.excerptNote}>{translate("Not independently checked against the publisher page.")}</small>
+                  <small className={styles.excerptNote}>{translate("Provider text is not independently checked against the publisher page or quote-matched.")}</small>
                 </details> : null}
               </li>
             );
