@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward } from "../lib/backtest.ts";
+import { BACKTEST_PARAMETERS, BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward } from "../lib/backtest.ts";
 import { createBacktestExperimentManifest, verifyBacktestExperimentManifest } from "../lib/backtest-manifest.ts";
 import { BACKTEST_EXCHANGE_ENGINE_VERSION } from "../lib/backtest-manifest.ts";
 import { reproduceBacktestMetrics, reproduceBacktestReferenceBaselines, reproduceBacktestSupplementaryEvidence, reproduceBacktestVariantLedger } from "../lib/backtest-replay-verification.ts";
@@ -98,4 +98,49 @@ test("v4 stops a position when captured funding drives isolated equity through m
   const result = runBacktest("NVDAUSDT", "4H", candles, capturedAt, "sma_trend_v1", ruinousSettlements, 8, exchangeExecution);
   assert.ok(result.train.liquidationCount + result.test.liquidationCount > 0);
   assert.ok([...result.train.tradeLog, ...result.test.tradeLog].some(trade => trade.exitReason === "liquidation"));
+});
+
+test("v4 annualized return ratios match the finalized equity curve including the last candle", () => {
+  const risingCandles = candles.map((candle, index) => {
+    const open = 100 + index * 0.15;
+    const close = open + 0.15;
+    return { ...candle, open, high: close + 0.05, low: open - 0.05, close };
+  });
+  const risingMarks = risingCandles.slice(50).map(({ timestamp, open, high, low, close }) => ({ timestamp, open, high, low, close }));
+  const risingSettlements = fundingSettlements.map(item => {
+    const mark = risingMarks.find(candle => candle.timestamp === item.timestamp - FOUR_HOURS);
+    return { ...item, rate: 0, markPrice: mark.close, markCandleTimestamp: mark.timestamp };
+  });
+  const result = runBacktest("NVDAUSDT", "4H", risingCandles, capturedAt, "sma_trend_v1", risingSettlements, 8, { ...exchangeExecution, markCandles: risingMarks }).test;
+  const returns = [BACKTEST_PARAMETERS.initialEquity, ...result.equityCurve.map(point => point.equity)].slice(1).map((equity, index) => equity / (index ? result.equityCurve[index - 1].equity : BACKTEST_PARAMETERS.initialEquity) - 1);
+  const mean = returns.reduce((sum, value) => sum + value, 0) / returns.length;
+  const variance = returns.reduce((sum, value) => sum + (value - mean) ** 2, 0) / returns.length;
+  const downside = returns.filter(value => value < 0);
+  const downsideDeviation = Math.sqrt(downside.reduce((sum, value) => sum + value ** 2, 0) / returns.length);
+
+  assert.ok(Math.abs(returns.at(-1)) > 1e-8, "the final candle must contribute a nonzero return after exit costs");
+  assert.ok(Math.abs(result.sharpeRatio - mean / Math.sqrt(variance) * Math.sqrt(2190)) < 1e-9);
+  if (downsideDeviation > 0) assert.ok(Math.abs(result.sortinoRatio - mean / downsideDeviation * Math.sqrt(2190)) < 1e-9);
+  else assert.equal(result.sortinoRatio, null);
+});
+
+test("v4 fixed-exposure reference stays in cash after its single entry is liquidated", () => {
+  const risingCandles = candles.map((candle, index) => {
+    const open = 100 + index * 0.15;
+    const close = open + 0.15;
+    return { ...candle, open, high: close + 0.05, low: open - 0.05, close };
+  });
+  const risingMarks = risingCandles.slice(50).map(({ timestamp, open, high, low, close }) => ({ timestamp, open, high, low, close }));
+  const ruinousSettlements = fundingSettlements.map(item => {
+    const mark = risingMarks.find(candle => candle.timestamp === item.timestamp - FOUR_HOURS);
+    return { ...item, rate: 0.1, markPrice: mark.close, markCandleTimestamp: mark.timestamp };
+  });
+  const baselines = runBacktestReferenceBaselines(risingCandles, 350, risingCandles.length, ruinousSettlements, 8, capturedAt, { ...exchangeExecution, markCandles: risingMarks });
+
+  assert.ok(baselines.fixedExposure.endingEquity > 4_000, `remaining cash should survive liquidation: ${baselines.fixedExposure.endingEquity}`);
+  assert.ok(baselines.fixedExposure.grossTurnoverPct <= 110, `the reference should have at most one open and close: ${baselines.fixedExposure.grossTurnoverPct}`);
+
+  const earlyLiquidationTiers = [{ symbol: "NVDAUSDT", level: "1", startUnit: "0", endUnit: "100000", leverage: "100", keepMarginRate: "0.5" }];
+  const allInResult = runBacktest("NVDAUSDT", "4H", risingCandles, capturedAt, "sma_trend_v1", ruinousSettlements, 8, { ...exchangeExecution, markCandles: risingMarks, positionTiers: earlyLiquidationTiers });
+  assert.ok(allInResult.test.buyAndHoldReturnPct > -95, `buy-and-hold should keep the one-entry liquidation proceeds in cash: ${allInResult.test.buyAndHoldReturnPct}`);
 });

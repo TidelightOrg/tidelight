@@ -138,6 +138,31 @@ test("Bitget historical mark capture pages in bounded windows and aligns each se
   assert.ok(Number.isSafeInteger(capture.receivedAt));
 });
 
+test("Bitget historical mark capture extends through the final risk candle after an 8H settlement", async (t) => {
+  const latestSettlement = Math.floor((Date.now() - 8 * FOUR_HOURS) / (2 * FOUR_HOURS)) * (2 * FOUR_HOURS);
+  const settlements = [latestSettlement - 2 * FOUR_HOURS, latestSettlement].map(timestamp => ({ timestamp, rate: 0 }));
+  const firstRiskCandle = settlements[0].timestamp - FOUR_HOURS;
+  const finalRiskCandle = latestSettlement + FOUR_HOURS;
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async input => {
+    const url = new URL(String(input));
+    requests.push(url);
+    const pageStart = Number(url.searchParams.get("startTime"));
+    const pageEnd = Number(url.searchParams.get("endTime"));
+    const rows = [];
+    for (let timestamp = pageStart; timestamp < pageEnd; timestamp += FOUR_HOURS) rows.push([String(timestamp), "100", "101", "99", "100", "0", "0"]);
+    return Response.json({ code: "00000", requestTime: Date.now(), data: rows });
+  });
+
+  const capture = await getBitgetHistoricalFundingMarkPrices("NVDAUSDT", settlements, firstRiskCandle, finalRiskCandle);
+
+  assert.equal(requests.length, 1);
+  assert.equal(Number(requests[0].searchParams.get("startTime")), firstRiskCandle);
+  assert.equal(Number(requests[0].searchParams.get("endTime")), finalRiskCandle + FOUR_HOURS);
+  assert.deepEqual(capture.marks.map(mark => mark.candleTimestamp), [firstRiskCandle, latestSettlement - FOUR_HOURS]);
+  assert.deepEqual(capture.candles.map(candle => candle.timestamp), [firstRiskCandle, firstRiskCandle + FOUR_HOURS, latestSettlement - FOUR_HOURS, latestSettlement, finalRiskCandle]);
+});
+
 test("Bitget historical mark capture refuses missing or unaligned settlement prices", async (t) => {
   const settlementTime = Math.floor((Date.now() - FOUR_HOURS) / FOUR_HOURS) * FOUR_HOURS;
   await assert.rejects(getBitgetHistoricalFundingMarkPrices("UNKNOWNUSDT", [{ timestamp: settlementTime, rate: 0 }]), /supported stock-perpetual/);

@@ -312,7 +312,7 @@ export async function getBitgetStockPerpContractSpecification(symbol: string): P
   return { specification, providerTimestamp: body.requestTime!, receivedAt };
 }
 
-export async function getBitgetHistoricalFundingMarkPrices(symbol: string, settlements: MarketFundingSettlement[], includeCandlesFrom?: number): Promise<BitgetHistoricalFundingMarkCapture> {
+export async function getBitgetHistoricalFundingMarkPrices(symbol: string, settlements: MarketFundingSettlement[], includeCandlesFrom?: number, includeCandlesThrough?: number): Promise<BitgetHistoricalFundingMarkCapture> {
   const fourHours = 4 * 60 * 60 * 1000;
   const maxAge = 90 * 24 * 60 * 60 * 1000;
   const now = Date.now();
@@ -320,8 +320,11 @@ export async function getBitgetHistoricalFundingMarkPrices(symbol: string, settl
   const ordered = [...settlements].sort((left, right) => left.timestamp - right.timestamp);
   if (ordered.some((item, index) => !Number.isSafeInteger(item.timestamp) || item.timestamp % fourHours !== 0 || (index > 0 && item.timestamp <= ordered[index - 1].timestamp))) throw new Error("The Bitget funding timestamps do not align with 4-hour mark candles.");
   const firstCandle = includeCandlesFrom ?? ordered[0].timestamp - fourHours;
-  const lastCandle = ordered.at(-1)!.timestamp - fourHours;
-  if (!Number.isSafeInteger(firstCandle) || firstCandle % fourHours !== 0 || firstCandle > ordered[0].timestamp - fourHours || firstCandle < now - maxAge || ordered.at(-1)!.timestamp > now || lastCandle < firstCandle) throw new Error("Historical mark prices are outside Bitget's supported 90-day archive window.");
+  const latestSettlementMark = ordered.at(-1)!.timestamp - fourHours;
+  const lastCandle = includeCandlesThrough ?? latestSettlementMark;
+  if (!Number.isSafeInteger(firstCandle) || firstCandle % fourHours !== 0 || firstCandle > ordered[0].timestamp - fourHours || firstCandle < now - maxAge
+    || !Number.isSafeInteger(lastCandle) || lastCandle % fourHours !== 0 || lastCandle < latestSettlementMark || lastCandle + fourHours > now || lastCandle < firstCandle
+    || ordered.at(-1)!.timestamp > now) throw new Error("Historical mark prices are outside Bitget's supported 90-day archive window.");
   const candles = new Map<number, { open: number; high: number; low: number; close: number }>();
   let providerTimestamp = 0;
   const pageIntervals = 200;

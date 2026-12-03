@@ -170,7 +170,7 @@ export function runBacktestReferenceBaselines(input: MarketCandle[], startIndex:
     const holdSignals = Array<boolean>(input.length).fill(false);
     holdSignals[Math.max(0, startIndex - 1)] = true;
     for (let index = startIndex; index < endIndex; index += 1) holdSignals[index] = true;
-    const fixed = measureExchangeAware(input, startIndex, endIndex, "4H", exchangeFeeBps(exchangeExecution), BACKTEST_PARAMETERS.slippageBpsPerSide, holdSignals, fundingSettlements, { ...exchangeExecution, allocationPct: 50 }, false);
+    const fixed = measureExchangeAware(input, startIndex, endIndex, "4H", exchangeFeeBps(exchangeExecution), BACKTEST_PARAMETERS.slippageBpsPerSide, holdSignals, fundingSettlements, { ...exchangeExecution, allocationPct: 50 }, false, true);
     return {
       cash: { version: 1, allocationPct: 0, returnPct: 0, maxDrawdownPct: 0, endingEquity: BACKTEST_PARAMETERS.initialEquity, grossTurnoverPct: 0 },
       fixedExposure: { version: 1, allocationPct: 50, returnPct: fixed.totalReturnPct, maxDrawdownPct: fixed.maxDrawdownPct, endingEquity: fixed.endingEquity, grossTurnoverPct: fixed.grossTurnoverPct },
@@ -398,7 +398,7 @@ function exchangeFeeBps(execution: BacktestExchangeExecution) {
 function measureExchangeAware(
   candles: MarketCandle[], start: number, end: number, interval: CandleInterval, feeBps: number, slippageBps: number,
   signals: boolean[] | undefined, fundingSettlements: BacktestFundingSettlement[] | undefined,
-  execution: BacktestExchangeExecution, includeBuyAndHold: boolean,
+  execution: BacktestExchangeExecution, includeBuyAndHold: boolean, singleEntry = false,
 ): BacktestMetrics {
   const { contractSpecification: spec, positionTiers, markCandles } = execution;
   const step = Number(spec.sizeMultiplier);
@@ -420,6 +420,7 @@ function measureExchangeAware(
   const fundingByTime = new Map((fundingSettlements ?? []).map(item => [item.timestamp, item]));
   let freeCash: number = BACKTEST_PARAMETERS.initialEquity;
   let quantity = 0, entryPrice = 0, entryTime = 0, entryEquity = freeCash, margin = 0, accruedFunding = 0;
+  let entryAttempted = false;
   let fundingCost = 0, exchangeFees = 0, modelledSlippageCost = 0, liquidationCount = 0, rejectedEntryCount = 0;
   let peak: number = freeCash, maxDrawdown = 0, trades = 0, wins = 0, exposureBars = 0, grossTradedNotional = 0, priorEquity: number = freeCash;
   const periods: number[] = [];
@@ -446,7 +447,8 @@ function measureExchangeAware(
     const mark = markByTime.get(candle.timestamp)!;
     const signal = index > 0 && signals?.[index - 1] === true;
     if (quantity > 0 && !signal) exitPosition(candle.open, candle.timestamp, "signal");
-    if (quantity === 0 && signal) {
+    if (quantity === 0 && signal && (!singleEntry || !entryAttempted)) {
+      if (singleEntry) entryAttempted = true;
       const fillPrice = exchangeFillPrice(candle.open, "buy", slippageBps, execution);
       const budgetFraction = (execution.allocationPct ?? 100) / 100;
       const quantityBudget = Math.max(0, freeCash * budgetFraction) / (fillPrice * (1 / execution.leverage + rate));
@@ -517,7 +519,10 @@ function measureExchangeAware(
   if (quantity > 0 && end > start) exitPosition(candles[end - 1].close, candles[end - 1].timestamp + candleDuration(interval), "end_of_window");
   const endingEquity = freeCash;
   if (equityCurve.length) equityCurve[equityCurve.length - 1].equity = endingEquity;
-  if (periods.length) periods[periods.length - 1] = priorEquity > 0 ? endingEquity / priorEquity - 1 : 0;
+  if (periods.length) {
+    const previousEquity = equityCurve.length > 1 ? equityCurve[equityCurve.length - 2].equity : BACKTEST_PARAMETERS.initialEquity;
+    periods[periods.length - 1] = previousEquity > 0 ? endingEquity / previousEquity - 1 : 0;
+  }
   peak = Math.max(peak, endingEquity);
   maxDrawdown = Math.max(maxDrawdown, peak > 0 ? (peak - endingEquity) / peak : 0);
   const mean = periods.length ? periods.reduce((sum, value) => sum + value, 0) / periods.length : 0;
@@ -531,7 +536,7 @@ function measureExchangeAware(
     const holdSignals = Array<boolean>(candles.length).fill(false);
     holdSignals[Math.max(0, start - 1)] = true;
     for (let index = start; index < end; index += 1) holdSignals[index] = true;
-    buyAndHoldReturnPct = measureExchangeAware(candles, start, end, interval, feeBps, slippageBps, holdSignals, fundingSettlements, { ...execution, allocationPct: 100 }, false).totalReturnPct;
+    buyAndHoldReturnPct = measureExchangeAware(candles, start, end, interval, feeBps, slippageBps, holdSignals, fundingSettlements, { ...execution, allocationPct: 100 }, false, true).totalReturnPct;
   }
   return {
     totalReturnPct: (endingEquity / BACKTEST_PARAMETERS.initialEquity - 1) * 100,

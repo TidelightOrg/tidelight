@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       let tierCapture: Awaited<ReturnType<typeof getBitgetStockPerpPositionTiers>>;
       try {
         [markArchive, contractCapture, tierCapture] = await Promise.all([
-          getBitgetHistoricalFundingMarkPrices(symbol, fundingSettlements, candles[50].timestamp),
+          getBitgetHistoricalFundingMarkPrices(symbol, fundingSettlements, candles[50].timestamp, candles.at(-1)!.timestamp),
           getBitgetStockPerpContractSpecification(symbol),
           getBitgetStockPerpPositionTiers(symbol),
         ]);
