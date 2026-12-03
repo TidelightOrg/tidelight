@@ -1,0 +1,13 @@
+.brief {
+  max-width: 780px;
+  display: grid;
+  gap: 1.75rem;
+  padding-block: 2rem 4rem;
+}
+.brief header h1 { margin: 0.4rem 0; font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.1; }
+.brief header p { margin: 0; }
+.date { color: var(--muted, currentColor); }
+.brief section { padding-top: 1.25rem; border-top: 1px solid var(--line, currentColor); }
+.brief section h2 { margin: 0 0 0.5rem; font-size: 1.18rem; }
+.brief section p { margin: 0 0 0.8rem; line-height: 1.6; }
+.brief a { text-underline-offset: 0.2em; }
