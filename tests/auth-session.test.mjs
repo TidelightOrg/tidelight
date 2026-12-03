@@ -34,6 +34,20 @@ test("the Overview evidence action reuses proxy-verified identity and distinguis
   assert.doesNotMatch(evidenceAction, /supabase\.auth\.getUser\(\)/);
 });
 
+test("account server actions use the proxy-verified identity helper instead of rechecking the session", async () => {
+  const actions = await readFile(new URL("app/actions.ts", root), "utf8");
+  assert.doesNotMatch(actions, /supabase\.auth\.getUser\(\)/);
+
+  for (const name of ["saveResearchQuestion", "addWatchlistItem", "removeWatchlistItem", "updateRiskProfile"]) {
+    const start = actions.indexOf(`export async function ${name}`);
+    const next = actions.indexOf("\nexport async function ", start + 1);
+    const body = actions.slice(start, next < 0 ? undefined : next);
+    assert.match(body, /getServerAuthState\(\)/, `${name} must reuse proxy-verified auth`);
+  }
+  assert.match(actions, /if \(auth\.errorCode\) redirect\("\/watchlist\?error=auth"\)/);
+  assert.match(actions, /delete\(\)\.eq\("id", id\)\.eq\("user_id", user\.id\)/, "removal must stay scoped to the verified account");
+});
+
 test("strategy persistence and replay access use proxy-verified identity", async () => {
   const [backtest, hypothesis, publish, replay] = await Promise.all([
     readFile(new URL("app/api/strategies/backtest/route.ts", root), "utf8"),
