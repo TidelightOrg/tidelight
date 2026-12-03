@@ -122,3 +122,64 @@ test("buy-and-hold rejects intermediate insolvency even if later funding credits
   });
   assert.throws(() => runBacktest("NVDAUSDT", "4H", flatCandles, capturedAt, "sma_trend_v1", distressSettlements, 4), /buy-and-hold comparison below zero before the final close/);
 });
+
+test("v3 funded runs fingerprint official historical mark closes and contract specifications", () => {
+  const markedSettlements = settlements.map(item => ({ ...item, markPrice: 125, markCandleTimestamp: item.timestamp - FOUR_HOURS }));
+  const result = runBacktest("NVDAUSDT", "4H", candles, capturedAt, "sma_trend_v1", markedSettlements, 8);
+  const contractSpecification = {
+    specification: {
+      symbol: "NVDAUSDT", baseCoin: "NVDA", quoteCoin: "USDT", makerFeeRate: "0.0002", takerFeeRate: "0.0006",
+      minTradeNum: "0.01", minTradeUSDT: "5", priceEndStep: "1", pricePlace: "2", volumePlace: "2", sizeMultiplier: "0.01",
+      maxOrderQty: "71000", maxMarketOrderQty: "17000", minLever: "1", maxLever: "100", openCostUpRatio: "0.01", posLimit: "0.2",
+      supportMarginCoins: ["USDT"], symbolType: "perpetual", symbolStatus: "normal", fundInterval: "8", isRwa: "YES",
+    },
+    providerTimestamp: capturedAt,
+    receivedAt: capturedAt,
+  };
+  const manifest = createBacktestExperimentManifest({
+    symbol: "NVDAUSDT", marketCategory: "USDT-FUTURES", interval: "4H", assetName: "NVIDIA", assetKind: "stock-perpetual",
+    strategyKey: result.strategyKey, candles, splitIndex: result.splitIndex, trainStart: result.trainStart, capturedAt,
+    providerTimestamp: capturedAt, feeBpsPerSide: result.parameters.feeBpsPerSide, slippageBpsPerSide: result.parameters.slippageBpsPerSide,
+    initialEquity: result.parameters.initialEquity, sourceRevision: "a".repeat(40), fundingSettlements: markedSettlements,
+    fundingIntervalHours: 8, fundingReceivedAt: capturedAt, fundingMarkProviderTimestamp: capturedAt, fundingMarkReceivedAt: capturedAt,
+    contractSpecification,
+  });
+
+  assert.equal(manifest.schemaVersion, 3);
+  assert.equal(manifest.engine.version, "alpha-backtest-v3");
+  assert.equal(manifest.dataset.markPrices.rowCount, markedSettlements.length);
+  assert.equal(manifest.dataset.contractSpecification.specification.sizeMultiplier, "0.01");
+  assert.equal(verifyBacktestExperimentManifest(manifest, candles, markedSettlements), true);
+  assert.equal(verifyBacktestExperimentManifest(manifest, candles, markedSettlements.map((item, index) => index ? item : { ...item, markPrice: item.markPrice + 0.01 })), false);
+  assert.equal(verifyBacktestExperimentManifest(manifest, candles, markedSettlements.map(item => ({ ...item, rate: 0 }))), false, "v3 integrity covers settlement rates as well as mark prices");
+  const changedSpec = structuredClone(manifest);
+  changedSpec.dataset.contractSpecification.specification.sizeMultiplier = "0.1";
+  assert.equal(verifyBacktestExperimentManifest(changedSpec, candles, markedSettlements), false);
+  assert.equal(reproduceBacktestMetrics({
+    engineVersion: manifest.engine.version, symbol: "NVDAUSDT", interval: "4H", strategyKey: result.strategyKey, candles, capturedAt,
+    trainMetrics: result.train, holdoutMetrics: result.test, fundingSettlements: markedSettlements, fundingIntervalHours: 8,
+  }), true);
+  const markedVariants = createBacktestVariantLedger(BACKTEST_VARIANT_KEYS.map(strategyKey => ({
+    strategyKey,
+    result: runBacktest("NVDAUSDT", "4H", candles, capturedAt, strategyKey, markedSettlements, 8),
+  })), result.strategyKey);
+  const markedBaselines = runBacktestReferenceBaselines(candles, result.splitIndex, candles.length, markedSettlements, 8, capturedAt);
+  const markedWalkForward = runWalkForward("NVDAUSDT", "4H", candles, capturedAt, result.strategyKey, markedSettlements, 8);
+  const markedCostSensitivity = runCostSensitivity("NVDAUSDT", "4H", candles, capturedAt, result.strategyKey, markedSettlements, 8);
+  const markedMomentum = runBacktest("NVDAUSDT", "4H", candles, capturedAt, "channel_breakout_v1", markedSettlements, 8);
+  const markedRandomEntry = runRandomEntryPlacebo(candles, "4H", capturedAt, result.strategyKey, result.test.totalReturnPct, 100, markedSettlements, 8);
+  const replayCommon = { engineVersion: manifest.engine.version, symbol: "NVDAUSDT", interval: "4H", strategyKey: result.strategyKey, candles, capturedAt, fundingSettlements: markedSettlements, fundingIntervalHours: 8 };
+  assert.equal(reproduceBacktestVariantLedger({ ...replayCommon, selectedStrategyKey: result.strategyKey, ledger: markedVariants }), true);
+  assert.equal(reproduceBacktestReferenceBaselines({ ...replayCommon, baselines: markedBaselines }), true);
+  assert.deepEqual(reproduceBacktestSupplementaryEvidence({
+    ...replayCommon, walkForward: markedWalkForward, costSensitivity: markedCostSensitivity,
+    momentum: { strategyKey: "channel_breakout_v1", returnPct: markedMomentum.test.totalReturnPct, maxDrawdownPct: markedMomentum.test.maxDrawdownPct, trades: markedMomentum.test.trades },
+    randomEntry: markedRandomEntry,
+  }), { walkForward: true, costSensitivity: true, momentum: true, randomEntry: true });
+  const proxy = runBacktest("NVDAUSDT", "4H", candles, capturedAt, "sma_trend_v1", settlements, 8);
+  assert.notEqual(result.test.fundingCost, proxy.test.fundingCost, "historical mark closes, not the old candle-close proxy, determine v3 funding amounts");
+  assert.equal(reproduceBacktestMetrics({
+    engineVersion: manifest.engine.version, symbol: "NVDAUSDT", interval: "4H", strategyKey: result.strategyKey, candles, capturedAt,
+    trainMetrics: proxy.train, holdoutMetrics: proxy.test, fundingSettlements: markedSettlements, fundingIntervalHours: 8,
+  }), false, "v2 proxy metrics cannot be certified against the v3 mark archive");
+});

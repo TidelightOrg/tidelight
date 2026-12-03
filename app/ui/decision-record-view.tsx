@@ -170,7 +170,7 @@ export function DecisionRecordView({ record, cursors }: { record: DecisionRecord
         {item.providerTimestamp === null ? null : <time dateTime={new Date(item.providerTimestamp).toISOString()}>Provider observation {when(new Date(item.providerTimestamp).toISOString())}</time>}
         {item.candleFingerprint ? <span>Dataset SHA-256 <code>{item.candleFingerprint}</code></span> : <span>Dataset fingerprint unavailable</span>}
         {item.manifestDigest ? <span>Experiment manifest SHA-256 <code>{item.manifestDigest}</code></span> : null}
-        {item.funding === "excluded" ? <span>Funding excluded</span> : item.funding === "historical_settlements_included" ? <span>Historical Bitget funding included · 4-hour close-price proxy</span> : null}
+        {item.funding === "excluded" ? <span>Funding excluded</span> : item.funding === "historical_settlements_included" ? <span>{item.engineVersion === "alpha-backtest-v3" ? "Historical Bitget funding included · sampled 4-hour mark-candle close" : item.engineVersion === "alpha-backtest-v2" ? "Historical Bitget funding included · 4-hour candle-close proxy" : "Historical Bitget funding included"}</span> : null}
       </>} />)}
     </RecordSection>
     <RecordSection record={record} cursors={cursors} name="schedulesBefore">

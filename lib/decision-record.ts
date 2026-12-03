@@ -50,6 +50,7 @@ export type DecisionRecordBacktest = {
   dataEnd: string;
   candleCount: number | null;
   providerTimestamp: number | null;
+  engineVersion: "alpha-backtest-v1" | "alpha-backtest-v2" | "alpha-backtest-v3" | null;
   candleFingerprint: string | null;
   manifestDigest: string | null;
   initialEquity: number | null;
@@ -151,19 +152,22 @@ function digest(value: unknown): string | null {
   return typeof value === "string" && /^[0-9a-f]{64}$/i.test(value) ? value : null;
 }
 
-function replayAssumptions(item: Record<string, unknown>): Pick<DecisionRecordBacktest, "assetName" | "assetKind" | "providerTimestamp" | "candleFingerprint" | "manifestDigest" | "initialEquity" | "feeBpsPerSide" | "slippageBpsPerSide" | "funding"> {
+function replayAssumptions(item: Record<string, unknown>): Pick<DecisionRecordBacktest, "assetName" | "assetKind" | "providerTimestamp" | "engineVersion" | "candleFingerprint" | "manifestDigest" | "initialEquity" | "feeBpsPerSide" | "slippageBpsPerSide" | "funding"> {
   const parameters = object(item.parameters);
   const manifest = object(parameters.experimentManifest);
+  const engine = object(manifest.engine);
   const instrument = object(manifest.instrument);
   const dataset = object(manifest.dataset);
   const fingerprint = object(dataset.fingerprint);
   const execution = object(manifest.execution);
   const integrity = object(manifest.integrity);
   const providerTimestamp = dataset.providerTimestamp;
+  const engineVersion = engine.version;
   return {
     assetName: safeLabel(instrument.assetName ?? parameters.assetName, 160),
     assetKind: safeLabel(instrument.assetKind ?? parameters.assetKind, 48),
     providerTimestamp: providerTimestamp === null ? null : positiveInteger(providerTimestamp),
+    engineVersion: engineVersion === "alpha-backtest-v1" || engineVersion === "alpha-backtest-v2" || engineVersion === "alpha-backtest-v3" ? engineVersion : null,
     candleFingerprint: digest(fingerprint.value ?? parameters.candleHash),
     manifestDigest: digest(integrity.manifestDigest),
     initialEquity: nonnegative(execution.initialEquity ?? parameters.initialEquity),

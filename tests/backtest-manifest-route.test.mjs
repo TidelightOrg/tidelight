@@ -21,7 +21,7 @@ test("backtest route returns and persists a manifest over the exact completed fi
   };
   const mocks = {
     "next/server": "export const NextResponse=class extends Response { static json(data,init={}) { return Response.json(data,init); } };",
-    "@/lib/bitget-market": "export const getBitgetAsset=async()=>globalThis.backtestManifestTest.asset; export const getBitgetStockPerp=async()=>globalThis.backtestManifestTest.asset; export const getBitgetCandles=async()=>globalThis.backtestManifestTest.candles; export const getBitgetHistoricalFunding=async()=>({settlements:[],receivedAt:Date.now()});",
+    "@/lib/bitget-market": "export const getBitgetAsset=async()=>globalThis.backtestManifestTest.asset; export const getBitgetStockPerp=async()=>globalThis.backtestManifestTest.asset; export const getBitgetCandles=async()=>globalThis.backtestManifestTest.candles; export const getBitgetHistoricalFunding=async()=>({settlements:[],receivedAt:Date.now()}); export const getBitgetHistoricalFundingMarkPrices=async()=>({marks:[],providerTimestamp:Date.now(),receivedAt:Date.now()}); export const getBitgetStockPerpContractSpecification=async()=>({});",
     "@/lib/supabase/server": `export const createClient=async()=>({
       from(table){ return {
         insert(values){
