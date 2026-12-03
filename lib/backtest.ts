@@ -476,18 +476,11 @@ function measureExchangeAware(
 
     const closeTimestamp = candle.timestamp + candleDuration(interval);
     if (quantity > 0) {
-      const boundaries = tiers.flatMap(tier => {
-        const denominator = 1 - Number(tier.keepMarginRate) - rate;
-        if (denominator <= 0) return [];
-        const price = (quantity * entryPrice - (margin - accruedFunding)) / (quantity * denominator);
-        const notional = quantity * price;
-        return price > 0 && price <= entryPrice && notional >= Number(tier.startUnit) && notional < Number(tier.endUnit) ? [price] : [];
-      }).sort((a, b) => b - a);
       const lowTier = exchangeTierAtNotional(tiers, quantity * mark.low);
       if (!lowTier) throw new BacktestFundingUnavailableError("A captured mark is outside Bitget's archived maintenance-margin tier schedule.");
       const markedLowEquity = margin + quantity * (mark.low - entryPrice) - accruedFunding;
       const requiredMaintenance = quantity * mark.low * (Number(lowTier.keepMarginRate) + rate);
-      if (boundaries[0] !== undefined && mark.low <= boundaries[0] && markedLowEquity <= requiredMaintenance + 1e-8) {
+      if (markedLowEquity <= requiredMaintenance + 1e-8) {
         exitPosition(mark.low, closeTimestamp, "liquidation");
         liquidationCount += 1;
       } else {

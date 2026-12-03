@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BACKTEST_PARAMETERS, BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward } from "../lib/backtest.ts";
+import { BACKTEST_PARAMETERS, BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, resolveBacktestSplitIndex, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward } from "../lib/backtest.ts";
 import { createBacktestExperimentManifest, verifyBacktestExperimentManifest } from "../lib/backtest-manifest.ts";
 import { BACKTEST_EXCHANGE_ENGINE_VERSION } from "../lib/backtest-manifest.ts";
 import { reproduceBacktestMetrics, reproduceBacktestReferenceBaselines, reproduceBacktestSupplementaryEvidence, reproduceBacktestVariantLedger } from "../lib/backtest-replay-verification.ts";
@@ -98,6 +98,35 @@ test("v4 stops a position when captured funding drives isolated equity through m
   const result = runBacktest("NVDAUSDT", "4H", candles, capturedAt, "sma_trend_v1", ruinousSettlements, 8, exchangeExecution);
   assert.ok(result.train.liquidationCount + result.test.liquidationCount > 0);
   assert.ok([...result.train.tradeLog, ...result.test.tradeLog].some(trade => trade.exitReason === "liquidation"));
+});
+
+test("v4 liquidates at the mark low after funding raises the threshold above entry", () => {
+  const risingCandles = candles.map((candle, index) => {
+    const open = 100 + index * 0.15;
+    const close = open + 0.15;
+    return { ...candle, open, high: close + 0.05, low: open - 0.05, close };
+  });
+  const splitIndex = resolveBacktestSplitIndex(risingCandles);
+  const recoveryCandles = risingCandles.map((candle, index) => {
+    if (index === splitIndex + 1) return { ...candle, open: risingCandles[index - 1].close, high: 500, low: risingCandles[index - 1].close - 0.05, close: 500 };
+    if (index === splitIndex + 2) return { ...candle, open: 500, high: 1000, low: 180, close: 1000 };
+    if (index > splitIndex + 2) {
+      const open = 1000 + (index - splitIndex - 3) * 0.15;
+      const close = open + 0.15;
+      return { ...candle, open, high: close + 0.05, low: open - 0.05, close };
+    }
+    return candle;
+  });
+  const recoveryMarks = recoveryCandles.slice(50).map(({ timestamp, open, high, low, close }) => ({ timestamp, open, high, low, close }));
+  const fundingWithRecovery = fundingSettlements.map(item => {
+    const mark = recoveryMarks.find(candle => candle.timestamp === item.timestamp - FOUR_HOURS);
+    const recoverySettlement = recoveryCandles[splitIndex + 1].timestamp + FOUR_HOURS;
+    return { ...item, rate: item.timestamp === recoverySettlement ? 200 / mark.close : 0, markPrice: mark.close, markCandleTimestamp: mark.timestamp };
+  });
+  const result = runBacktest("NVDAUSDT", "4H", recoveryCandles, capturedAt, "sma_trend_v1", fundingWithRecovery, 8, { ...exchangeExecution, markCandles: recoveryMarks });
+
+  assert.ok(result.test.liquidationCount > 0);
+  assert.ok(result.test.tradeLog.some(trade => trade.exitReason === "liquidation" && trade.exitPrice <= 180));
 });
 
 test("v4 annualized return ratios match the finalized equity curve including the last candle", () => {
