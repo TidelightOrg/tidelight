@@ -49,6 +49,10 @@ test("backtest route returns and persists a manifest over the exact completed fi
     assert.equal(run.benchmarks.fixedExposure.allocationPct, 50);
     assert.ok(Number.isFinite(run.benchmarks.fixedExposure.returnPct));
     assert.deepEqual(globalThis.backtestManifestTest.inserted.values.parameters.benchmarks, run.benchmarks);
+    assert.equal(run.parameters.variantLedger.variants.length, 6);
+    assert.equal(run.parameters.variantLedger.selectedStrategyKey, run.strategyKey);
+    assert.equal(run.parameters.variantLedger.variants.filter(variant => variant.selected).length, 1);
+    assert.deepEqual(globalThis.backtestManifestTest.inserted.values.parameters.variantLedger, run.parameters.variantLedger);
     assert.equal(run.experimentManifest.dataset.fingerprint.value, fingerprintBacktestCandles(run.candles));
     assert.equal(verifyBacktestExperimentManifest(run.experimentManifest, run.candles), true);
     assert.deepEqual(globalThis.backtestManifestTest.inserted.values.parameters.experimentManifest, run.experimentManifest);

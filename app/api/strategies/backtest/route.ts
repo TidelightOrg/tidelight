@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { getBitgetAsset, getBitgetCandles, getBitgetStockPerp, type AlphaMarketCategory, type CandleInterval } from "@/lib/bitget-market";
-import { ALPHA_STRATEGIES, InsufficientBacktestHistoryError, prepareBacktestCandles, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward, type StrategyKey, type WalkForwardResult } from "@/lib/backtest";
+import { ALPHA_STRATEGIES, BACKTEST_VARIANT_KEYS, createBacktestVariantLedger, InsufficientBacktestHistoryError, prepareBacktestCandles, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward, type StrategyKey, type WalkForwardResult } from "@/lib/backtest";
 import { createBacktestExperimentManifest, createBacktestMarketObservation } from "@/lib/backtest-manifest";
 import { createClient } from "@/lib/supabase/server";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
@@ -53,6 +53,7 @@ export async function POST(request: Request) {
     const evaluatedAt = Date.now();
     const candles = prepareBacktestCandles(fetchedCandles, interval, evaluatedAt);
     const result = runBacktest(symbol, interval, candles, evaluatedAt, strategyKey);
+    const variantLedger = createBacktestVariantLedger(BACKTEST_VARIANT_KEYS.map(key => ({ strategyKey: key, result: key === strategyKey ? result : runBacktest(symbol, interval, candles, evaluatedAt, key) })), strategyKey);
     let walkForward: WalkForwardResult | null = null;
     let walkForwardStatus = "";
     try { walkForward = runWalkForward(symbol, interval, candles, evaluatedAt, strategyKey); }
@@ -84,7 +85,7 @@ export async function POST(request: Request) {
       sourceRevision: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
     });
     const marketObservation = createBacktestMarketObservation({ asset, candles, interval, capturedAt: evaluatedAt });
-    const replayParameters = { ...result.parameters, marketCategory, experimentManifest, ...(hypothesis ? { hypothesis } : {}) };
+    const replayParameters = { ...result.parameters, marketCategory, experimentManifest, variantLedger, ...(hypothesis ? { hypothesis } : {}) };
     const { data, error } = await supabase.from("strategy_backtest_runs").insert({
       user_id: user.id,
       symbol,
