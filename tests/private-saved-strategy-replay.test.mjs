@@ -43,6 +43,6 @@ test("private saved replay route is owner-scoped and verifies the archived exper
   assert.match(publicReplay, /current calculation does not match the saved metrics/);
   assert.match(publicReplay, /manifest \? <BacktestCandleSpacing candles=\{replay\.candles\} interval=\{manifest\.instrument\.interval\}/);
   const verification = await readFile(new URL("../lib/backtest-replay-verification.ts", import.meta.url), "utf8");
-  assert.match(verification, /backtestMetricsMatch\(input\.trainMetrics, reproduced\.train\)/);
-  assert.match(verification, /backtestMetricsMatch\(input\.holdoutMetrics, reproduced\.test\)/);
+  assert.match(verification, /backtestMetricsMatch\(input\.trainMetrics, reproduced\.train, requireFundingCost\)/);
+  assert.match(verification, /backtestMetricsMatch\(input\.holdoutMetrics, reproduced\.test, requireFundingCost\)/);
 });

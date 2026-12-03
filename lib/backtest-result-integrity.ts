@@ -2,7 +2,7 @@ import type { BacktestMetrics, BacktestReferenceBaselines, RandomEntryPlacebo, W
 
 const REQUIRED_NUMBERS = ["totalReturnPct", "buyAndHoldReturnPct", "maxDrawdownPct", "endingEquity"] as const;
 const NULLABLE_NUMBERS = ["sharpeRatio", "sortinoRatio", "winRatePct"] as const;
-const ADDITIVE_NUMBERS = ["exposurePct", "grossTurnoverPct"] as const;
+const ADDITIVE_NUMBERS = ["exposurePct", "grossTurnoverPct", "fundingCost"] as const;
 
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -26,11 +26,12 @@ function sameRows(left: unknown, right: unknown, keys: readonly string[]) {
   });
 }
 
-export function backtestMetricsMatch(saved: unknown, reproduced: BacktestMetrics): boolean {
+export function backtestMetricsMatch(saved: unknown, reproduced: BacktestMetrics, requireFundingCost = false): boolean {
   const original = object(saved);
   if (!original) return false;
   if (!REQUIRED_NUMBERS.every(key => sameNumber(original[key], reproduced[key]))) return false;
   if (!NULLABLE_NUMBERS.every(key => sameNullableNumber(original[key], reproduced[key]))) return false;
+  if (requireFundingCost && !sameNumber(original.fundingCost, reproduced.fundingCost)) return false;
   if (!ADDITIVE_NUMBERS.every(key => original[key] === undefined || sameNumber(original[key], reproduced[key]))) return false;
   if (!Number.isSafeInteger(original.trades) || original.trades !== reproduced.trades) return false;
   if (!Number.isSafeInteger(original.candles) || original.candles !== reproduced.candles) return false;
@@ -67,7 +68,7 @@ export function backtestReferenceBaselinesMatch(saved: unknown, reproduced: Back
     && referenceBaselineMatches(original.fixedExposure, reproduced.fixedExposure));
 }
 
-export function backtestWalkForwardMatches(saved: unknown, reproduced: WalkForwardResult): boolean {
+export function backtestWalkForwardMatches(saved: unknown, reproduced: WalkForwardResult, requireFundingCost = false): boolean {
   const original = object(saved);
   if (!original || !Array.isArray(original.folds) || original.folds.length !== reproduced.folds.length
     || original.totalFolds !== reproduced.totalFolds || original.positiveFolds !== reproduced.positiveFolds
@@ -85,6 +86,7 @@ export function backtestWalkForwardMatches(saved: unknown, reproduced: WalkForwa
       && sameNumber(metrics.totalReturnPct, expected.metrics.totalReturnPct)
       && sameNumber(metrics.buyAndHoldReturnPct, expected.metrics.buyAndHoldReturnPct)
       && sameNumber(metrics.maxDrawdownPct, expected.metrics.maxDrawdownPct)
+      && (!requireFundingCost || sameNumber(metrics.fundingCost, expected.metrics.fundingCost))
       && Number.isSafeInteger(metrics.trades)
       && metrics.trades === expected.metrics.trades);
   });

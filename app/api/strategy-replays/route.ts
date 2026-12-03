@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
 import { verifyBacktestExperimentManifest } from "@/lib/backtest-manifest";
+import type { BacktestFundingSettlement } from "@/lib/backtest-funding";
 
 export const dynamic = "force-dynamic";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -25,11 +26,12 @@ export async function POST(request: Request) {
   delete publicParameters.marketObservation;
   delete publicParameters.marketObservationDigest;
   const candles = Array.isArray(run.candles) ? run.candles : [];
+  const fundingSettlements = Array.isArray(params.fundingSettlements) ? params.fundingSettlements as BacktestFundingSettlement[] : undefined;
   if (!candles.length || candles.length > 1000 || typeof params.candleHash !== "string" || !/^[0-9a-f]{64}$/i.test(params.candleHash)) return NextResponse.json({ error: "This run does not contain a complete reproducible candle archive." }, { status: 422 });
   const experimentManifest = params.experimentManifest ?? null;
-  if (experimentManifest !== null && !verifyBacktestExperimentManifest(experimentManifest, candles)) return NextResponse.json({ error: "The archived candles do not match this experiment manifest." }, { status: 422 });
+  if (experimentManifest !== null && !verifyBacktestExperimentManifest(experimentManifest, candles, fundingSettlements)) return NextResponse.json({ error: "The archived candles or funding settlements do not match this experiment manifest." }, { status: 422 });
   if (experimentManifest !== null) {
-    const manifestIdentity = experimentManifest as { instrument?: { symbol?: unknown; marketCategory?: unknown; interval?: unknown; assetName?: unknown; assetKind?: unknown }; strategy?: { key?: unknown }; execution?: { initialEquity?: unknown; feeBpsPerSide?: unknown; slippageBpsPerSide?: unknown } };
+    const manifestIdentity = experimentManifest as { instrument?: { symbol?: unknown; marketCategory?: unknown; interval?: unknown; assetName?: unknown; assetKind?: unknown }; strategy?: { key?: unknown }; execution?: { initialEquity?: unknown; feeBpsPerSide?: unknown; slippageBpsPerSide?: unknown }; dataset?: { funding?: { receivedAt?: unknown; settlementIntervalHours?: unknown } } };
     if (manifestIdentity.instrument?.symbol !== run.symbol
       || String(manifestIdentity.instrument?.interval).toUpperCase() !== String(run.interval).toUpperCase()
       || manifestIdentity.strategy?.key !== run.strategy_key
@@ -39,6 +41,8 @@ export async function POST(request: Request) {
       || manifestIdentity.execution?.initialEquity !== params.initialEquity
       || manifestIdentity.execution?.feeBpsPerSide !== params.feeBpsPerSide
       || manifestIdentity.execution?.slippageBpsPerSide !== params.slippageBpsPerSide
+      || (manifestIdentity.dataset?.funding && manifestIdentity.dataset.funding.receivedAt !== params.fundingReceivedAt)
+      || (manifestIdentity.dataset?.funding && manifestIdentity.dataset.funding.settlementIntervalHours !== params.fundingIntervalHours)
       || run.candle_count !== (experimentManifest as { dataset: { rowCount: number } }).dataset.rowCount
       || Date.parse(run.data_start) !== (experimentManifest as { dataset: { firstTimestamp: number } }).dataset.firstTimestamp
       || Date.parse(run.data_end) !== (experimentManifest as { dataset: { lastTimestamp: number } }).dataset.lastTimestamp) {

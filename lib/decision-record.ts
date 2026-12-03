@@ -55,7 +55,7 @@ export type DecisionRecordBacktest = {
   initialEquity: number | null;
   feeBpsPerSide: number | null;
   slippageBpsPerSide: number | null;
-  funding: "excluded" | "not_applicable" | null;
+  funding: "excluded" | "not_applicable" | "historical_settlements_included" | null;
 };
 export type DecisionRecordSchedule = { id: string; label: string; symbol: string; playbookKey: string; enabled: boolean };
 export type DecisionRecordPaperDecision = { id: string; symbol: string; signal: string; outcome: string; createdAt: string };
@@ -169,7 +169,7 @@ function replayAssumptions(item: Record<string, unknown>): Pick<DecisionRecordBa
     initialEquity: nonnegative(execution.initialEquity ?? parameters.initialEquity),
     feeBpsPerSide: nonnegative(execution.feeBpsPerSide ?? parameters.feeBpsPerSide),
     slippageBpsPerSide: nonnegative(execution.slippageBpsPerSide ?? parameters.slippageBpsPerSide),
-    funding: execution.funding === "excluded" || execution.funding === "not_applicable" ? execution.funding : null,
+    funding: execution.funding === "excluded" || execution.funding === "not_applicable" || execution.funding === "historical_settlements_included" ? execution.funding : null,
   };
 }
 
