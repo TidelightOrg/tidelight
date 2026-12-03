@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getBitgetHistoricalFunding, getBitgetHistoricalFundingMarkPrices, getBitgetStockPerpContractSpecification } from "../lib/bitget-market.ts";
+import { getBitgetHistoricalFunding, getBitgetHistoricalFundingMarkPrices, getBitgetStockPerpContractSpecification, getBitgetStockPerpPositionTiers } from "../lib/bitget-market.ts";
 
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -79,6 +79,36 @@ test("Bitget contract capture retains exact exchange sizing, tick, fee and lever
   assert.ok(Number.isSafeInteger(capture.receivedAt));
 });
 
+test("Bitget position-tier capture retains the complete symbol-specific maintenance schedule", async (t) => {
+  let request;
+  const tiers = [
+    { symbol: "NVDAUSDT", level: "1", startUnit: "0", endUnit: "20000", leverage: "100", keepMarginRate: "0.0050" },
+    { symbol: "NVDAUSDT", level: "2", startUnit: "20000", endUnit: "100000", leverage: "50", keepMarginRate: "0.0100" },
+  ];
+  t.mock.method(globalThis, "fetch", async input => {
+    request = new URL(String(input));
+    return Response.json({ code: "00000", requestTime: Date.now(), data: tiers });
+  });
+  const capture = await getBitgetStockPerpPositionTiers("NVDAUSDT");
+  assert.equal(request.pathname, "/api/v2/mix/market/query-position-lever");
+  assert.equal(request.searchParams.get("productType"), "USDT-FUTURES");
+  assert.equal(request.searchParams.get("symbol"), "NVDAUSDT");
+  assert.deepEqual(capture.tiers, tiers);
+  assert.ok(Number.isSafeInteger(capture.providerTimestamp));
+  assert.ok(Number.isSafeInteger(capture.receivedAt));
+});
+
+test("Bitget position-tier capture rejects gaps, wrong symbols and stale snapshots", async t => {
+  const base = [{ symbol: "NVDAUSDT", level: "1", startUnit: "0", endUnit: "20000", leverage: "100", keepMarginRate: "0.005" }];
+  let response = { code: "00000", requestTime: Date.now(), data: [{ ...base[0], symbol: "AMDUSDT" }] };
+  t.mock.method(globalThis, "fetch", async () => Response.json(response));
+  await assert.rejects(getBitgetStockPerpPositionTiers("NVDAUSDT"), /different contract/);
+  response = { code: "00000", requestTime: Date.now(), data: [base[0], { ...base[0], level: "2", startUnit: "21000", endUnit: "100000" }] };
+  await assert.rejects(getBitgetStockPerpPositionTiers("NVDAUSDT"), /incomplete or inconsistent/);
+  response = { code: "00000", requestTime: Date.now() - 121_000, data: base };
+  await assert.rejects(getBitgetStockPerpPositionTiers("NVDAUSDT"), /stale position-tier/);
+});
+
 test("Bitget historical mark capture pages in bounded windows and aligns each settlement to the preceding 4H close", async (t) => {
   const last = Math.floor((Date.now() - FOUR_HOURS) / FOUR_HOURS) * FOUR_HOURS;
   const first = last - 200 * FOUR_HOURS;
@@ -101,6 +131,7 @@ test("Bitget historical mark capture pages in bounded windows and aligns each se
   assert.ok(requests.every(({ url, init }) => url.pathname === "/api/v2/mix/market/history-mark-candles" && init.cache === "no-store"));
   assert.ok(requests.every(({ url }) => url.searchParams.get("granularity") === "4H" && url.searchParams.get("limit") === "200"));
   assert.equal(capture.marks.length, settlements.length);
+  assert.equal(capture.candles.length, settlements.length);
   assert.deepEqual(capture.marks[0], { fundingTimestamp: settlements[0].timestamp, candleTimestamp: settlements[0].timestamp - FOUR_HOURS, close: 100 + (settlements[0].timestamp - FOUR_HOURS) / FOUR_HOURS % 100 });
   assert.equal(capture.marks.at(-1).fundingTimestamp, settlements.at(-1).timestamp);
   assert.ok(Number.isSafeInteger(capture.providerTimestamp));

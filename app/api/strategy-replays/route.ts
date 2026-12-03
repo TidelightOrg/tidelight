@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
 import { verifyBacktestExperimentManifest } from "@/lib/backtest-manifest";
 import type { BacktestFundingSettlement } from "@/lib/backtest-funding";
+import type { BitgetHistoricalMarkCandle, MarketCandle } from "@/lib/bitget-market";
 
 export const dynamic = "force-dynamic";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -27,11 +28,12 @@ export async function POST(request: Request) {
   delete publicParameters.marketObservationDigest;
   const candles = Array.isArray(run.candles) ? run.candles : [];
   const fundingSettlements = Array.isArray(params.fundingSettlements) ? params.fundingSettlements as BacktestFundingSettlement[] : undefined;
+  const riskMarkCandles = Array.isArray(params.riskMarkCandles) ? params.riskMarkCandles as BitgetHistoricalMarkCandle[] : undefined;
   if (!candles.length || candles.length > 1000 || typeof params.candleHash !== "string" || !/^[0-9a-f]{64}$/i.test(params.candleHash)) return NextResponse.json({ error: "This run does not contain a complete reproducible candle archive." }, { status: 422 });
   const experimentManifest = params.experimentManifest ?? null;
-  if (experimentManifest !== null && !verifyBacktestExperimentManifest(experimentManifest, candles, fundingSettlements)) return NextResponse.json({ error: "The archived candles or funding settlements do not match this experiment manifest." }, { status: 422 });
+  if (experimentManifest !== null && !verifyBacktestExperimentManifest(experimentManifest, candles as MarketCandle[], fundingSettlements, riskMarkCandles)) return NextResponse.json({ error: "The archived candles or instrument evidence do not match this experiment manifest." }, { status: 422 });
   if (experimentManifest !== null) {
-    const manifestIdentity = experimentManifest as { instrument?: { symbol?: unknown; marketCategory?: unknown; interval?: unknown; assetName?: unknown; assetKind?: unknown }; strategy?: { key?: unknown }; execution?: { initialEquity?: unknown; feeBpsPerSide?: unknown; slippageBpsPerSide?: unknown }; dataset?: { funding?: { receivedAt?: unknown; settlementIntervalHours?: unknown }; markPrices?: { receivedAt?: unknown }; contractSpecification?: { receivedAt?: unknown } } };
+    const manifestIdentity = experimentManifest as { instrument?: { symbol?: unknown; marketCategory?: unknown; interval?: unknown; assetName?: unknown; assetKind?: unknown }; strategy?: { key?: unknown }; execution?: { initialEquity?: unknown; feeBpsPerSide?: unknown; slippageBpsPerSide?: unknown }; dataset?: { funding?: { receivedAt?: unknown; settlementIntervalHours?: unknown }; markPrices?: { receivedAt?: unknown }; contractSpecification?: { receivedAt?: unknown }; riskMarkCandles?: { receivedAt?: unknown }; positionTiers?: { receivedAt?: unknown } } };
     if (manifestIdentity.instrument?.symbol !== run.symbol
       || String(manifestIdentity.instrument?.interval).toUpperCase() !== String(run.interval).toUpperCase()
       || manifestIdentity.strategy?.key !== run.strategy_key
@@ -45,6 +47,8 @@ export async function POST(request: Request) {
       || (manifestIdentity.dataset?.funding && manifestIdentity.dataset.funding.settlementIntervalHours !== params.fundingIntervalHours)
       || (manifestIdentity.dataset?.markPrices && manifestIdentity.dataset.markPrices.receivedAt !== params.fundingMarkReceivedAt)
       || (manifestIdentity.dataset?.contractSpecification && manifestIdentity.dataset.contractSpecification.receivedAt !== params.contractSpecificationReceivedAt)
+      || (manifestIdentity.dataset?.riskMarkCandles && manifestIdentity.dataset.riskMarkCandles.receivedAt !== params.riskMarkReceivedAt)
+      || (manifestIdentity.dataset?.positionTiers && manifestIdentity.dataset.positionTiers.receivedAt !== params.positionTierReceivedAt)
       || run.candle_count !== (experimentManifest as { dataset: { rowCount: number } }).dataset.rowCount
       || Date.parse(run.data_start) !== (experimentManifest as { dataset: { firstTimestamp: number } }).dataset.firstTimestamp
       || Date.parse(run.data_end) !== (experimentManifest as { dataset: { lastTimestamp: number } }).dataset.lastTimestamp) {

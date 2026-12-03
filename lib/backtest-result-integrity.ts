@@ -2,7 +2,7 @@ import type { BacktestMetrics, BacktestReferenceBaselines, RandomEntryPlacebo, W
 
 const REQUIRED_NUMBERS = ["totalReturnPct", "buyAndHoldReturnPct", "maxDrawdownPct", "endingEquity"] as const;
 const NULLABLE_NUMBERS = ["sharpeRatio", "sortinoRatio", "winRatePct"] as const;
-const ADDITIVE_NUMBERS = ["exposurePct", "grossTurnoverPct", "fundingCost"] as const;
+const ADDITIVE_NUMBERS = ["exposurePct", "grossTurnoverPct", "fundingCost", "exchangeFees", "modelledSlippageCost"] as const;
 
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -26,16 +26,19 @@ function sameRows(left: unknown, right: unknown, keys: readonly string[]) {
   });
 }
 
-export function backtestMetricsMatch(saved: unknown, reproduced: BacktestMetrics, requireFundingCost = false): boolean {
+export function backtestMetricsMatch(saved: unknown, reproduced: BacktestMetrics, requireFundingCost = false, requireExchangeModel = false): boolean {
   const original = object(saved);
   if (!original) return false;
   if (!REQUIRED_NUMBERS.every(key => sameNumber(original[key], reproduced[key]))) return false;
   if (!NULLABLE_NUMBERS.every(key => sameNullableNumber(original[key], reproduced[key]))) return false;
   if (requireFundingCost && !sameNumber(original.fundingCost, reproduced.fundingCost)) return false;
+  if (requireExchangeModel && (!sameNumber(original.exchangeFees, reproduced.exchangeFees) || !sameNumber(original.modelledSlippageCost, reproduced.modelledSlippageCost) || original.liquidationCount !== reproduced.liquidationCount || original.rejectedEntryCount !== reproduced.rejectedEntryCount)) return false;
   if (!ADDITIVE_NUMBERS.every(key => original[key] === undefined || sameNumber(original[key], reproduced[key]))) return false;
   if (!Number.isSafeInteger(original.trades) || original.trades !== reproduced.trades) return false;
   if (!Number.isSafeInteger(original.candles) || original.candles !== reproduced.candles) return false;
-  return sameRows(original.tradeLog, reproduced.tradeLog, ["entryTime", "exitTime", "entryPrice", "exitPrice", "returnPct"])
+  const tradeKeys = requireExchangeModel ? ["entryTime", "exitTime", "entryPrice", "exitPrice", "returnPct", "quantity", "entryFee", "exitFee"] : ["entryTime", "exitTime", "entryPrice", "exitPrice", "returnPct"];
+  if (requireExchangeModel && (!Array.isArray(original.tradeLog) || original.tradeLog.some((item, index) => !["signal", "end_of_window", "liquidation"].includes(String(object(item)?.exitReason)) || object(item)?.exitReason !== reproduced.tradeLog[index]?.exitReason))) return false;
+  return sameRows(original.tradeLog, reproduced.tradeLog, tradeKeys)
     && sameRows(original.equityCurve, reproduced.equityCurve, ["timestamp", "equity"]);
 }
 
@@ -68,7 +71,7 @@ export function backtestReferenceBaselinesMatch(saved: unknown, reproduced: Back
     && referenceBaselineMatches(original.fixedExposure, reproduced.fixedExposure));
 }
 
-export function backtestWalkForwardMatches(saved: unknown, reproduced: WalkForwardResult, requireFundingCost = false): boolean {
+export function backtestWalkForwardMatches(saved: unknown, reproduced: WalkForwardResult, requireFundingCost = false, requireExchangeModel = false): boolean {
   const original = object(saved);
   if (!original || !Array.isArray(original.folds) || original.folds.length !== reproduced.folds.length
     || original.totalFolds !== reproduced.totalFolds || original.positiveFolds !== reproduced.positiveFolds
@@ -87,6 +90,7 @@ export function backtestWalkForwardMatches(saved: unknown, reproduced: WalkForwa
       && sameNumber(metrics.buyAndHoldReturnPct, expected.metrics.buyAndHoldReturnPct)
       && sameNumber(metrics.maxDrawdownPct, expected.metrics.maxDrawdownPct)
       && (!requireFundingCost || sameNumber(metrics.fundingCost, expected.metrics.fundingCost))
+      && (!requireExchangeModel || sameNumber(metrics.exchangeFees, expected.metrics.exchangeFees) && sameNumber(metrics.modelledSlippageCost, expected.metrics.modelledSlippageCost) && metrics.liquidationCount === expected.metrics.liquidationCount && metrics.rejectedEntryCount === expected.metrics.rejectedEntryCount)
       && Number.isSafeInteger(metrics.trades)
       && metrics.trades === expected.metrics.trades);
   });
