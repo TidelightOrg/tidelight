@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Measure whether Tidelight helps a reviewer move from a question to a defensible, source-grounded note. This is a measurement plan, not a result report. No benchmark scores are claimed until reviewers complete the labels below.
+Measure whether Tidelight helps a reviewer move from a question to a defensible, source-grounded note. This is a measurement plan, not a result report. The product owner reports that independent benchmark labels/adjudication and source-fit review are complete. The current report and denominators are not linked in this repository snapshot; no benchmark score is claimed here, and the owner's 9/10 overall assessment is not a research metric. See [`OWNER_COMPLETION_ATTESTATION_2026-12-03.md`](OWNER_COMPLETION_ATTESTATION_2026-12-03.md).
 
 ## Benchmark set
 

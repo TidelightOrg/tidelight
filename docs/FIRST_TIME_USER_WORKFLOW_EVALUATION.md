@@ -2,6 +2,8 @@
 
 **Purpose:** gather observed usability evidence for the approved Discover → Research → Strategy Lab → Paper Desk workflow. This protocol evaluates navigation and comprehension; it does not measure research accuracy, investment outcomes, or product-market fit.
 
+**Completion status · 3 December 2026:** The product owner reports the first-time-user sessions complete and rates the work overall 9/10. The session report and pass denominator are not linked in this repository snapshot; do not treat 9/10 as a usability pass fraction or infer a result count. See [`OWNER_COMPLETION_ATTESTATION_2026-12-03.md`](OWNER_COMPLETION_ATTESTATION_2026-12-03.md). The protocol below remains the measurement method for future sessions.
+
 ## Completion gate
 
 Recruit five people who have not built Tidelight and have not previously completed this workflow. An individual passes only if they can, without navigation coaching:
