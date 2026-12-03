@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { createMonitor, setMonitorStatus, updateThesis } from "@/app/monitor/actions";
+import { describeInstrumentFreshness } from "@/lib/instrument-identity";
 
 type Monitor = { id: string; ticker: string; thesis: string; thesis_revision: number; status: "active" | "archived"; created_at: string; updated_at: string };
 type Revision = { monitor_id: string; revision: number; thesis: string; created_at: string };
@@ -29,8 +30,11 @@ function ObservationCard({ observation, run, previous, revision, ticker }: { obs
   const asset = assetFor(run, ticker);
   const allSources = sources(run?.summary, ticker);
   const timestamp = asset?.market?.providerTimestamp ?? asset?.market?.perpProviderTimestamp ?? asset?.market?.spotProviderTimestamp;
-  const quoteAge = typeof timestamp === "number" ? Date.parse(observation.observed_at) - timestamp : null;
-  const freshness = quoteAge === null ? "Unverified" : quoteAge <= 120_000 ? "Within 2 min at capture" : "Outside 2 min at capture";
+  const quoteFreshness = describeInstrumentFreshness({
+    providerTimestampMs: typeof timestamp === "number" ? timestamp : null,
+    evaluatedAtMs: Date.parse(observation.observed_at),
+  }).status;
+  const freshness = quoteFreshness === "fresh" ? "Within 2 min at capture" : quoteFreshness === "stale" ? "Outside 2 min at capture" : "Unverified";
   return <article className="monitor-observation">
     <header><div><span className="monitor-date">{date(observation.observed_at)}</span><span className="monitor-revision">THESIS REV. {observation.thesis_revision}</span></div><span className={`monitor-stance monitor-stance-${asset?.stance ?? "unclear"}`}>{asset?.stance ?? "RUN UNAVAILABLE"}</span></header>
     {!run ? <div className="monitor-unavailable" role="status">This dated run is no longer available. The observation record remains visible.</div> : <>
