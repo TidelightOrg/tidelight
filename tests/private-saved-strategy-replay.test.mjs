@@ -15,7 +15,7 @@ test("private saved replay route is owner-scoped and verifies the archived exper
   assert.match(page, /verifyBacktestMarketObservation/);
   assert.match(page, /Session schedule/);
   assert.match(page, /backtestManifestMatchesRun/);
-  assert.match(page, /backtestMetricsMatch/);
+  assert.match(page, /reproduceBacktestMetrics/);
   assert.match(page, /grossTurnoverPct/);
   assert.match(page, /Holdout risk and trading activity/);
   assert.match(page, /Activity metrics were not saved with this older run/);
@@ -35,4 +35,12 @@ test("private saved replay route is owner-scoped and verifies the archived exper
   const publicReplay = await readFile(new URL("../app/strategy-replay/[token]/page.tsx", import.meta.url), "utf8");
   assert.match(publicReplay, /Cash and fixed-allocation comparisons were not saved with this older public replay/);
   assert.match(publicReplay, /Cash and fixed-allocation benchmarks/);
+  assert.match(publicReplay, /verifyBacktestExperimentManifest/);
+  assert.match(publicReplay, /backtestManifestMatchesRun/);
+  assert.match(publicReplay, /reproduceBacktestMetrics/);
+  assert.match(publicReplay, /ARCHIVE AND METRICS REPRODUCED/);
+  assert.match(publicReplay, /current calculation does not match the saved metrics/);
+  const verification = await readFile(new URL("../lib/backtest-replay-verification.ts", import.meta.url), "utf8");
+  assert.match(verification, /backtestMetricsMatch\(input\.trainMetrics, reproduced\.train\)/);
+  assert.match(verification, /backtestMetricsMatch\(input\.holdoutMetrics, reproduced\.test\)/);
 });

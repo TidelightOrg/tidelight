@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { parseBacktestReferenceBaselines } from "@/lib/backtest";
+import { backtestManifestMatchesRun, verifyBacktestExperimentManifest, type BacktestExperimentManifest } from "@/lib/backtest-manifest";
+import { reproduceBacktestMetrics } from "@/lib/backtest-replay-verification";
 import { summarizeBacktestTradeDistribution } from "@/lib/backtest-outcomes";
+import type { MarketCandle } from "@/lib/bitget-market";
 import { createClient } from "@/lib/supabase/server";
 import BacktestOutcomeSummary from "@/app/ui/backtest-outcome-summary";
 import "./strategy-replay.css";
@@ -10,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Public strategy replay · Tidelight", description: "A reproducible Tidelight historical strategy simulation with archived candles and assumptions.", robots: { index: false, follow: false } };
 
 type Metrics = { totalReturnPct: number; buyAndHoldReturnPct: number; maxDrawdownPct: number; sharpeRatio: number | null; sortinoRatio: number | null; trades: number; winRatePct: number | null; exposurePct?: number | null; grossTurnoverPct?: number | null; endingEquity: number; candles: number; tradeLog?: Array<{ entryTime: number; exitTime: number; entryPrice: number; exitPrice: number; returnPct: number }>; equityCurve: Array<{ timestamp: number; equity: number }> };
-type Replay = { schemaVersion: number; run: { id: string; symbol: string; interval: string; strategyKey: string; parameters: Record<string, unknown>; dataStart: string; dataEnd: string; candleCount: number; candleHash: string; createdAt: string }; experimentManifest?: { engine: { version: string; sourceRevision: string | null }; dataset: { fingerprint: { algorithm: string; encoding: string; value: string }; rowCount: number; capturedAt: number; providerTimestamp: number | null }; split: { trainStart: number; trainEnd: number; holdoutStart: number; holdoutEnd: number; splitIndex: number }; execution: { initialEquity: number; feeBpsPerSide: number; slippageBpsPerSide: number; positionModel: string; leverage: number; funding: string }; integrity: { manifestDigest: string } } | null; asset: { name: string; kind: string }; train: Metrics; holdout: Metrics; candles: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume?: number }>; notice: string };
+type Replay = { schemaVersion: number; run: { id: string; symbol: string; interval: string; strategyKey: string; parameters: Record<string, unknown>; dataStart: string; dataEnd: string; candleCount: number; candleHash: string; createdAt: string }; experimentManifest?: BacktestExperimentManifest | null; asset: { name: string; kind: string }; train: Metrics; holdout: Metrics; candles: MarketCandle[]; notice: string };
 const pct = (n: number | null) => n == null ? "—" : `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
 const plainPct = (n: number | null | undefined) => n == null ? "—" : `${n.toFixed(2)}%`;
 const ratio = (n: number | null) => n == null ? "—" : n.toFixed(2);
@@ -18,6 +21,9 @@ function curvePath(points: Metrics["equityCurve"]) {
   if (points.length < 2) return "";
   const low = Math.min(...points.map(p => p.equity)); const high = Math.max(...points.map(p => p.equity)); const range = high - low || 1;
   return points.map((p, i) => `${i ? "L" : "M"}${(i / (points.length - 1)) * 1000},${12 + ((high - p.equity) / range) * 118}`).join(" ");
+}
+function object(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 export default async function StrategyReplayPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -30,6 +36,33 @@ export default async function StrategyReplayPage({ params }: { params: Promise<{
   const path = curvePath(replay.holdout.equityCurve ?? []);
   const referenceBaselines = parseBacktestReferenceBaselines(replay.run.parameters.benchmarks);
   const tradeOutcomeDistribution = summarizeBacktestTradeDistribution(replay.holdout.tradeLog);
+  const candidateManifest = replay.experimentManifest;
+  const replayParameters = object(replay.run.parameters);
+  const manifest = candidateManifest
+    && verifyBacktestExperimentManifest(candidateManifest, replay.candles)
+    && backtestManifestMatchesRun({
+      symbol: replay.run.symbol,
+      interval: replay.run.interval,
+      strategy_key: replay.run.strategyKey,
+      data_start: replay.run.dataStart,
+      data_end: replay.run.dataEnd,
+      candle_count: replay.run.candleCount,
+    }, replayParameters, candidateManifest)
+    && candidateManifest.instrument.assetName === replay.asset.name
+    && candidateManifest.instrument.assetKind === replay.asset.kind
+    ? candidateManifest
+    : null;
+  const metricsReproduced = manifest ? reproduceBacktestMetrics({
+    engineVersion: manifest.engine.version,
+    symbol: replay.run.symbol,
+    interval: replay.run.interval,
+    strategyKey: replay.run.strategyKey,
+    candles: replay.candles,
+    capturedAt: manifest.dataset.capturedAt,
+    trainMetrics: replay.train,
+    holdoutMetrics: replay.holdout,
+  }) : null;
+  const reproducibilityLabel = !manifest ? "ARCHIVE UNVERIFIED" : metricsReproduced === true ? "ARCHIVE AND METRICS REPRODUCED" : metricsReproduced === false ? "ARCHIVE VERIFIED · METRIC MISMATCH" : "ARCHIVE VERIFIED · REPRODUCTION UNAVAILABLE";
   return <main className="strategy-replay-page"><header><Link href="/judge">← TIDELIGHT / JUDGE MODE</Link><span>PUBLIC STRATEGY EVIDENCE · EXPIRES {new Date(data.expires_at).toLocaleDateString()}</span></header><section className="strategy-replay-hero"><span>REPRODUCIBLE STRATEGY REPLAY · {token.slice(0, 8).toUpperCase()}</span><h1>{replay.asset.name}<br/><em>{replay.run.symbol}</em></h1><p>{replay.notice}</p><div className="strategy-replay-meta"><span>Rule <b>{String(replay.run.parameters.strategyLabel ?? replay.run.strategyKey)}</b></span><span>Interval <b>{replay.run.interval}</b></span><span>Market <b>{replay.asset.kind}</b></span><span>Archived candles <b>{replay.candles.length}</b></span><span>Data window <b>{new Date(replay.run.dataStart).toLocaleDateString()} – {new Date(replay.run.dataEnd).toLocaleDateString()}</b></span></div><a href={`/api/strategy-replays/${token}`}>Download full replay JSON ↗</a></section><section className="strategy-replay-section">
   <span>OUT-OF-SAMPLE · AFTER COSTS</span>
   <h2>Holdout result</h2>
@@ -56,5 +89,16 @@ export default async function StrategyReplayPage({ params }: { params: Promise<{
     <article><small>50% long / cash · fixed starting allocation</small><b>{pct(referenceBaselines.fixedExposure.returnPct)}</b><small>Max drawdown {pct(-referenceBaselines.fixedExposure.maxDrawdownPct)} · gross turnover {plainPct(referenceBaselines.fixedExposure.grossTurnoverPct)}</small></article>
   </div> : <p className="strategy-replay-boundary">Cash and fixed-allocation comparisons were not saved with this older public replay.</p>}
   <p className="strategy-replay-boundary">The fixed-allocation baseline allocates half of starting equity to a long position at the first holdout close and exits at the last close, with the configured fee and slippage charged on both sides.</p>
-</section><BacktestOutcomeSummary distribution={tradeOutcomeDistribution} /><section className="strategy-replay-section"><span>REPRODUCIBILITY</span><h2>Recreate the evidence.</h2><div className="strategy-replay-meta"><span>Archived data SHA-256 <b>{replay.run.candleHash}</b></span><span>Train return <b>{pct(replay.train.totalReturnPct)}</b></span><span>Train baseline <b>{pct(replay.train.buyAndHoldReturnPct)}</b></span><span>Archived candle rows <b>{replay.candles.length} / {replay.run.candleCount}</b></span></div>{replay.experimentManifest ? <div className="strategy-replay-meta" aria-label="Experiment manifest"><span>Engine version <b>{replay.experimentManifest.engine.version}</b></span><span>Source revision <b>{replay.experimentManifest.engine.sourceRevision ?? "Not captured"}</b></span><span>Dataset fingerprint · SHA-256 <b>{replay.experimentManifest.dataset.fingerprint.value}</b></span><span>Cost assumptions · per side <b>{replay.experimentManifest.execution.feeBpsPerSide} bps fee · {replay.experimentManifest.execution.slippageBpsPerSide} bps slippage</b></span><span>Market model <b>{replay.experimentManifest.execution.positionModel} · {replay.experimentManifest.execution.leverage}× · funding {replay.experimentManifest.execution.funding}</b></span><span>Data captured <b>{new Date(replay.experimentManifest.dataset.capturedAt).toISOString()}</b></span><span>Manifest SHA-256 <b>{replay.experimentManifest.integrity?.manifestDigest ?? "Unavailable"}</b></span></div> : <p className="strategy-replay-boundary">This archived run predates versioned experiment manifests. Its historical rule and candle hash are shown above; engine revision and normalized execution assumptions were not captured.</p>}<div className="strategy-replay-trades"><h3>Holdout trades</h3>{replay.holdout.tradeLog?.length ? replay.holdout.tradeLog.map((trade,index)=><div key={`${trade.entryTime}-${index}`}><span>{new Date(trade.entryTime).toLocaleString()}</span><span>${trade.entryPrice.toFixed(4)} → ${trade.exitPrice.toFixed(4)}</span><b>{pct(trade.returnPct)}</b></div>) : <p>No closed trades in this holdout window.</p>}</div><p className="strategy-replay-boundary">Historical simulation only. Costs are estimates. Reality spot runs use tokenized stock prices; US stock perpetual runs are price-only and exclude leverage, funding, margin, and liquidation. No live orders were placed. A profitable historical result does not establish future performance.</p></section><footer>Published {new Date(data.created_at).toLocaleString()} · <Link href="/strategies">Open Strategy Lab →</Link></footer></main>;
+</section>
+<BacktestOutcomeSummary distribution={tradeOutcomeDistribution} />
+<section className="strategy-replay-section">
+  <span>REPRODUCIBILITY · {reproducibilityLabel}</span>
+  <h2>Recreate the evidence.</h2>
+  <div className="strategy-replay-meta"><span>Archived data SHA-256 <b>{replay.run.candleHash}</b></span><span>Train return <b>{pct(replay.train.totalReturnPct)}</b></span><span>Train baseline <b>{pct(replay.train.buyAndHoldReturnPct)}</b></span><span>Archived candle rows <b>{replay.candles.length} / {replay.run.candleCount}</b></span></div>
+  {manifest ? <div className="strategy-replay-meta" aria-label="Experiment manifest"><span>Engine version <b>{manifest.engine.version}</b></span><span>Source revision <b>{manifest.engine.sourceRevision ?? "Not captured"}</b></span><span>Dataset fingerprint · SHA-256 <b>{manifest.dataset.fingerprint.value}</b></span><span>Cost assumptions · per side <b>{manifest.execution.feeBpsPerSide} bps fee · {manifest.execution.slippageBpsPerSide} bps slippage</b></span><span>Market model <b>{manifest.execution.positionModel} · {manifest.execution.leverage}× · funding {manifest.execution.funding}</b></span><span>Data captured <b>{new Date(manifest.dataset.capturedAt).toISOString()}</b></span><span>Manifest SHA-256 <b>{manifest.integrity.manifestDigest}</b></span></div> : replay.experimentManifest ? <p className="strategy-replay-boundary" role="alert">The archived candles or experiment manifest failed integrity checks. Stored metrics remain visible for inspection, but this replay is unverified.</p> : <p className="strategy-replay-boundary">This archived run predates versioned experiment manifests. Its historical rule and candle hash are shown above; engine revision and normalized execution assumptions were not captured.</p>}
+  {metricsReproduced === true ? <p className="strategy-replay-boundary" role="status">The archived candles and manifest verify, and the saved training and holdout metrics match a fresh calculation with this engine. This confirms internal consistency; it does not prove the original data provider or strategy result was truthful.</p> : metricsReproduced === false ? <p className="strategy-replay-boundary" role="alert">The archived candles verify, but the current calculation does not match the saved metrics. The stored values are shown as captured.</p> : manifest ? <p className="strategy-replay-boundary" role="status">The archive and manifest verify, but this app cannot reproduce the recorded engine or strategy version. Saved metrics remain shown as captured.</p> : null}
+  <div className="strategy-replay-trades"><h3>Holdout trades</h3>{replay.holdout.tradeLog?.length ? replay.holdout.tradeLog.map((trade,index)=><div key={`${trade.entryTime}-${index}`}><span>{new Date(trade.entryTime).toLocaleString()}</span><span>${trade.entryPrice.toFixed(4)} → ${trade.exitPrice.toFixed(4)}</span><b>{pct(trade.returnPct)}</b></div>) : <p>No closed trades in this holdout window.</p>}</div>
+  <p className="strategy-replay-boundary">Historical simulation only. Costs are estimates. Reality spot runs use tokenized stock prices; US stock perpetual runs are price-only and exclude leverage, funding, margin, and liquidation. No live orders were placed. A profitable historical result does not establish future performance.</p>
+</section>
+<footer>Published {new Date(data.created_at).toLocaleString()} · <Link href="/strategies">Open Strategy Lab →</Link></footer></main>;
 }

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ALPHA_STRATEGIES, parseBacktestReferenceBaselines, runBacktest, type BacktestMetrics, type StrategyKey } from "@/lib/backtest";
+import { ALPHA_STRATEGIES, parseBacktestReferenceBaselines, type BacktestMetrics, type StrategyKey } from "@/lib/backtest";
 import { summarizeBacktestTradeDistribution } from "@/lib/backtest-outcomes";
-import { BACKTEST_ENGINE_VERSION, backtestManifestMatchesRun, verifyBacktestExperimentManifest, verifyBacktestMarketObservation } from "@/lib/backtest-manifest";
-import { backtestMetricsMatch } from "@/lib/backtest-result-integrity";
+import { backtestManifestMatchesRun, verifyBacktestExperimentManifest, verifyBacktestMarketObservation } from "@/lib/backtest-manifest";
+import { reproduceBacktestMetrics } from "@/lib/backtest-replay-verification";
 import BacktestOutcomeSummary from "@/app/ui/backtest-outcome-summary";
 import { createClient } from "@/lib/supabase/server";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
@@ -95,13 +95,16 @@ export default async function SavedStrategyRunPage({ params }: { params: Promise
   const tradeOutcomeDistribution = summarizeBacktestTradeDistribution(object(row.test_metrics).tradeLog);
   if (!train || !holdout || typeof row.symbol !== "string" || typeof row.interval !== "string" || typeof row.strategy_key !== "string") notFound();
 
-  let metricsReproduced: boolean | null = null;
-  if (manifest?.engine.version === BACKTEST_ENGINE_VERSION && Object.hasOwn(ALPHA_STRATEGIES, row.strategy_key)) {
-    try {
-      const reproduced = runBacktest(row.symbol, row.interval as "1H" | "4H" | "1D", candles, manifest.dataset.capturedAt, row.strategy_key as StrategyKey);
-      metricsReproduced = backtestMetricsMatch(row.train_metrics, reproduced.train) && backtestMetricsMatch(row.test_metrics, reproduced.test);
-    } catch { metricsReproduced = false; }
-  }
+  const metricsReproduced = manifest ? reproduceBacktestMetrics({
+    engineVersion: manifest.engine.version,
+    symbol: row.symbol,
+    interval: row.interval,
+    strategyKey: row.strategy_key,
+    candles,
+    capturedAt: manifest.dataset.capturedAt,
+    trainMetrics: row.train_metrics,
+    holdoutMetrics: row.test_metrics,
+  }) : null;
 
   const researchRunId = typeof parameters.researchRunId === "string" && UUID.test(parameters.researchRunId) ? parameters.researchRunId : null;
   const assetName = typeof parameters.assetName === "string" ? parameters.assetName.slice(0, 160) : row.symbol;
