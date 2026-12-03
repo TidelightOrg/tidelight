@@ -1,14 +1,15 @@
 import { createHash } from "node:crypto";
-import type { AlphaMarketCategory, BitgetStockPerpContractCapture, CandleInterval, MarketAsset, MarketCandle } from "@/lib/bitget-market";
+import type { AlphaMarketCategory, BitgetHistoricalMarkCandle, BitgetStockPerpContractCapture, BitgetStockPerpPositionTierCapture, CandleInterval, MarketAsset, MarketCandle } from "@/lib/bitget-market";
 import { fingerprintBacktestFunding, fingerprintBacktestFundingMarks, fingerprintBacktestFundedSettlements, validateBacktestFundingSettlements, type BacktestFundingIntervalHours, type BacktestFundingSettlement } from "./backtest-funding.ts";
 
 export const BACKTEST_ENGINE_VERSION = "alpha-backtest-v1" as const;
 export const BACKTEST_FUNDED_ENGINE_VERSION = "alpha-backtest-v2" as const;
 export const BACKTEST_MARKED_ENGINE_VERSION = "alpha-backtest-v3" as const;
+export const BACKTEST_EXCHANGE_ENGINE_VERSION = "alpha-backtest-v4" as const;
 
 export type BacktestExperimentManifest = {
-  schemaVersion: 1 | 2 | 3;
-  engine: { name: "tidelight-alpha-backtest"; version: typeof BACKTEST_ENGINE_VERSION | typeof BACKTEST_FUNDED_ENGINE_VERSION | typeof BACKTEST_MARKED_ENGINE_VERSION; sourceRevision: string | null };
+  schemaVersion: 1 | 2 | 3 | 4;
+  engine: { name: "tidelight-alpha-backtest"; version: typeof BACKTEST_ENGINE_VERSION | typeof BACKTEST_FUNDED_ENGINE_VERSION | typeof BACKTEST_MARKED_ENGINE_VERSION | typeof BACKTEST_EXCHANGE_ENGINE_VERSION; sourceRevision: string | null };
   strategy: { key: string; version: string };
   instrument: { symbol: string; marketCategory: AlphaMarketCategory; interval: CandleInterval; assetName: string; assetKind: string };
   dataset: {
@@ -52,6 +53,27 @@ export type BacktestExperimentManifest = {
       receivedAt: number;
       specification: BitgetStockPerpContractCapture["specification"];
     };
+    riskMarkCandles?: {
+      provider: "Bitget";
+      endpoint: "/api/v2/mix/market/history-mark-candles";
+      fingerprint: { algorithm: "SHA-256"; encoding: "mark-candles-ohlc-v1"; value: string };
+      rowCount: number;
+      coverageStart: number;
+      coverageEnd: number;
+      providerTimestamp: number;
+      receivedAt: number;
+      granularity: "4H";
+      priceFields: "OHLC";
+    };
+    positionTiers?: {
+      provider: "Bitget";
+      endpoint: "/api/v2/mix/market/query-position-lever";
+      fingerprint: { algorithm: "SHA-256"; encoding: "position-tiers-v1"; value: string };
+      rowCount: number;
+      providerTimestamp: number;
+      receivedAt: number;
+      tiers: BitgetStockPerpPositionTierCapture["tiers"];
+    };
   };
   split: { trainStart: number; trainEnd: number; holdoutStart: number; holdoutEnd: number; splitIndex: number };
   execution: {
@@ -61,6 +83,11 @@ export type BacktestExperimentManifest = {
     positionModel: "long_cash" | "long_perpetual";
     leverage: 1;
     funding: "excluded" | "not_applicable" | "historical_settlements_included";
+    feeModel?: "captured_taker_fee_rate";
+    quantityRounding?: "down_to_size_multiplier";
+    priceRounding?: "adverse_tick_after_slippage";
+    marginModel?: "isolated_one_way";
+    liquidationModel?: "4h_mark_low_full_position";
   };
   integrity: { algorithm: "SHA-256"; manifestDigest: string };
 };
@@ -109,6 +136,10 @@ type ManifestInput = {
   fundingMarkProviderTimestamp?: number;
   fundingMarkReceivedAt?: number;
   contractSpecification?: BitgetStockPerpContractCapture;
+  riskMarkCandles?: BitgetHistoricalMarkCandle[];
+  riskMarkProviderTimestamp?: number;
+  riskMarkReceivedAt?: number;
+  positionTierCapture?: BitgetStockPerpPositionTierCapture;
 };
 
 function canonicalRows(candles: MarketCandle[]) {
@@ -134,6 +165,14 @@ function stableJson(value: unknown): string {
 
 function fingerprintBacktestContractSpecification(capture: BitgetStockPerpContractCapture) {
   return createHash("sha256").update(stableJson(capture.specification)).digest("hex");
+}
+
+function fingerprintBacktestRiskMarkCandles(candles: BitgetHistoricalMarkCandle[]) {
+  return createHash("sha256").update(JSON.stringify(candles.map(candle => [candle.timestamp, candle.open, candle.high, candle.low, candle.close]))).digest("hex");
+}
+
+function fingerprintBacktestPositionTiers(tiers: BitgetStockPerpPositionTierCapture["tiers"]) {
+  return createHash("sha256").update(stableJson(tiers)).digest("hex");
 }
 
 function validProviderDecimal(value: unknown, { positive = false, max = Number.MAX_VALUE, optional = false } = {}) {
@@ -173,6 +212,24 @@ function validContractSpecificationCapture(
     && spec.symbolType === "perpetual" && spec.symbolStatus === "normal"
     && spec.fundInterval === String(fundingIntervalHours)
     && (spec.isRwa === null || typeof spec.isRwa === "string");
+}
+
+function validPositionTierCapture(value: BitgetStockPerpPositionTierCapture | undefined, symbol: string, capturedAt: number): value is BitgetStockPerpPositionTierCapture {
+  if (!value || !Array.isArray(value.tiers) || !value.tiers.length || !Number.isSafeInteger(value.providerTimestamp) || value.providerTimestamp <= 0 || !Number.isSafeInteger(value.receivedAt) || value.receivedAt < capturedAt || value.providerTimestamp > value.receivedAt + 5_000) return false;
+  return value.tiers.every((tier, index) => tier.symbol === symbol && tier.level === String(index + 1)
+    && validProviderDecimal(tier.startUnit) && validProviderDecimal(tier.endUnit, { positive: true })
+    && validProviderDecimal(tier.leverage, { positive: true, max: 1000 }) && Number(tier.leverage) >= 1
+    && validProviderDecimal(tier.keepMarginRate, { positive: true, max: 1 }) && Number(tier.keepMarginRate) < 1
+    && Number(tier.endUnit) > Number(tier.startUnit) && Number(tier.startUnit) === (index ? Number(value.tiers[index - 1].endUnit) : 0));
+}
+
+function validRiskMarkCandles(candles: BitgetHistoricalMarkCandle[] | undefined, ordered: MarketCandle[], providerTimestamp: number | undefined, receivedAt: number | undefined, capturedAt: number) {
+  if (!Array.isArray(candles) || candles.length !== ordered.length - 50 || !Number.isSafeInteger(providerTimestamp) || providerTimestamp! <= 0 || !Number.isSafeInteger(receivedAt) || receivedAt! < capturedAt || providerTimestamp! > receivedAt! + 5_000) return false;
+  return candles.every((mark, index) => {
+    const candle = ordered[index + 50];
+    return mark.timestamp === candle.timestamp && [mark.open, mark.high, mark.low, mark.close].every(price => Number.isFinite(price) && price > 0)
+      && mark.high >= Math.max(mark.open, mark.close, mark.low) && mark.low <= Math.min(mark.open, mark.close, mark.high);
+  });
 }
 
 export function fingerprintBacktestCandles(candles: MarketCandle[]) {
@@ -264,12 +321,15 @@ export function createBacktestExperimentManifest(input: ManifestInput): Backtest
   const funded = input.fundingSettlements !== undefined;
   const hasMarkPriceFields = input.fundingSettlements?.some(item => item.markPrice !== undefined || item.markCandleTimestamp !== undefined) ?? false;
   const usesHistoricalMarks = funded && hasMarkPriceFields && input.contractSpecification !== undefined;
+  const hasExchangeModelInputs = input.riskMarkCandles !== undefined || input.riskMarkProviderTimestamp !== undefined || input.riskMarkReceivedAt !== undefined || input.positionTierCapture !== undefined;
+  const usesExchangeModel = usesHistoricalMarks && hasExchangeModelInputs && validRiskMarkCandles(input.riskMarkCandles, ordered, input.riskMarkProviderTimestamp, input.riskMarkReceivedAt, input.capturedAt) && validPositionTierCapture(input.positionTierCapture, input.symbol, input.capturedAt);
   if (funded && (input.marketCategory !== "USDT-FUTURES" || !Number.isSafeInteger(input.fundingReceivedAt) || input.fundingReceivedAt! < input.capturedAt || hasMarkPriceFields !== (input.contractSpecification !== undefined) || !validateBacktestFundingSettlements(input.fundingSettlements, ordered, input.interval, input.capturedAt, input.fundingIntervalHours, usesHistoricalMarks))) throw new Error("The historical funding archive, mark prices, or settlement cadence is incomplete or unsupported for this experiment.");
   if (usesHistoricalMarks && (!Number.isSafeInteger(input.fundingMarkProviderTimestamp) || input.fundingMarkProviderTimestamp! <= 0 || !Number.isSafeInteger(input.fundingMarkReceivedAt) || input.fundingMarkReceivedAt! < input.capturedAt || input.fundingMarkProviderTimestamp! > input.fundingMarkReceivedAt! + 5_000 || !validContractSpecificationCapture(input.contractSpecification, input.symbol, input.capturedAt, input.fundingIntervalHours))) throw new Error("The archived Bitget mark-price or contract specification capture is incomplete or inconsistent.");
+  if (hasExchangeModelInputs && !usesExchangeModel) throw new Error("The exchange-aware replay requires a complete Bitget mark OHLC archive and position-tier capture.");
   if (!funded && (input.contractSpecification || input.fundingMarkReceivedAt || input.fundingMarkProviderTimestamp)) throw new Error("Contract specifications and historical funding marks require a funded perpetual experiment.");
   const manifest = {
-    schemaVersion: usesHistoricalMarks ? 3 as const : funded ? 2 as const : 1 as const,
-    engine: { name: "tidelight-alpha-backtest" as const, version: usesHistoricalMarks ? BACKTEST_MARKED_ENGINE_VERSION : funded ? BACKTEST_FUNDED_ENGINE_VERSION : BACKTEST_ENGINE_VERSION, sourceRevision },
+    schemaVersion: usesExchangeModel ? 4 as const : usesHistoricalMarks ? 3 as const : funded ? 2 as const : 1 as const,
+    engine: { name: "tidelight-alpha-backtest" as const, version: usesExchangeModel ? BACKTEST_EXCHANGE_ENGINE_VERSION : usesHistoricalMarks ? BACKTEST_MARKED_ENGINE_VERSION : funded ? BACKTEST_FUNDED_ENGINE_VERSION : BACKTEST_ENGINE_VERSION, sourceRevision },
     strategy: { key: input.strategyKey, version: input.strategyKey },
     instrument: { symbol: input.symbol, marketCategory: input.marketCategory, interval: input.interval, assetName: input.assetName.slice(0, 160), assetKind: input.assetKind.slice(0, 48) },
     dataset: {
@@ -314,6 +374,29 @@ export function createBacktestExperimentManifest(input: ManifestInput): Backtest
           specification: input.contractSpecification!.specification,
         },
       } : {}),
+      ...(usesExchangeModel ? {
+        riskMarkCandles: {
+          provider: "Bitget" as const,
+          endpoint: "/api/v2/mix/market/history-mark-candles" as const,
+          fingerprint: { algorithm: "SHA-256" as const, encoding: "mark-candles-ohlc-v1" as const, value: fingerprintBacktestRiskMarkCandles(input.riskMarkCandles!) },
+          rowCount: input.riskMarkCandles!.length,
+          coverageStart: input.riskMarkCandles![0].timestamp,
+          coverageEnd: input.riskMarkCandles!.at(-1)!.timestamp,
+          providerTimestamp: input.riskMarkProviderTimestamp!,
+          receivedAt: input.riskMarkReceivedAt!,
+          granularity: "4H" as const,
+          priceFields: "OHLC" as const,
+        },
+        positionTiers: {
+          provider: "Bitget" as const,
+          endpoint: "/api/v2/mix/market/query-position-lever" as const,
+          fingerprint: { algorithm: "SHA-256" as const, encoding: "position-tiers-v1" as const, value: fingerprintBacktestPositionTiers(input.positionTierCapture!.tiers) },
+          rowCount: input.positionTierCapture!.tiers.length,
+          providerTimestamp: input.positionTierCapture!.providerTimestamp,
+          receivedAt: input.positionTierCapture!.receivedAt,
+          tiers: input.positionTierCapture!.tiers,
+        },
+      } : {}),
     },
     split: { trainStart: input.trainStart, trainEnd: trainEnd.timestamp, holdoutStart: holdoutStart.timestamp, holdoutEnd: last.timestamp, splitIndex: input.splitIndex },
     execution: {
@@ -323,12 +406,19 @@ export function createBacktestExperimentManifest(input: ManifestInput): Backtest
       positionModel: funded ? "long_perpetual" as const : "long_cash" as const,
       leverage: 1 as const,
       funding: funded ? "historical_settlements_included" as const : input.marketCategory === "USDT-FUTURES" ? "excluded" as const : "not_applicable" as const,
+      ...(usesExchangeModel ? {
+        feeModel: "captured_taker_fee_rate" as const,
+        quantityRounding: "down_to_size_multiplier" as const,
+        priceRounding: "adverse_tick_after_slippage" as const,
+        marginModel: "isolated_one_way" as const,
+        liquidationModel: "4h_mark_low_full_position" as const,
+      } : {}),
     },
   };
   return { ...manifest, integrity: { algorithm: "SHA-256", manifestDigest: digestManifest(manifest) } };
 }
 
-export function verifyBacktestExperimentManifest(value: unknown, candles: MarketCandle[], fundingSettlements?: BacktestFundingSettlement[]): value is BacktestExperimentManifest {
+export function verifyBacktestExperimentManifest(value: unknown, candles: MarketCandle[], fundingSettlements?: BacktestFundingSettlement[], riskMarkCandles?: BitgetHistoricalMarkCandle[]): value is BacktestExperimentManifest {
   if (!value || typeof value !== "object" || Array.isArray(value) || candles.length < 2 || candles.length > 1000) return false;
   for (let index = 0; index < candles.length; index += 1) {
     const candle = candles[index];
@@ -338,7 +428,7 @@ export function verifyBacktestExperimentManifest(value: unknown, candles: Market
     if (index > 0 && candle.timestamp <= candles[index - 1].timestamp) return false;
   }
   const manifest = value as Partial<BacktestExperimentManifest>;
-  if (![1, 2, 3].includes(manifest.schemaVersion as number) || manifest.engine?.name !== "tidelight-alpha-backtest" || !/^alpha-backtest-v\d+$/.test(manifest.engine.version) || !manifest.dataset || manifest.dataset.rowCount !== candles.length || manifest.dataset.provider !== "Bitget") return false;
+  if (![1, 2, 3, 4].includes(manifest.schemaVersion as number) || manifest.engine?.name !== "tidelight-alpha-backtest" || !/^alpha-backtest-v\d+$/.test(manifest.engine.version) || !manifest.dataset || manifest.dataset.rowCount !== candles.length || manifest.dataset.provider !== "Bitget") return false;
   if (manifest.engine.sourceRevision !== null && (typeof manifest.engine.sourceRevision !== "string" || !/^[0-9a-f]{7,64}$/i.test(manifest.engine.sourceRevision))) return false;
   const dataset = manifest.dataset;
   if (dataset.fingerprint?.encoding !== "ohlcv-v1" || dataset.fingerprint.algorithm !== "SHA-256") return false;
@@ -351,21 +441,33 @@ export function verifyBacktestExperimentManifest(value: unknown, candles: Market
   const split = manifest.split;
   if (!candles.slice(0, split.splitIndex).some(candle => candle.timestamp === split.trainStart) || split.trainEnd !== candles[split.splitIndex - 1].timestamp || split.holdoutStart !== candles[split.splitIndex].timestamp || split.holdoutEnd !== candles.at(-1)?.timestamp) return false;
   if (!manifest.execution || ![manifest.execution.initialEquity, manifest.execution.feeBpsPerSide, manifest.execution.slippageBpsPerSide].every(Number.isFinite) || manifest.execution.initialEquity <= 0 || manifest.execution.feeBpsPerSide < 0 || manifest.execution.slippageBpsPerSide < 0 || manifest.execution.leverage !== 1) return false;
+  const exchangeExecutionKeys = [manifest.execution.feeModel, manifest.execution.quantityRounding, manifest.execution.priceRounding, manifest.execution.marginModel, manifest.execution.liquidationModel];
+  if (manifest.schemaVersion !== 4 && exchangeExecutionKeys.some(value => value !== undefined)) return false;
   if (manifest.schemaVersion === 1) {
-    if (manifest.engine.version !== BACKTEST_ENGINE_VERSION || manifest.execution.positionModel !== "long_cash" || manifest.execution.funding !== (manifest.instrument.marketCategory === "USDT-FUTURES" ? "excluded" : "not_applicable") || manifest.dataset.funding !== undefined || manifest.dataset.markPrices !== undefined || manifest.dataset.contractSpecification !== undefined || fundingSettlements !== undefined) return false;
+    if (manifest.engine.version !== BACKTEST_ENGINE_VERSION || manifest.execution.positionModel !== "long_cash" || manifest.execution.funding !== (manifest.instrument.marketCategory === "USDT-FUTURES" ? "excluded" : "not_applicable") || manifest.dataset.funding !== undefined || manifest.dataset.markPrices !== undefined || manifest.dataset.contractSpecification !== undefined || manifest.dataset.riskMarkCandles !== undefined || manifest.dataset.positionTiers !== undefined || fundingSettlements !== undefined) return false;
   } else if (manifest.schemaVersion === 2) {
     const funding = manifest.dataset.funding;
-    if (manifest.engine.version !== BACKTEST_FUNDED_ENGINE_VERSION || manifest.instrument.marketCategory !== "USDT-FUTURES" || manifest.instrument.interval !== "4H" || manifest.execution.positionModel !== "long_perpetual" || manifest.execution.funding !== "historical_settlements_included" || !funding || funding.provider !== "Bitget" || funding.endpoint !== "/api/v2/mix/market/history-fund-rate" || funding.fingerprint?.algorithm !== "SHA-256" || funding.fingerprint.encoding !== "settlement-v1" || !Number.isSafeInteger(funding.rowCount) || funding.rowCount < 1 || !Number.isSafeInteger(funding.coverageStart) || !Number.isSafeInteger(funding.coverageEnd) || !Number.isSafeInteger(funding.receivedAt) || funding.receivedAt < dataset.capturedAt || funding.coverageStart !== candles[50].timestamp + 4 * 60 * 60 * 1000 || funding.coverageEnd !== candles.at(-1)!.timestamp + 4 * 60 * 60 * 1000 || funding.markPriceProxy !== "4H-candle-close" || funding.markPriceSource !== undefined || dataset.markPrices !== undefined || dataset.contractSpecification !== undefined || !fundingSettlements || fundingSettlements.some(item => item.markPrice !== undefined || item.markCandleTimestamp !== undefined) || !validateBacktestFundingSettlements(fundingSettlements, candles, manifest.instrument.interval, dataset.capturedAt, funding.settlementIntervalHours) || funding.rowCount !== fundingSettlements.length || funding.fingerprint.value !== fingerprintBacktestFunding(fundingSettlements)) return false;
+    if (manifest.engine.version !== BACKTEST_FUNDED_ENGINE_VERSION || manifest.instrument.marketCategory !== "USDT-FUTURES" || manifest.instrument.interval !== "4H" || manifest.execution.positionModel !== "long_perpetual" || manifest.execution.funding !== "historical_settlements_included" || !funding || funding.provider !== "Bitget" || funding.endpoint !== "/api/v2/mix/market/history-fund-rate" || funding.fingerprint?.algorithm !== "SHA-256" || funding.fingerprint.encoding !== "settlement-v1" || !Number.isSafeInteger(funding.rowCount) || funding.rowCount < 1 || !Number.isSafeInteger(funding.coverageStart) || !Number.isSafeInteger(funding.coverageEnd) || !Number.isSafeInteger(funding.receivedAt) || funding.receivedAt < dataset.capturedAt || funding.coverageStart !== candles[50].timestamp + 4 * 60 * 60 * 1000 || funding.coverageEnd !== candles.at(-1)!.timestamp + 4 * 60 * 60 * 1000 || funding.markPriceProxy !== "4H-candle-close" || funding.markPriceSource !== undefined || dataset.markPrices !== undefined || dataset.contractSpecification !== undefined || dataset.riskMarkCandles !== undefined || dataset.positionTiers !== undefined || !fundingSettlements || fundingSettlements.some(item => item.markPrice !== undefined || item.markCandleTimestamp !== undefined) || !validateBacktestFundingSettlements(fundingSettlements, candles, manifest.instrument.interval, dataset.capturedAt, funding.settlementIntervalHours) || funding.rowCount !== fundingSettlements.length || funding.fingerprint.value !== fingerprintBacktestFunding(fundingSettlements)) return false;
   } else {
     const funding = manifest.dataset.funding;
     const marks = manifest.dataset.markPrices;
     const contract = manifest.dataset.contractSpecification;
     const contractCapture = contract ? { specification: contract.specification, providerTimestamp: contract.providerTimestamp, receivedAt: contract.receivedAt } : undefined;
-    if (manifest.engine.version !== BACKTEST_MARKED_ENGINE_VERSION || manifest.instrument.marketCategory !== "USDT-FUTURES" || manifest.instrument.interval !== "4H" || manifest.execution.positionModel !== "long_perpetual" || manifest.execution.funding !== "historical_settlements_included"
+    if (manifest.engine.version !== (manifest.schemaVersion === 4 ? BACKTEST_EXCHANGE_ENGINE_VERSION : BACKTEST_MARKED_ENGINE_VERSION) || manifest.instrument.marketCategory !== "USDT-FUTURES" || manifest.instrument.interval !== "4H" || manifest.execution.positionModel !== "long_perpetual" || manifest.execution.funding !== "historical_settlements_included"
       || !funding || funding.provider !== "Bitget" || funding.endpoint !== "/api/v2/mix/market/history-fund-rate" || funding.fingerprint?.algorithm !== "SHA-256" || funding.fingerprint.encoding !== "settlement-mark-v1" || !Number.isSafeInteger(funding.rowCount) || funding.rowCount < 1 || !Number.isSafeInteger(funding.coverageStart) || !Number.isSafeInteger(funding.coverageEnd) || !Number.isSafeInteger(funding.receivedAt) || funding.receivedAt < dataset.capturedAt || funding.coverageStart !== candles[50].timestamp + 4 * 60 * 60 * 1000 || funding.coverageEnd !== candles.at(-1)!.timestamp + 4 * 60 * 60 * 1000 || funding.markPriceSource !== "historical-4h-mark-candle-close" || funding.markPriceProxy !== undefined
       || !marks || marks.provider !== "Bitget" || marks.endpoint !== "/api/v2/mix/market/history-mark-candles" || marks.fingerprint?.algorithm !== "SHA-256" || marks.fingerprint.encoding !== "mark-settlement-v1" || !Number.isSafeInteger(marks.rowCount) || marks.rowCount !== funding.rowCount || !Number.isSafeInteger(marks.coverageStart) || !Number.isSafeInteger(marks.coverageEnd) || !Number.isSafeInteger(marks.providerTimestamp) || marks.providerTimestamp <= 0 || !Number.isSafeInteger(marks.receivedAt) || marks.receivedAt < dataset.capturedAt || marks.providerTimestamp > marks.receivedAt + 5_000 || marks.granularity !== "4H" || marks.priceField !== "close" || marks.alignment !== "preceding-candle-close-at-settlement"
       || !fundingSettlements || !validateBacktestFundingSettlements(fundingSettlements, candles, manifest.instrument.interval, dataset.capturedAt, funding.settlementIntervalHours, true) || funding.rowCount !== fundingSettlements.length || funding.fingerprint.value !== fingerprintBacktestFundedSettlements(fundingSettlements) || marks.fingerprint.value !== fingerprintBacktestFundingMarks(fundingSettlements) || marks.coverageStart !== fundingSettlements[0].timestamp || marks.coverageEnd !== fundingSettlements.at(-1)!.timestamp
       || !contract || contract.provider !== "Bitget" || contract.endpoint !== "/api/v2/mix/market/contracts" || contract.fingerprint?.algorithm !== "SHA-256" || contract.fingerprint.encoding !== "stock-perpetual-contract-v1" || !Number.isSafeInteger(contract.providerTimestamp) || contract.providerTimestamp <= 0 || !Number.isSafeInteger(contract.receivedAt) || contract.receivedAt < dataset.capturedAt || contract.providerTimestamp > contract.receivedAt + 5_000 || !validContractSpecificationCapture(contractCapture, manifest.instrument.symbol, dataset.capturedAt, funding.settlementIntervalHours) || contract.fingerprint.value !== fingerprintBacktestContractSpecification(contractCapture!)) return false;
+    if (manifest.schemaVersion === 3 && (dataset.riskMarkCandles !== undefined || dataset.positionTiers !== undefined)) return false;
+    if (manifest.schemaVersion === 4) {
+      const riskMarks = dataset.riskMarkCandles;
+      const positionTiers = dataset.positionTiers;
+      const tierCapture = positionTiers ? { tiers: positionTiers.tiers, providerTimestamp: positionTiers.providerTimestamp, receivedAt: positionTiers.receivedAt } : undefined;
+      if (exchangeExecutionKeys[0] !== "captured_taker_fee_rate" || exchangeExecutionKeys[1] !== "down_to_size_multiplier" || exchangeExecutionKeys[2] !== "adverse_tick_after_slippage" || exchangeExecutionKeys[3] !== "isolated_one_way" || exchangeExecutionKeys[4] !== "4h_mark_low_full_position"
+        || !riskMarks || riskMarks.provider !== "Bitget" || riskMarks.endpoint !== "/api/v2/mix/market/history-mark-candles" || riskMarks.fingerprint?.algorithm !== "SHA-256" || riskMarks.fingerprint.encoding !== "mark-candles-ohlc-v1" || !Number.isSafeInteger(riskMarks.rowCount) || riskMarks.rowCount !== candles.length - 50 || !Number.isSafeInteger(riskMarks.coverageStart) || !Number.isSafeInteger(riskMarks.coverageEnd) || !Number.isSafeInteger(riskMarks.providerTimestamp) || riskMarks.providerTimestamp <= 0 || !Number.isSafeInteger(riskMarks.receivedAt) || riskMarks.receivedAt < dataset.capturedAt || riskMarks.providerTimestamp > riskMarks.receivedAt + 5_000 || riskMarks.granularity !== "4H" || riskMarks.priceFields !== "OHLC"
+        || !validRiskMarkCandles(riskMarkCandles, candles, riskMarks.providerTimestamp, riskMarks.receivedAt, dataset.capturedAt) || riskMarks.coverageStart !== candles[50].timestamp || riskMarks.coverageEnd !== candles.at(-1)!.timestamp || riskMarks.fingerprint.value !== fingerprintBacktestRiskMarkCandles(riskMarkCandles!)
+        || !positionTiers || positionTiers.provider !== "Bitget" || positionTiers.endpoint !== "/api/v2/mix/market/query-position-lever" || positionTiers.fingerprint?.algorithm !== "SHA-256" || positionTiers.fingerprint.encoding !== "position-tiers-v1" || !Number.isSafeInteger(positionTiers.rowCount) || positionTiers.rowCount !== positionTiers.tiers?.length || !Number.isSafeInteger(positionTiers.providerTimestamp) || !Number.isSafeInteger(positionTiers.receivedAt) || positionTiers.receivedAt < dataset.capturedAt || !validPositionTierCapture(tierCapture, manifest.instrument.symbol, dataset.capturedAt) || positionTiers.fingerprint.value !== fingerprintBacktestPositionTiers(positionTiers.tiers)) return false;
+    }
   }
   try {
     if (dataset.fingerprint.value !== fingerprintBacktestCandles(candles)) return false;
@@ -394,8 +496,10 @@ export function backtestManifestMatchesRun(
     && manifest.execution.slippageBpsPerSide === parameters.slippageBpsPerSide
     && (manifest.schemaVersion < 2 || manifest.dataset.funding?.receivedAt === parameters.fundingReceivedAt)
     && (manifest.schemaVersion < 2 || manifest.dataset.funding?.settlementIntervalHours === parameters.fundingIntervalHours)
-    && (manifest.schemaVersion !== 3 || manifest.dataset.markPrices?.receivedAt === parameters.fundingMarkReceivedAt)
-    && (manifest.schemaVersion !== 3 || manifest.dataset.contractSpecification?.receivedAt === parameters.contractSpecificationReceivedAt)
+    && (manifest.schemaVersion < 3 || manifest.dataset.markPrices?.receivedAt === parameters.fundingMarkReceivedAt)
+    && (manifest.schemaVersion < 3 || manifest.dataset.contractSpecification?.receivedAt === parameters.contractSpecificationReceivedAt)
+    && (manifest.schemaVersion !== 4 || manifest.dataset.riskMarkCandles?.receivedAt === parameters.riskMarkReceivedAt)
+    && (manifest.schemaVersion !== 4 || manifest.dataset.positionTiers?.receivedAt === parameters.positionTierReceivedAt)
     && manifest.dataset.rowCount === row.candle_count
     && manifest.dataset.firstTimestamp === firstTimestamp
     && manifest.dataset.lastTimestamp === lastTimestamp;

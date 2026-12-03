@@ -50,7 +50,7 @@ export type DecisionRecordBacktest = {
   dataEnd: string;
   candleCount: number | null;
   providerTimestamp: number | null;
-  engineVersion: "alpha-backtest-v1" | "alpha-backtest-v2" | "alpha-backtest-v3" | null;
+  engineVersion: "alpha-backtest-v1" | "alpha-backtest-v2" | "alpha-backtest-v3" | "alpha-backtest-v4" | null;
   candleFingerprint: string | null;
   manifestDigest: string | null;
   initialEquity: number | null;
@@ -167,7 +167,7 @@ function replayAssumptions(item: Record<string, unknown>): Pick<DecisionRecordBa
     assetName: safeLabel(instrument.assetName ?? parameters.assetName, 160),
     assetKind: safeLabel(instrument.assetKind ?? parameters.assetKind, 48),
     providerTimestamp: providerTimestamp === null ? null : positiveInteger(providerTimestamp),
-    engineVersion: engineVersion === "alpha-backtest-v1" || engineVersion === "alpha-backtest-v2" || engineVersion === "alpha-backtest-v3" ? engineVersion : null,
+    engineVersion: engineVersion === "alpha-backtest-v1" || engineVersion === "alpha-backtest-v2" || engineVersion === "alpha-backtest-v3" || engineVersion === "alpha-backtest-v4" ? engineVersion : null,
     candleFingerprint: digest(fingerprint.value ?? parameters.candleHash),
     manifestDigest: digest(integrity.manifestDigest),
     initialEquity: nonnegative(execution.initialEquity ?? parameters.initialEquity),

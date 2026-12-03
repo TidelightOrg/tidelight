@@ -1,4 +1,4 @@
-import type { CandleInterval, MarketCandle } from "@/lib/bitget-market";
+import type { BitgetHistoricalMarkCandle, BitgetStockPerpContractSpecification, BitgetStockPerpPositionTier, CandleInterval, MarketCandle } from "@/lib/bitget-market";
 import { BACKTEST_FUNDING_INTERVAL, BacktestFundingUnavailableError, validateBacktestFundingSettlements, type BacktestFundingIntervalHours, type BacktestFundingSettlement } from "./backtest-funding.ts";
 
 export const BACKTEST_STRATEGY = "sma_trend_v1" as const;
@@ -32,17 +32,29 @@ export type BacktestMetrics = {
   exposurePct: number;
   grossTurnoverPct: number;
   fundingCost: number;
+  exchangeFees?: number;
+  modelledSlippageCost?: number;
+  liquidationCount?: number;
+  rejectedEntryCount?: number;
   endingEquity: number;
   candles: number;
-  tradeLog: Array<{ entryTime: number; exitTime: number; entryPrice: number; exitPrice: number; returnPct: number }>;
+  tradeLog: Array<{ entryTime: number; exitTime: number; entryPrice: number; exitPrice: number; returnPct: number; quantity?: number; entryFee?: number; exitFee?: number; exitReason?: "signal" | "end_of_window" | "liquidation" }>;
   equityCurve: Array<{ timestamp: number; equity: number }>;
+};
+
+export type BacktestExchangeExecution = {
+  contractSpecification: BitgetStockPerpContractSpecification;
+  positionTiers: BitgetStockPerpPositionTier[];
+  markCandles: BitgetHistoricalMarkCandle[];
+  leverage: 1;
+  allocationPct?: 50 | 100;
 };
 
 export type BacktestResult = {
   symbol: string;
   interval: CandleInterval;
   strategyKey: StrategyKey;
-  parameters: typeof BACKTEST_PARAMETERS & { strategyLabel: string };
+  parameters: Omit<typeof BACKTEST_PARAMETERS, "feeBpsPerSide"> & { feeBpsPerSide: number; strategyLabel: string };
   train: BacktestMetrics;
   test: BacktestMetrics;
   dataStart: number;
@@ -146,13 +158,23 @@ export function parseBacktestReferenceBaselines(value: unknown): BacktestReferen
   return cash && fixedExposure ? { cash: cash as BacktestReferenceBaselines["cash"], fixedExposure: fixedExposure as BacktestReferenceBaselines["fixedExposure"] } : null;
 }
 
-export function runBacktestReferenceBaselines(input: MarketCandle[], startIndex: number, endIndex = input.length, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours, capturedAt = (input.at(-1)?.timestamp ?? 0) + 4 * 60 * 60 * 1000): BacktestReferenceBaselines {
+export function runBacktestReferenceBaselines(input: MarketCandle[], startIndex: number, endIndex = input.length, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours, capturedAt = (input.at(-1)?.timestamp ?? 0) + 4 * 60 * 60 * 1000, exchangeExecution?: BacktestExchangeExecution): BacktestReferenceBaselines {
   assertBacktestFundingArchive(input, BACKTEST_FUNDING_INTERVAL, capturedAt, fundingSettlements, fundingIntervalHours);
   if (!Number.isSafeInteger(startIndex) || !Number.isSafeInteger(endIndex) || startIndex < 0 || endIndex > input.length || endIndex <= startIndex) {
     throw new RangeError("A non-empty completed holdout window is required for reference baselines.");
   }
   if (input.slice(startIndex, endIndex).some(candle => !Number.isFinite(candle.close) || candle.close <= 0)) {
     throw new RangeError("Reference baselines require finite, positive holdout close prices.");
+  }
+  if (exchangeExecution) {
+    const holdSignals = Array<boolean>(input.length).fill(false);
+    holdSignals[Math.max(0, startIndex - 1)] = true;
+    for (let index = startIndex; index < endIndex; index += 1) holdSignals[index] = true;
+    const fixed = measureExchangeAware(input, startIndex, endIndex, "4H", exchangeFeeBps(exchangeExecution), BACKTEST_PARAMETERS.slippageBpsPerSide, holdSignals, fundingSettlements, { ...exchangeExecution, allocationPct: 50 }, false, true);
+    return {
+      cash: { version: 1, allocationPct: 0, returnPct: 0, maxDrawdownPct: 0, endingEquity: BACKTEST_PARAMETERS.initialEquity, grossTurnoverPct: 0 },
+      fixedExposure: { version: 1, allocationPct: 50, returnPct: fixed.totalReturnPct, maxDrawdownPct: fixed.maxDrawdownPct, endingEquity: fixed.endingEquity, grossTurnoverPct: fixed.grossTurnoverPct },
+    };
   }
   const initialEquity = BACKTEST_PARAMETERS.initialEquity;
   const cash: BacktestReferenceBaselines["cash"] = { version: 1, allocationPct: 0, returnPct: 0, maxDrawdownPct: 0, endingEquity: initialEquity, grossTurnoverPct: 0 };
@@ -357,7 +379,183 @@ export function resolveBacktestSplitIndex(candles: MarketCandle[]) {
   return splitIndex;
 }
 
-function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number | null)[], start: number, end: number, interval: CandleInterval, feeBps: number = BACKTEST_PARAMETERS.feeBpsPerSide, slippageBps: number = BACKTEST_PARAMETERS.slippageBpsPerSide, signals?: boolean[], fundingSettlements?: BacktestFundingSettlement[]): BacktestMetrics {
+function exchangeTierAtNotional(tiers: BitgetStockPerpPositionTier[], notional: number) {
+  return tiers.find((tier, index) => notional >= Number(tier.startUnit) && (notional < Number(tier.endUnit) || index === tiers.length - 1 && notional <= Number(tier.endUnit))) ?? null;
+}
+
+function exchangeFillPrice(price: number, side: "buy" | "sell", slippageBps: number, execution: BacktestExchangeExecution) {
+  const spec = execution.contractSpecification;
+  const tick = Number(spec.priceEndStep) * 10 ** -Number(spec.pricePlace);
+  const slipped = price * (1 + (side === "buy" ? 1 : -1) * slippageBps / 10_000);
+  const units = slipped / tick;
+  return Number(((side === "buy" ? Math.ceil(units - 1e-10) : Math.floor(units + 1e-10)) * tick).toPrecision(14));
+}
+
+function exchangeFeeBps(execution: BacktestExchangeExecution) {
+  return Number((Number(execution.contractSpecification.takerFeeRate) * 10_000).toPrecision(12));
+}
+
+function measureExchangeAware(
+  candles: MarketCandle[], start: number, end: number, interval: CandleInterval, feeBps: number, slippageBps: number,
+  signals: boolean[] | undefined, fundingSettlements: BacktestFundingSettlement[] | undefined,
+  execution: BacktestExchangeExecution, includeBuyAndHold: boolean, singleEntry = false,
+): BacktestMetrics {
+  const { contractSpecification: spec, positionTiers, markCandles } = execution;
+  const step = Number(spec.sizeMultiplier);
+  const tick = Number(spec.priceEndStep) * 10 ** -Number(spec.pricePlace);
+  const rate = feeBps / 10_000;
+  if (execution.leverage !== 1 || Number(spec.minLever) > 1 || Number(spec.maxLever) < 1 || step <= 0 || tick <= 0 || Number(spec.minTradeNum) <= 0 || Number(spec.minTradeUSDT) <= 0 || rate < 0 || !positionTiers.length || markCandles.length !== candles.length - 50) {
+    throw new BacktestFundingUnavailableError("The captured Bitget execution inputs cannot support this 1× perpetual replay.");
+  }
+  const tiers = [...positionTiers].sort((a, b) => Number(a.level) - Number(b.level));
+  if (tiers.some((tier, index) => tier.symbol !== spec.symbol || Number(tier.level) !== index + 1 || Number(tier.startUnit) !== (index ? Number(tiers[index - 1].endUnit) : 0) || Number(tier.endUnit) <= Number(tier.startUnit) || Number(tier.keepMarginRate) <= 0 || Number(tier.keepMarginRate) >= 1 || Number(tier.leverage) < 1)) {
+    throw new BacktestFundingUnavailableError("The captured Bitget maintenance-margin tiers are incomplete or inconsistent.");
+  }
+  const markByTime = new Map(markCandles.map(mark => [mark.timestamp, mark]));
+  if (markCandles.some((mark, index) => {
+    const candle = candles[50 + index];
+    return !candle || mark.timestamp !== candle.timestamp || [mark.open, mark.high, mark.low, mark.close].some(price => !Number.isFinite(price) || price <= 0) || mark.high < Math.max(mark.open, mark.close, mark.low) || mark.low > Math.min(mark.open, mark.close, mark.high);
+  }) || candles.slice(start, end).some(candle => !markByTime.has(candle.timestamp))) throw new BacktestFundingUnavailableError("The archived 4-hour Bitget mark OHLC history does not cover the perpetual replay.");
+
+  const fundingByTime = new Map((fundingSettlements ?? []).map(item => [item.timestamp, item]));
+  let freeCash: number = BACKTEST_PARAMETERS.initialEquity;
+  let quantity = 0, entryPrice = 0, entryTime = 0, entryEquity = freeCash, margin = 0, accruedFunding = 0;
+  let entryAttempted = false;
+  let fundingCost = 0, exchangeFees = 0, modelledSlippageCost = 0, liquidationCount = 0, rejectedEntryCount = 0;
+  let peak: number = freeCash, maxDrawdown = 0, trades = 0, wins = 0, exposureBars = 0, grossTradedNotional = 0, priorEquity: number = freeCash;
+  const periods: number[] = [];
+  const tradeLog: BacktestMetrics["tradeLog"] = [];
+  const equityCurve: BacktestMetrics["equityCurve"] = [];
+  const exitPosition = (rawPrice: number, time: number, reason: NonNullable<BacktestMetrics["tradeLog"][number]["exitReason"]>) => {
+    const exitPrice = exchangeFillPrice(rawPrice, "sell", slippageBps, execution);
+    const exitFee = quantity * exitPrice * rate;
+    const pnl = quantity * (exitPrice - entryPrice);
+    const isolatedEquity = Math.max(0, margin + pnl - accruedFunding - exitFee);
+    const totalEquity = freeCash + isolatedEquity;
+    const tradeReturn = entryEquity > 0 ? totalEquity / entryEquity - 1 : 0;
+    tradeLog.push({ entryTime, exitTime: time, entryPrice, exitPrice, returnPct: tradeReturn * 100, quantity, entryFee: quantity * entryPrice * rate, exitFee, exitReason: reason });
+    trades += 1;
+    if (tradeReturn > 0) wins += 1;
+    exchangeFees += exitFee;
+    modelledSlippageCost += quantity * Math.abs(exitPrice - rawPrice);
+    grossTradedNotional += quantity * exitPrice;
+    freeCash = totalEquity;
+    quantity = 0; entryPrice = 0; margin = 0; accruedFunding = 0;
+  };
+
+  for (let index = start; index < end; index += 1) {
+    const candle = candles[index];
+    const mark = markByTime.get(candle.timestamp)!;
+    const signal = index > 0 && signals?.[index - 1] === true;
+    if (quantity > 0 && !signal) exitPosition(candle.open, candle.timestamp, "signal");
+    if (quantity === 0 && signal && (!singleEntry || !entryAttempted)) {
+      if (singleEntry) entryAttempted = true;
+      const fillPrice = exchangeFillPrice(candle.open, "buy", slippageBps, execution);
+      const budgetFraction = (execution.allocationPct ?? 100) / 100;
+      const quantityBudget = Math.max(0, freeCash * budgetFraction) / (fillPrice * (1 / execution.leverage + rate));
+      const caps = [spec.maxOrderQty, spec.maxMarketOrderQty].filter((value): value is string => value !== null).map(Number).filter(Number.isFinite);
+      const desired = Math.min(quantityBudget, ...(caps.length ? caps : [quantityBudget]));
+      const orderQuantity = Number((Math.floor(desired / step + 1e-10) * step).toFixed(Number(spec.volumePlace)));
+      const notional = orderQuantity * fillPrice;
+      const tier = exchangeTierAtNotional(tiers, notional);
+      if (orderQuantity < Number(spec.minTradeNum) || notional < Number(spec.minTradeUSDT) || !tier || Number(tier.leverage) < execution.leverage || orderQuantity * fillPrice * (1 / execution.leverage + rate) > freeCash + 1e-8) {
+        rejectedEntryCount += 1;
+      } else {
+        entryEquity = freeCash;
+        entryPrice = fillPrice;
+        entryTime = candle.timestamp;
+        quantity = orderQuantity;
+        const grossMargin = quantity * entryPrice / execution.leverage;
+        const entryFee = quantity * entryPrice * rate;
+        freeCash -= grossMargin;
+        margin = grossMargin - entryFee;
+        exchangeFees += entryFee;
+        modelledSlippageCost += quantity * Math.abs(entryPrice - candle.open);
+        grossTradedNotional += quantity * entryPrice;
+      }
+    }
+
+    const closeTimestamp = candle.timestamp + candleDuration(interval);
+    if (quantity > 0) {
+      const lowTier = exchangeTierAtNotional(tiers, quantity * mark.low);
+      if (!lowTier) throw new BacktestFundingUnavailableError("A captured mark is outside Bitget's archived maintenance-margin tier schedule.");
+      const markedLowEquity = margin + quantity * (mark.low - entryPrice) - accruedFunding;
+      const requiredMaintenance = quantity * mark.low * (Number(lowTier.keepMarginRate) + rate);
+      if (markedLowEquity <= requiredMaintenance + 1e-8) {
+        exitPosition(mark.low, closeTimestamp, "liquidation");
+        liquidationCount += 1;
+      } else {
+        if (closeTimestamp > entryTime) {
+          const settlement = fundingByTime.get(closeTimestamp);
+          const payment = quantity * (settlement?.markPrice ?? mark.close) * (settlement?.rate ?? 0);
+          accruedFunding += payment;
+          fundingCost += payment;
+          const settlementTier = exchangeTierAtNotional(tiers, quantity * mark.close);
+          if (!settlementTier) throw new BacktestFundingUnavailableError("A funding mark is outside Bitget's archived maintenance-margin tier schedule.");
+          const settlementEquity = margin + quantity * (mark.close - entryPrice) - accruedFunding;
+          if (settlementEquity <= quantity * mark.close * (Number(settlementTier.keepMarginRate) + rate) + 1e-8) {
+            exitPosition(mark.close, closeTimestamp, "liquidation");
+            liquidationCount += 1;
+          }
+        }
+        if (quantity > 0) exposureBars += 1;
+      }
+    }
+
+    const equity = quantity > 0 ? freeCash + margin + quantity * (mark.close - entryPrice) - accruedFunding : freeCash;
+    periods.push(priorEquity > 0 ? equity / priorEquity - 1 : 0);
+    priorEquity = equity;
+    equityCurve.push({ timestamp: candle.timestamp, equity });
+    peak = Math.max(peak, equity);
+    maxDrawdown = Math.max(maxDrawdown, peak > 0 ? (peak - equity) / peak : 0);
+  }
+
+  if (quantity > 0 && end > start) exitPosition(candles[end - 1].close, candles[end - 1].timestamp + candleDuration(interval), "end_of_window");
+  const endingEquity = freeCash;
+  if (equityCurve.length) equityCurve[equityCurve.length - 1].equity = endingEquity;
+  if (periods.length) {
+    const previousEquity = equityCurve.length > 1 ? equityCurve[equityCurve.length - 2].equity : BACKTEST_PARAMETERS.initialEquity;
+    periods[periods.length - 1] = previousEquity > 0 ? endingEquity / previousEquity - 1 : 0;
+  }
+  peak = Math.max(peak, endingEquity);
+  maxDrawdown = Math.max(maxDrawdown, peak > 0 ? (peak - endingEquity) / peak : 0);
+  const mean = periods.length ? periods.reduce((sum, value) => sum + value, 0) / periods.length : 0;
+  const variance = periods.length ? periods.reduce((sum, value) => sum + (value - mean) ** 2, 0) / periods.length : 0;
+  const deviation = Math.sqrt(variance);
+  const sharpe = deviation > 0 ? mean / deviation * Math.sqrt(intervalBarsPerYear(interval)) : null;
+  const downside = periods.filter(value => value < 0);
+  const downsideDeviation = Math.sqrt(downside.length ? downside.reduce((sum, value) => sum + value ** 2, 0) / periods.length : 0);
+  let buyAndHoldReturnPct = 0;
+  if (includeBuyAndHold && end > start) {
+    const holdSignals = Array<boolean>(candles.length).fill(false);
+    holdSignals[Math.max(0, start - 1)] = true;
+    for (let index = start; index < end; index += 1) holdSignals[index] = true;
+    buyAndHoldReturnPct = measureExchangeAware(candles, start, end, interval, feeBps, slippageBps, holdSignals, fundingSettlements, { ...execution, allocationPct: 100 }, false, true).totalReturnPct;
+  }
+  return {
+    totalReturnPct: (endingEquity / BACKTEST_PARAMETERS.initialEquity - 1) * 100,
+    buyAndHoldReturnPct,
+    maxDrawdownPct: maxDrawdown * 100,
+    sharpeRatio: sharpe,
+    sortinoRatio: downsideDeviation > 0 ? mean / downsideDeviation * Math.sqrt(intervalBarsPerYear(interval)) : null,
+    trades,
+    winRatePct: trades ? wins / trades * 100 : null,
+    exposurePct: end > start ? exposureBars / (end - start) * 100 : 0,
+    grossTurnoverPct: grossTradedNotional / BACKTEST_PARAMETERS.initialEquity * 100,
+    fundingCost,
+    exchangeFees,
+    modelledSlippageCost,
+    liquidationCount,
+    rejectedEntryCount,
+    endingEquity,
+    candles: Math.max(0, end - start),
+    tradeLog,
+    equityCurve,
+  };
+}
+
+function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number | null)[], start: number, end: number, interval: CandleInterval, feeBps: number = BACKTEST_PARAMETERS.feeBpsPerSide, slippageBps: number = BACKTEST_PARAMETERS.slippageBpsPerSide, signals?: boolean[], fundingSettlements?: BacktestFundingSettlement[], exchangeExecution?: BacktestExchangeExecution): BacktestMetrics {
+  if (exchangeExecution) return measureExchangeAware(candles, start, end, interval, feeBps, slippageBps, signals, fundingSettlements, exchangeExecution, true);
   const cost = (feeBps + slippageBps) / 10_000;
   let cash: number = BACKTEST_PARAMETERS.initialEquity;
   let quantity = 0;
@@ -483,7 +681,7 @@ function measure(candles: MarketCandle[], fast: (number | null)[], slow: (number
   };
 }
 
-export function runBacktest(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours): BacktestResult {
+export function runBacktest(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours, exchangeExecution?: BacktestExchangeExecution): BacktestResult {
   const candles = prepareBacktestCandles(input, interval, asOf);
   assertBacktestFundingArchive(candles, interval, asOf, fundingSettlements, fundingIntervalHours);
   if (candles.length < 80) throw new InsufficientBacktestHistoryError("At least 80 completed candles are required to evaluate this strategy with a holdout window.");
@@ -497,8 +695,9 @@ export function runBacktest(symbol: string, interval: CandleInterval, input: Mar
   if (candles.at(-1)!.timestamp - candles[splitIndex].timestamp < 30 * day) throw new InsufficientBacktestHistoryError("This market’s completed candle history is too short to provide the required 30-day holdout. Choose a market or interval with more history.");
   const warmup = BACKTEST_PARAMETERS.slowWindow;
   if (candles[splitIndex - 1].timestamp - candles[warmup].timestamp < 30 * day) throw new InsufficientBacktestHistoryError("This market’s completed candle history is too short to provide the required 30-day training window after indicator warm-up. Choose a market or interval with more history.");
-  const train = measure(candles, fast, slow, warmup, splitIndex, interval, BACKTEST_PARAMETERS.feeBpsPerSide, BACKTEST_PARAMETERS.slippageBpsPerSide, signals, fundingSettlements);
-  const test = measure(candles, fast, slow, splitIndex, candles.length, interval, BACKTEST_PARAMETERS.feeBpsPerSide, BACKTEST_PARAMETERS.slippageBpsPerSide, signals, fundingSettlements);
+  const feeBpsPerSide = exchangeExecution ? exchangeFeeBps(exchangeExecution) : BACKTEST_PARAMETERS.feeBpsPerSide;
+  const train = measure(candles, fast, slow, warmup, splitIndex, interval, feeBpsPerSide, BACKTEST_PARAMETERS.slippageBpsPerSide, signals, fundingSettlements, exchangeExecution);
+  const test = measure(candles, fast, slow, splitIndex, candles.length, interval, feeBpsPerSide, BACKTEST_PARAMETERS.slippageBpsPerSide, signals, fundingSettlements, exchangeExecution);
   const trainingDays = (candles[splitIndex - 1].timestamp - candles[warmup].timestamp) / day;
   const holdoutDays = (candles.at(-1)!.timestamp - candles[splitIndex].timestamp) / day;
   const holdoutExcessReturnPct = test.totalReturnPct - test.buyAndHoldReturnPct;
@@ -513,7 +712,7 @@ export function runBacktest(symbol: string, interval: CandleInterval, input: Mar
     symbol,
     interval,
     strategyKey,
-    parameters: { ...BACKTEST_PARAMETERS, strategyLabel: ALPHA_STRATEGIES[strategyKey].label },
+    parameters: { ...BACKTEST_PARAMETERS, feeBpsPerSide, strategyLabel: ALPHA_STRATEGIES[strategyKey].label },
     train,
     test,
     dataStart: candles[0].timestamp,
@@ -525,12 +724,13 @@ export function runBacktest(symbol: string, interval: CandleInterval, input: Mar
   };
 }
 
-export function runWalkForward(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours): WalkForwardResult {
+export function runWalkForward(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours, exchangeExecution?: BacktestExchangeExecution): WalkForwardResult {
   const candles = prepareBacktestCandles(input, interval, asOf);
   assertBacktestFundingArchive(candles, interval, asOf, fundingSettlements, fundingIntervalHours);
   const fast = movingAverages(candles, BACKTEST_PARAMETERS.fastWindow);
   const slow = movingAverages(candles, BACKTEST_PARAMETERS.slowWindow);
   const signals = buildSignals(candles, strategyKey);
+  const feeBpsPerSide = exchangeExecution ? exchangeFeeBps(exchangeExecution) : BACKTEST_PARAMETERS.feeBpsPerSide;
   const warmup = BACKTEST_PARAMETERS.slowWindow;
   const foldSize = Math.floor((candles.length - warmup) / 4);
   if (foldSize < 60) throw new Error("Walk-forward validation needs at least 60 completed candles in each evaluation window.");
@@ -540,13 +740,13 @@ export function runWalkForward(symbol: string, interval: CandleInterval, input: 
     const testStart = firstTest + index * foldSize;
     const testEnd = index === 2 ? candles.length : testStart + foldSize;
     if (testStart - warmup < 60) throw new Error("Walk-forward validation needs at least 60 earlier candles before every evaluation window.");
-    folds.push({ index: index + 1, trainStart: candles[warmup].timestamp, testStart: candles[testStart].timestamp, testEnd: candles[testEnd - 1].timestamp, metrics: measure(candles, fast, slow, testStart, testEnd, interval, BACKTEST_PARAMETERS.feeBpsPerSide, BACKTEST_PARAMETERS.slippageBpsPerSide, signals, fundingSettlements) });
+    folds.push({ index: index + 1, trainStart: candles[warmup].timestamp, testStart: candles[testStart].timestamp, testEnd: candles[testEnd - 1].timestamp, metrics: measure(candles, fast, slow, testStart, testEnd, interval, feeBpsPerSide, BACKTEST_PARAMETERS.slippageBpsPerSide, signals, fundingSettlements, exchangeExecution) });
   }
   const meanReturnPct = folds.reduce((sum, fold) => sum + fold.metrics.totalReturnPct, 0) / folds.length;
   return { folds, meanReturnPct, positiveFolds: folds.filter((fold) => fold.metrics.totalReturnPct > 0).length, totalFolds: folds.length, evaluationStart: folds[0].testStart, evaluationEnd: folds.at(-1)!.testEnd };
 }
 
-export function runCostSensitivity(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours) {
+export function runCostSensitivity(symbol: string, interval: CandleInterval, input: MarketCandle[], asOf = Date.now(), strategyKey: StrategyKey = BACKTEST_STRATEGY, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours, exchangeExecution?: BacktestExchangeExecution) {
   const candles = prepareBacktestCandles(input, interval, asOf);
   assertBacktestFundingArchive(candles, interval, asOf, fundingSettlements, fundingIntervalHours);
   if (candles.length < 80) throw new Error("Cost sensitivity needs at least 80 completed candles.");
@@ -554,14 +754,20 @@ export function runCostSensitivity(symbol: string, interval: CandleInterval, inp
   const fast = movingAverages(candles, BACKTEST_PARAMETERS.fastWindow);
   const slow = movingAverages(candles, BACKTEST_PARAMETERS.slowWindow);
   const signals = buildSignals(candles, strategyKey);
-  return [
+  const baseFee = exchangeExecution ? exchangeFeeBps(exchangeExecution) : 10;
+  const scenarios = exchangeExecution ? [
+    { label: "Base · captured taker fee", feeBpsPerSide: baseFee, slippageBpsPerSide: 5 },
+    { label: "Elevated · 1.5× fee", feeBpsPerSide: baseFee * 1.5, slippageBpsPerSide: 10 },
+    { label: "Stress · 2.5× fee", feeBpsPerSide: baseFee * 2.5, slippageBpsPerSide: 25 },
+  ] : [
     { label: "Base", feeBpsPerSide: 10, slippageBpsPerSide: 5 },
     { label: "Elevated", feeBpsPerSide: 15, slippageBpsPerSide: 10 },
     { label: "Stress", feeBpsPerSide: 25, slippageBpsPerSide: 25 },
-  ].map((scenario) => ({ ...scenario, returnPct: measure(candles, fast, slow, splitIndex, candles.length, interval, scenario.feeBpsPerSide, scenario.slippageBpsPerSide, signals, fundingSettlements).totalReturnPct }));
+  ];
+  return scenarios.map(scenario => ({ ...scenario, returnPct: measure(candles, fast, slow, splitIndex, candles.length, interval, scenario.feeBpsPerSide, scenario.slippageBpsPerSide, signals, fundingSettlements, exchangeExecution).totalReturnPct }));
 }
 
-export function runRandomEntryPlacebo(input: MarketCandle[], interval: CandleInterval, asOf: number, strategyKey: StrategyKey, strategyHoldoutReturnPct: number, simulations = 100, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours): RandomEntryPlacebo {
+export function runRandomEntryPlacebo(input: MarketCandle[], interval: CandleInterval, asOf: number, strategyKey: StrategyKey, strategyHoldoutReturnPct: number, simulations = 100, fundingSettlements?: BacktestFundingSettlement[], fundingIntervalHours?: BacktestFundingIntervalHours, exchangeExecution?: BacktestExchangeExecution): RandomEntryPlacebo {
   const candles = prepareBacktestCandles(input, interval, asOf);
   assertBacktestFundingArchive(candles, interval, asOf, fundingSettlements, fundingIntervalHours);
   if (candles.length < 80) throw new Error("Placebo comparison needs at least 80 completed candles.");
@@ -604,7 +810,8 @@ export function runRandomEntryPlacebo(input: MarketCandle[], interval: CandleInt
       if (held ? random() < trainingExitRatePerBar : random() < trainingEntryRatePerBar) held = !held;
       placeboSignals[i] = held;
     }
-    returns.push(measure(candles, fast, slow, splitIndex, candles.length, interval, BACKTEST_PARAMETERS.feeBpsPerSide, BACKTEST_PARAMETERS.slippageBpsPerSide, placeboSignals, fundingSettlements).totalReturnPct);
+    const feeBpsPerSide = exchangeExecution ? exchangeFeeBps(exchangeExecution) : BACKTEST_PARAMETERS.feeBpsPerSide;
+    returns.push(measure(candles, fast, slow, splitIndex, candles.length, interval, feeBpsPerSide, BACKTEST_PARAMETERS.slippageBpsPerSide, placeboSignals, fundingSettlements, exchangeExecution).totalReturnPct);
   }
   returns.sort((a, b) => a - b);
   const quantile = (p: number) => returns[Math.floor((returns.length - 1) * p)];

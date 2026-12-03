@@ -113,7 +113,10 @@ export type BitgetStockPerpContractCapture = {
   receivedAt: number;
 };
 export type BitgetFundingMark = { fundingTimestamp: number; candleTimestamp: number; close: number };
-export type BitgetHistoricalFundingMarkCapture = { marks: BitgetFundingMark[]; providerTimestamp: number; receivedAt: number };
+export type BitgetHistoricalMarkCandle = { timestamp: number; open: number; high: number; low: number; close: number };
+export type BitgetHistoricalFundingMarkCapture = { marks: BitgetFundingMark[]; candles: BitgetHistoricalMarkCandle[]; providerTimestamp: number; receivedAt: number };
+export type BitgetStockPerpPositionTier = { symbol: string; level: string; startUnit: string; endUnit: string; leverage: string; keepMarginRate: string };
+export type BitgetStockPerpPositionTierCapture = { tiers: BitgetStockPerpPositionTier[]; providerTimestamp: number; receivedAt: number };
 
 type RealityMarketState = {
   market: string;
@@ -309,16 +312,19 @@ export async function getBitgetStockPerpContractSpecification(symbol: string): P
   return { specification, providerTimestamp: body.requestTime!, receivedAt };
 }
 
-export async function getBitgetHistoricalFundingMarkPrices(symbol: string, settlements: MarketFundingSettlement[]): Promise<BitgetHistoricalFundingMarkCapture> {
+export async function getBitgetHistoricalFundingMarkPrices(symbol: string, settlements: MarketFundingSettlement[], includeCandlesFrom?: number, includeCandlesThrough?: number): Promise<BitgetHistoricalFundingMarkCapture> {
   const fourHours = 4 * 60 * 60 * 1000;
   const maxAge = 90 * 24 * 60 * 60 * 1000;
   const now = Date.now();
   if (!STOCK_PERP_UNIVERSE.includes(symbol as typeof STOCK_PERP_UNIVERSE[number]) || !settlements.length || settlements.length > 1000) throw new Error("Historical mark prices are available only for supported stock-perpetual funding settlements.");
   const ordered = [...settlements].sort((left, right) => left.timestamp - right.timestamp);
   if (ordered.some((item, index) => !Number.isSafeInteger(item.timestamp) || item.timestamp % fourHours !== 0 || (index > 0 && item.timestamp <= ordered[index - 1].timestamp))) throw new Error("The Bitget funding timestamps do not align with 4-hour mark candles.");
-  const firstCandle = ordered[0].timestamp - fourHours;
-  const lastCandle = ordered.at(-1)!.timestamp - fourHours;
-  if (firstCandle < now - maxAge || ordered.at(-1)!.timestamp > now || lastCandle < firstCandle) throw new Error("Historical mark prices are outside Bitget's supported 90-day archive window.");
+  const firstCandle = includeCandlesFrom ?? ordered[0].timestamp - fourHours;
+  const latestSettlementMark = ordered.at(-1)!.timestamp - fourHours;
+  const lastCandle = includeCandlesThrough ?? latestSettlementMark;
+  if (!Number.isSafeInteger(firstCandle) || firstCandle % fourHours !== 0 || firstCandle > ordered[0].timestamp - fourHours || firstCandle < now - maxAge
+    || !Number.isSafeInteger(lastCandle) || lastCandle % fourHours !== 0 || lastCandle < latestSettlementMark || lastCandle + fourHours > now || lastCandle < firstCandle
+    || ordered.at(-1)!.timestamp > now) throw new Error("Historical mark prices are outside Bitget's supported 90-day archive window.");
   const candles = new Map<number, { open: number; high: number; low: number; close: number }>();
   let providerTimestamp = 0;
   const pageIntervals = 200;
@@ -347,7 +353,36 @@ export async function getBitgetHistoricalFundingMarkPrices(symbol: string, settl
   });
   const receivedAt = Date.now();
   if (!providerTimestamp || providerTimestamp > receivedAt + 5_000 || receivedAt - providerTimestamp > 120_000) throw new Error("Bitget returned a stale historical mark-price capture.");
-  return { marks, providerTimestamp, receivedAt };
+  const markCandles = [...candles.entries()].sort(([left], [right]) => left - right).map(([timestamp, candle]) => ({ timestamp, ...candle }));
+  return { marks, candles: markCandles, providerTimestamp, receivedAt };
+}
+
+export async function getBitgetStockPerpPositionTiers(symbol: string): Promise<BitgetStockPerpPositionTierCapture> {
+  if (!STOCK_PERP_UNIVERSE.includes(symbol as typeof STOCK_PERP_UNIVERSE[number])) throw new Error("Position tiers are available only for supported Bitget stock perpetuals.");
+  const query = new URLSearchParams({ productType: "USDT-FUTURES", symbol });
+  const body = await fetchBitgetClassic<Array<Record<string, unknown>>>(`market/query-position-lever?${query}`);
+  const tiers = body.data.map((row): BitgetStockPerpPositionTier => {
+    if (!row || row.symbol !== symbol) throw new Error("Bitget returned a position tier for a different contract.");
+    const decimal = (value: unknown, label: string, { positive = false, max = Number.MAX_VALUE } = {}) => {
+      const raw = typeof value === "string" || typeof value === "number" ? String(value) : "";
+      const number = Number(raw);
+      if (!/^(?:\d+)(?:\.\d+)?$/.test(raw) || !Number.isFinite(number) || number < (positive ? Number.MIN_VALUE : 0) || number > max) throw new Error(`Bitget returned an invalid ${label} in the position tier.`);
+      return raw;
+    };
+    return {
+      symbol,
+      level: providerInteger(row.level, "position tier level", 100),
+      startUnit: decimal(row.startUnit, "position tier lower notional"),
+      endUnit: decimal(row.endUnit, "position tier upper notional", { positive: true }),
+      leverage: decimal(row.leverage, "position tier maximum leverage", { positive: true, max: 1000 }),
+      keepMarginRate: decimal(row.keepMarginRate, "maintenance margin rate", { positive: true, max: 1 }),
+    };
+  }).sort((left, right) => Number(left.level) - Number(right.level));
+  if (!tiers.length || tiers.some((tier, index) => Number(tier.level) !== index + 1 || Number(tier.endUnit) <= Number(tier.startUnit) || Number(tier.keepMarginRate) >= 1 || Number(tier.leverage) < 1
+    || (index === 0 ? Number(tier.startUnit) !== 0 : Number(tier.startUnit) !== Number(tiers[index - 1].endUnit)))) throw new Error("Bitget returned an incomplete or inconsistent position-tier schedule.");
+  const receivedAt = Date.now();
+  if (body.requestTime! > receivedAt + 5_000 || receivedAt - body.requestTime! > 120_000) throw new Error("Bitget returned stale position-tier data.");
+  return { tiers, providerTimestamp: body.requestTime!, receivedAt };
 }
 
 function getLogo(baseCoin: string, underlyingTicker: string | null, isReality: boolean): string | null {
