@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BACKTEST_PARAMETERS, buildSignals, parseBacktestReferenceBaselines, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward } from "../lib/backtest.ts";
+import { BACKTEST_PARAMETERS, BACKTEST_VARIANT_KEYS, buildSignals, createBacktestVariantLedger, parseBacktestVariantLedger, parseBacktestReferenceBaselines, runBacktest, runBacktestReferenceBaselines, runCostSensitivity, runRandomEntryPlacebo, runWalkForward } from "../lib/backtest.ts";
 import { backtestMetricsMatch } from "../lib/backtest-result-integrity.ts";
 
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
@@ -70,6 +70,22 @@ test("cash and fixed-exposure baselines use the exact holdout close window and b
   const invalidHoldout = [...candles];
   invalidHoldout[result.splitIndex] = { ...invalidHoldout[result.splitIndex], close: 0 };
   assert.throws(() => runBacktestReferenceBaselines(invalidHoldout, result.splitIndex), /finite, positive holdout close prices/);
+});
+
+test("fixed-rule ledger records all variants on one capture and rejects incomplete archives", () => {
+  const candles = fixture(540);
+  const evaluatedAt = candles.at(-1).timestamp + FOUR_HOURS;
+  const results = BACKTEST_VARIANT_KEYS.map(strategyKey => ({ strategyKey, result: runBacktest("RAAPLUSDT", "4H", candles, evaluatedAt, strategyKey) }));
+  const ledger = createBacktestVariantLedger(results, "rsi_reversion_v1");
+  assert.equal(ledger.variants.length, BACKTEST_VARIANT_KEYS.length);
+  assert.equal(ledger.selectedStrategyKey, "rsi_reversion_v1");
+  assert.deepEqual(ledger.variants.map(item => item.strategyKey), BACKTEST_VARIANT_KEYS);
+  assert.deepEqual(ledger.variants.map(item => item.selected), BACKTEST_VARIANT_KEYS.map(key => key === "rsi_reversion_v1"));
+  assert.equal(parseBacktestVariantLedger(ledger)?.selectedStrategyKey, "rsi_reversion_v1");
+  assert.equal(parseBacktestVariantLedger({ ...ledger, variants: ledger.variants.slice(1) }), null);
+  assert.equal(parseBacktestVariantLedger({ ...ledger, variants: ledger.variants.map(item => ({ ...item, selected: false })) }), null);
+  assert.equal(parseBacktestVariantLedger({ ...ledger, variants: ledger.variants.map((item, index) => index ? item : { ...item, holdout: { ...item.holdout, maxDrawdownPct: -1 } }) }), null);
+  assert.throws(() => createBacktestVariantLedger(results.slice(1), "rsi_reversion_v1"), /complete fixed-rule comparison/);
 });
 
 test("a deterministic replay matches its archived training and holdout metrics", () => {

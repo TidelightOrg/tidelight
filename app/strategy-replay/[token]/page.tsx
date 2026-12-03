@@ -7,6 +7,7 @@ import { summarizeBacktestTradeDistribution } from "@/lib/backtest-outcomes";
 import type { MarketCandle } from "@/lib/bitget-market";
 import { createClient } from "@/lib/supabase/server";
 import BacktestOutcomeSummary from "@/app/ui/backtest-outcome-summary";
+import BacktestVariantLedger from "@/app/ui/backtest-variant-ledger";
 import "./strategy-replay.css";
 
 export const dynamic = "force-dynamic";
@@ -91,6 +92,7 @@ export default async function StrategyReplayPage({ params }: { params: Promise<{
   <p className="strategy-replay-boundary">The fixed-allocation baseline allocates half of starting equity to a long position at the first holdout close and exits at the last close, with the configured fee and slippage charged on both sides.</p>
 </section>
 <BacktestOutcomeSummary distribution={tradeOutcomeDistribution} />
+<BacktestVariantLedger value={replayParameters.variantLedger} />
 <section className="strategy-replay-section">
   <span>REPRODUCIBILITY · {reproducibilityLabel}</span>
   <h2>Recreate the evidence.</h2>

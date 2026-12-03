@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-test("live, private, and public replays use the same bounded holdout trade distribution", async () => {
+test("live, private, and public replays use shared outcome summaries and selection context", async () => {
   const [live, saved, replay, component] = await Promise.all([
     readFile(new URL("../app/ui/strategy-lab.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/strategies/runs/[runId]/page.tsx", import.meta.url), "utf8"),
@@ -18,4 +18,7 @@ test("live, private, and public replays use the same bounded holdout trade distr
   assert.match(component, /Observed 5th–95th percentile/);
   assert.match(component, /not a confidence interval or forecast/);
   assert.match(component, /no complete, valid trade ledger/);
+  assert.match(live, /BacktestVariantLedger value=\{display\.parameters\.variantLedger\}/);
+  assert.match(saved, /BacktestVariantLedger value=\{parameters\.variantLedger\}/);
+  assert.match(replay, /BacktestVariantLedger value=\{replayParameters\.variantLedger\}/);
 });

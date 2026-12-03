@@ -63,9 +63,67 @@ export type WalkForwardResult = { folds: WalkForwardFold[]; meanReturnPct: numbe
 export type RandomEntryPlacebo = { version: 4; initialState: "training_long_occupancy" | "training_cash_occupancy" | "randomized_from_stationary_occupancy"; simulations: number; seed: number; trainingEntryRatePerBar: number; trainingExitRatePerBar: number; medianReturnPct: number; p05ReturnPct: number; p95ReturnPct: number; beatsStrategyPct: number };
 export type BacktestReferenceBaseline = { version: 1; allocationPct: 0 | 50; returnPct: number; maxDrawdownPct: number; endingEquity: number; grossTurnoverPct: number };
 export type BacktestReferenceBaselines = { cash: BacktestReferenceBaseline & { allocationPct: 0 }; fixedExposure: BacktestReferenceBaseline & { allocationPct: 50 } };
+export type BacktestVariantMetrics = { totalReturnPct: number; maxDrawdownPct: number; sharpeRatio: number | null; trades: number; winRatePct: number | null };
+export const BACKTEST_VARIANT_CATALOG = "alpha-strategies-v1" as const;
+export const BACKTEST_VARIANT_KEYS: readonly StrategyKey[] = ["sma_trend_v1", "rsi_reversion_v1", "channel_breakout_v1", "weekend_drift_v1", "trend_pullback_v1", "semi_breakout_v1"];
+export type BacktestVariantLedger = {
+  version: 1;
+  catalog: typeof BACKTEST_VARIANT_CATALOG;
+  selectedStrategyKey: StrategyKey;
+  variants: Array<{ strategyKey: StrategyKey; label: string; selected: boolean; training: BacktestVariantMetrics; holdout: BacktestVariantMetrics }>;
+};
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function variantMetrics(metrics: BacktestMetrics): BacktestVariantMetrics {
+  return { totalReturnPct: metrics.totalReturnPct, maxDrawdownPct: metrics.maxDrawdownPct, sharpeRatio: metrics.sharpeRatio, trades: metrics.trades, winRatePct: metrics.winRatePct };
+}
+
+export function createBacktestVariantLedger(results: Array<{ strategyKey: StrategyKey; result: BacktestResult }>, selectedStrategyKey: StrategyKey): BacktestVariantLedger {
+  const byKey = new Map(results.map(item => [item.strategyKey, item.result]));
+  if (results.length !== BACKTEST_VARIANT_KEYS.length || byKey.size !== BACKTEST_VARIANT_KEYS.length || BACKTEST_VARIANT_KEYS.some(key => !byKey.has(key)) || !BACKTEST_VARIANT_KEYS.includes(selectedStrategyKey)) {
+    throw new Error("A complete fixed-rule comparison is required for this backtest run.");
+  }
+  return {
+    version: 1,
+    catalog: BACKTEST_VARIANT_CATALOG,
+    selectedStrategyKey,
+    variants: BACKTEST_VARIANT_KEYS.map(strategyKey => {
+      const result = byKey.get(strategyKey)!;
+      return { strategyKey, label: ALPHA_STRATEGIES[strategyKey].label, selected: strategyKey === selectedStrategyKey, training: variantMetrics(result.train), holdout: variantMetrics(result.test) };
+    }),
+  };
+}
+
+function parseVariantMetrics(value: unknown): BacktestVariantMetrics | null {
+  const metrics = record(value);
+  if (!metrics || Object.keys(metrics).length !== 5 || !["totalReturnPct", "maxDrawdownPct", "sharpeRatio", "trades", "winRatePct"].every(key => Object.hasOwn(metrics, key))) return null;
+  if (typeof metrics.totalReturnPct !== "number" || !Number.isFinite(metrics.totalReturnPct)
+    || typeof metrics.maxDrawdownPct !== "number" || !Number.isFinite(metrics.maxDrawdownPct) || metrics.maxDrawdownPct < 0
+    || (metrics.sharpeRatio !== null && (typeof metrics.sharpeRatio !== "number" || !Number.isFinite(metrics.sharpeRatio)))
+    || !Number.isSafeInteger(metrics.trades) || (metrics.trades as number) < 0 || (metrics.trades as number) > 1000
+    || (metrics.winRatePct !== null && (typeof metrics.winRatePct !== "number" || !Number.isFinite(metrics.winRatePct) || metrics.winRatePct < 0 || metrics.winRatePct > 100))) return null;
+  return { totalReturnPct: metrics.totalReturnPct, maxDrawdownPct: metrics.maxDrawdownPct, sharpeRatio: metrics.sharpeRatio as number | null, trades: metrics.trades as number, winRatePct: metrics.winRatePct as number | null };
+}
+
+export function parseBacktestVariantLedger(value: unknown): BacktestVariantLedger | null {
+  const ledger = record(value);
+  if (!ledger || Object.keys(ledger).length !== 4 || ledger.version !== 1 || ledger.catalog !== BACKTEST_VARIANT_CATALOG
+    || typeof ledger.selectedStrategyKey !== "string" || !BACKTEST_VARIANT_KEYS.includes(ledger.selectedStrategyKey as StrategyKey)
+    || !Array.isArray(ledger.variants) || ledger.variants.length !== BACKTEST_VARIANT_KEYS.length) return null;
+  const variants: BacktestVariantLedger["variants"] = [];
+  for (const [index, value] of ledger.variants.entries()) {
+    const item = record(value);
+    const expectedKey = BACKTEST_VARIANT_KEYS[index];
+    const training = item ? parseVariantMetrics(item.training) : null;
+    const holdout = item ? parseVariantMetrics(item.holdout) : null;
+    if (!item || Object.keys(item).length !== 5 || item.strategyKey !== expectedKey || typeof item.label !== "string" || !item.label.trim() || item.label.length > 120
+      || item.selected !== (item.strategyKey === ledger.selectedStrategyKey) || !training || !holdout) return null;
+    variants.push({ strategyKey: expectedKey, label: item.label, selected: item.selected as boolean, training, holdout });
+  }
+  return { version: 1, catalog: BACKTEST_VARIANT_CATALOG, selectedStrategyKey: ledger.selectedStrategyKey as StrategyKey, variants };
 }
 
 export function parseBacktestReferenceBaselines(value: unknown): BacktestReferenceBaselines | null {
