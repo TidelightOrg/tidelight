@@ -53,6 +53,15 @@ export type InstrumentFreshness = {
   futureSkewMs: number;
   status: InstrumentFreshnessStatus;
 };
+export type InstrumentFreshnessSummary = {
+  state: "fresh" | "partial" | "stale" | "unverified";
+  total: number;
+  fresh: number;
+  stale: number;
+  unverified: number;
+  newestAgeMs: number | null;
+  oldestAgeMs: number | null;
+};
 
 export function isCanonicalInstrumentSymbol(kind: CanonicalInstrumentKind, symbol: string) {
   return INSTRUMENT_SYMBOL_PATTERNS[kind].test(symbol);
@@ -114,4 +123,35 @@ export function describeInstrumentFreshness(input: {
       ? "fresh"
       : "stale";
   return { providerTimestampMs, evaluatedAtMs, staleAfterMs, futureSkewMs, status };
+}
+
+export function summarizeInstrumentFreshness(
+  providerTimestampsMs: readonly (number | null | undefined)[],
+  evaluatedAtMs: number,
+  staleAfterMs = MARKET_QUOTE_STALE_AFTER_MS,
+  futureSkewMs = MARKET_QUOTE_FUTURE_SKEW_MS,
+): InstrumentFreshnessSummary {
+  let fresh = 0;
+  let stale = 0;
+  let unverified = 0;
+  let newestAgeMs: number | null = null;
+  let oldestAgeMs: number | null = null;
+
+  for (const providerTimestampMs of providerTimestampsMs) {
+    const freshness = describeInstrumentFreshness({ providerTimestampMs: providerTimestampMs ?? null, evaluatedAtMs, staleAfterMs, futureSkewMs });
+    if (freshness.status === "unverified" || freshness.providerTimestampMs === null) {
+      unverified += 1;
+      continue;
+    }
+    const ageMs = Math.max(0, evaluatedAtMs - freshness.providerTimestampMs);
+    newestAgeMs = newestAgeMs === null ? ageMs : Math.min(newestAgeMs, ageMs);
+    oldestAgeMs = oldestAgeMs === null ? ageMs : Math.max(oldestAgeMs, ageMs);
+    if (freshness.status === "fresh") fresh += 1;
+    else stale += 1;
+  }
+
+  const state = fresh > 0
+    ? stale > 0 || unverified > 0 ? "partial" : "fresh"
+    : stale > 0 ? "stale" : "unverified";
+  return { state, total: providerTimestampsMs.length, fresh, stale, unverified, newestAgeMs, oldestAgeMs };
 }
