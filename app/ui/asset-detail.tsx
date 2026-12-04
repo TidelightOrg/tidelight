@@ -7,6 +7,7 @@ import type { CandleInterval, MarketAsset, MarketCandle } from "@/lib/bitget-mar
 import type { CompanyResearch } from "@/lib/sec-fundamentals";
 import MarketSessionIndicator from "@/app/ui/market-session-indicator";
 import ChartShareButton from "@/app/ui/chart-share-button";
+import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 
 type Interval = CandleInterval;
 type Payload = { asset: MarketAsset };
@@ -15,7 +16,6 @@ type ResearchPayload = { status: "available" | "unsupported" | "unavailable"; re
 type ViewTab = "chart" | "company" | "financials";
 
 const intervals: { value: Interval; label: string }[] = [{ value: "1H", label: "1H" }, { value: "4H", label: "4H" }, { value: "1D", label: "1D" }];
-const dialogFocusableSelector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 const numberFmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 function money(value: number | null, maxDecimals = 4) {
   if (value === null) return "—";
@@ -83,50 +83,11 @@ export default function AssetDetail({ symbol }: { symbol: string }) {
   const [error, setError] = useState(""), [chartError, setChartError] = useState(""), [logoFailed, setLogoFailed] = useState(false);
   const [tab, setTab] = useState<ViewTab>("chart"), [research, setResearch] = useState<ResearchPayload | null>(null), [annual, setAnnual] = useState(false), [sessionOpen, setSessionOpen] = useState(false);
   const sessionDialogRef = useRef<HTMLElement>(null), sessionCloseRef = useRef<HTMLButtonElement>(null), sessionReturnFocusRef = useRef<HTMLElement | null>(null);
+  useModalKeyboard({ open: sessionOpen, dialogRef: sessionDialogRef, initialFocusRef: sessionCloseRef, returnFocusRef: sessionReturnFocusRef, onEscape: () => setSessionOpen(false) });
 
   useEffect(() => { let active = true; void fetch(`/api/market/assets/${encodeURIComponent(symbol)}`).then(async (response) => { const body = await response.json() as Payload & { error?: string }; if (!response.ok) throw new Error(body.error ?? "Market details unavailable"); if (active) { setAsset(body.asset); setError(""); } }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Market details unavailable"); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [symbol]);
   useEffect(() => { let active = true; void fetch(`/api/market/assets/${encodeURIComponent(symbol)}/candles?interval=${interval}`).then(async (response) => { const body = await response.json() as CandlePayload; if (!response.ok) throw new Error(body.error ?? "Bitget candle history unavailable"); if (active) { setCandles(body.candles); setChartError(""); } }).catch((cause: unknown) => { if (active) { setCandles([]); setChartError(cause instanceof Error ? cause.message : "Bitget candle history unavailable"); } }).finally(() => { if (active) setLoadedChartKey(`${symbol}:${interval}`); }); return () => { active = false; }; }, [symbol, interval]);
   useEffect(() => { if (!asset || asset.kind !== "rtoken" || tab === "chart" || research) return; let active = true; void fetch(`/api/market/assets/${encodeURIComponent(symbol)}/fundamentals`).then(async (response) => { const body = await response.json() as ResearchPayload; if (active) setResearch(body); }).catch(() => { if (active) setResearch({ status: "unavailable" }); }); return () => { active = false; }; }, [asset, symbol, tab, research]);
-  useEffect(() => {
-    if (!sessionOpen) {
-      if (sessionReturnFocusRef.current?.isConnected) sessionReturnFocusRef.current.focus();
-      sessionReturnFocusRef.current = null;
-      return;
-    }
-    if (!sessionDialogRef.current) return;
-    sessionCloseRef.current?.focus();
-    function handleSessionDialogKeys(event: KeyboardEvent) {
-      const dialog = sessionDialogRef.current;
-      if (!dialog) return;
-      const eventDialog = event.target instanceof Element
-        ? event.target.closest('[role="dialog"][aria-modal="true"]')
-        : null;
-      if (eventDialog && eventDialog !== dialog) return;
-      if (event.key === "Escape") { setSessionOpen(false); return; }
-      if (event.key !== "Tab") return;
-
-      const focusable = [...dialog.querySelectorAll<HTMLElement>(dialogFocusableSelector)]
-        .filter((element) => element.getClientRects().length > 0);
-      if (!focusable.length) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const activeElement = document.activeElement;
-      const isOutsideDialog = !dialog.contains(activeElement);
-      if (event.shiftKey && (activeElement === first || activeElement === dialog || isOutsideDialog)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (activeElement === last || activeElement === dialog || isOutsideDialog)) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-    window.addEventListener("keydown", handleSessionDialogKeys);
-    return () => window.removeEventListener("keydown", handleSessionDialogKeys);
-  }, [sessionOpen]);
   function openSessionDetails() {
     sessionReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setSessionOpen(true);
