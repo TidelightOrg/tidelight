@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 
 const componentOptions = ["Tidelight app","Developer docs","Package directory","REST API","Research job API","MCP server metadata","npm registry","Python package registry","Application database","Research job processing","Scheduled paper analysis","Webhook delivery","Email delivery"];
 
@@ -8,34 +9,13 @@ export function StatusActions() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    if (open) {
-      wasOpen.current = true;
-      closeRef.current?.focus();
-      const dismiss = (event: KeyboardEvent) => {
-        if (event.key === "Escape") { setOpen(false); return; }
-        if (event.key !== "Tab") return;
-        const focusable = dialogRef.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])');
-        if (!focusable?.length) { event.preventDefault(); return; }
-        const first = focusable[0], last = focusable[focusable.length - 1];
-        if (event.shiftKey && (document.activeElement === first || !dialogRef.current?.contains(document.activeElement))) {
-          event.preventDefault(); last.focus();
-        } else if (!event.shiftKey && (document.activeElement === last || !dialogRef.current?.contains(document.activeElement))) {
-          event.preventDefault(); first.focus();
-        }
-      };
-      window.addEventListener("keydown", dismiss);
-      return () => window.removeEventListener("keydown", dismiss);
-    }
-    if (wasOpen.current) { wasOpen.current = false; triggerRef.current?.focus(); }
-  }, [open]);
   const [tab, setTab] = useState<"email"|"feeds"|"slack">("email");
   const [email, setEmail] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  useModalKeyboard({ open, dialogRef, initialFocusRef: closeRef, returnFocusRef: triggerRef, onEscape: () => setOpen(false) });
 
   async function subscribe(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
@@ -50,12 +30,12 @@ export function StatusActions() {
 
   const rss = typeof window !== "undefined" ? window.location.origin + "/feed.rss" : "/feed.rss";
   const atom = typeof window !== "undefined" ? window.location.origin + "/feed.atom" : "/feed.atom";
-  if (!open) return <div className="tic-status-actions">
+  return <>
+  <div className="tic-status-actions" aria-hidden={open || undefined} inert={open}>
     <a href="https://tidelight.app/developers/support?ecosystem=tidelight&new=incident" className="tic-status-report">Report a problem</a>
     <button ref={triggerRef} type="button" className="tic-status-subscribe" onClick={() => setOpen(true)}>Subscribe to updates</button>
-  </div>;
-
-  return <div className="tic-status-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
+  </div>
+  {open ? <div className="tic-status-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
     <section ref={dialogRef} className="tic-status-modal" role="dialog" aria-modal="true" aria-labelledby="status-subscribe-title">
       <header><h2 id="status-subscribe-title">Subscribe to updates</h2><button ref={closeRef} type="button" aria-label="Close" onClick={() => setOpen(false)}>×</button></header>
       <div className="tic-status-tabs" role="tablist" aria-label="Notification method">
@@ -71,5 +51,6 @@ export function StatusActions() {
         <footer><button type="submit" disabled={busy}>{busy ? "Sending…" : "Subscribe"}</button></footer>
       </form> : tab === "feeds" ? <div className="tic-status-feed-links"><p>Follow Tidelight incident updates in any RSS or Atom reader.</p><label>RSS feed<input readOnly value={rss} onFocus={e=>e.currentTarget.select()}/></label><label>Atom feed<input readOnly value={atom} onFocus={e=>e.currentTarget.select()}/></label></div> : <div className="tic-status-feed-links"><p>In your Slack channel, add the RSS app and run:</p><code>/feed subscribe {rss}</code><p>Slack will post new and resolved incident updates to that channel. You can also use the RSS URL in any compatible feed integration, including Telegram RSS bots.</p></div>}
     </section>
-  </div>;
+  </div> : null}
+  </>;
 }
