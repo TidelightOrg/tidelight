@@ -13,6 +13,8 @@ test("shared Futures sheets use the common modal keyboard controller", async () 
   assert.ok(keyboard.indexOf("if (eventDialog && eventDialog !== dialog) return") < keyboard.indexOf('event.key === "Escape"'));
   assert.match(keyboard, /if \(event\.key !== "Tab"\) return/);
   assert.match(keyboard, /last\.focus\(\)[\s\S]*first\.focus\(\)/);
-  assert.match(keyboard, /previouslyFocused\?\.isConnected\) previouslyFocused\.focus\(\)/);
+  assert.match(keyboard, /const requestedReturnTarget = returnFocusRef\?\.current \?\? null/);
+  assert.match(keyboard, /const returnTarget = requestedReturnTarget\?\.isConnected \? requestedReturnTarget : previouslyFocused/);
+  assert.match(keyboard, /returnTarget\?\.isConnected\) returnTarget\.focus\(\)/);
   assert.match(keyboard, /document\.body\.style\.overflow = previousOverflow/);
 });

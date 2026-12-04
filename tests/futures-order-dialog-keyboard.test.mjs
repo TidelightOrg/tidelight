@@ -12,7 +12,9 @@ test("futures confirmations contain focus and return it after close", async () =
 
   assert.match(keyboard, /closeOnEscapeRef\.current/);
   assert.match(keyboard, /initialFocusRef\?\.current/);
-  assert.match(keyboard, /previouslyFocused\?\.isConnected\) previouslyFocused\.focus\(\)/);
+  assert.match(keyboard, /const requestedReturnTarget = returnFocusRef\?\.current \?\? null/);
+  assert.match(keyboard, /const returnTarget = requestedReturnTarget\?\.isConnected \? requestedReturnTarget : previouslyFocused/);
+  assert.match(keyboard, /returnTarget\?\.isConnected\) returnTarget\.focus\(\)/);
   assert.match(station, /useModalKeyboard\(\{open:action!==null,dialogRef:liveOrderDialogRef,initialFocusRef:liveOrderCloseRef,onEscape:closeLiveOrder,closeOnEscape:!busy\}\)/);
   assert.match(station, /useModalKeyboard\(\{open:termsOpen,dialogRef:liveTermsDialogRef,initialFocusRef:liveTermsCloseRef,onEscape:/);
   assert.match(station, /useModalKeyboard\(\{open:paperConfirmation!==null,dialogRef:paperConfirmationDialogRef,initialFocusRef:paperConfirmationCloseRef,onEscape:closePaperConfirmation\}\)/);

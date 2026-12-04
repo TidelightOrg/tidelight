@@ -6,11 +6,12 @@ type ModalKeyboardOptions = {
   open: boolean;
   dialogRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   onEscape: () => void;
   closeOnEscape?: boolean;
 };
 
-export function useModalKeyboard({ open, dialogRef, initialFocusRef, onEscape, closeOnEscape = true }: ModalKeyboardOptions) {
+export function useModalKeyboard({ open, dialogRef, initialFocusRef, returnFocusRef, onEscape, closeOnEscape = true }: ModalKeyboardOptions) {
   const onEscapeRef = useRef(onEscape);
   const closeOnEscapeRef = useRef(closeOnEscape);
   useEffect(() => {
@@ -25,6 +26,7 @@ export function useModalKeyboard({ open, dialogRef, initialFocusRef, onEscape, c
 
     const previousOverflow = document.body.style.overflow;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const requestedReturnTarget = returnFocusRef?.current ?? null;
     document.body.style.overflow = "hidden";
     (initialFocusRef?.current ?? dialog).focus();
 
@@ -65,7 +67,8 @@ export function useModalKeyboard({ open, dialogRef, initialFocusRef, onEscape, c
     return () => {
       window.removeEventListener("keydown", handleModalKeys);
       document.body.style.overflow = previousOverflow;
-      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+      const returnTarget = requestedReturnTarget?.isConnected ? requestedReturnTarget : previouslyFocused;
+      if (returnTarget?.isConnected) returnTarget.focus();
     };
-  }, [dialogRef, initialFocusRef, open]);
+  }, [dialogRef, initialFocusRef, open, returnFocusRef]);
 }
