@@ -18,7 +18,15 @@
 
 **Plain-language evidence labels · PR #679 · 4 December 2026.** Merged and deployed. Simple results replace model-confidence percentages and jargon with “Supports,” “Challenges,” and “Context,” explain that stance labels are AI interpretations rather than fact checks, and offer a next step when no quote matches. Full retains detailed evidence metadata. Production deployment and health evidence is recorded in [`CODEX_HANDOFF.md`](CODEX_HANDOFF.md).
 
-**Readable Simple research typography · PR #680 in progress · 4 December 2026.** Increase paragraph and source-entry text sizes and minimum touch target heights only in the existing Simple research hero, dialog, and results. Keep Full mode’s compact design and existing routes, workflows, and data unchanged. This builds on the owner-confirmed user-session milestone through a code-level readability correction; it does not restart user sessions or add another onboarding path.
+**Readable Simple research typography · PR #680 · 4 December 2026.** Merged and deployed. Simple research uses larger text and minimum touch target heights for its existing hero, source dialog, and results while Full mode keeps its compact design. Deployment details are in [`CODEX_HANDOFF.md`](CODEX_HANDOFF.md).
+
+**Simple/Full terminology · PR #681 · 4 December 2026.** Merged and deployed. Research help and errors use the visible Simple/Full terms and explain supported sources and the next step in plain language, with Simplified Chinese translations.
+
+**Simple source step · PR #682 · 4 December 2026.** Merged and deployed. The primary action says “Choose a source to read,” matching the screen that opens.
+
+**Company scope guard · PR #683 · 4 December 2026.** Merged and deployed. Simple research preselects an unambiguous company mentioned in the question and flags mismatched or multi-company questions before opening source selection.
+
+**Research correction and keyboard access · PR #684 in progress · 4 December 2026.** The company selector clears the prior scope warning after correction. The source dialog traps keyboard focus, closes with Escape, and returns focus to its opener. Local checks pass; production verification follows merge.
 
 **Exchange-aware Strategy Lab v4 · PR #670 · 3 December 2026.** The v4 execution model is merged and live on production commit `16570d39bd38`. Vercel reports deployment `dpl_4U1BcReGLUvNZreeV6e7AcQNT23b` READY; live health reports 3,582/3,582 fresh spot quotes and 34/34 fresh stock-perpetual quotes. Review fixes cap loss at posted isolated collateral and check the historical mark low against maintenance margin. The next proposed historical-terms layer is source-blocked: Bitget's [official instruments API](https://www.bitget.com/docs/catalog/market-market-data/market-instruments) documents current settings, not time-indexed changes to contract specifications, fees, or maintenance tiers. V4 therefore continues to label current fee/tier captures as current snapshots applied to historical candles. Do not infer or fabricate a historical schedule; resume this layer only with an authorized source that provides effective timestamps and coverage. Full test, typecheck, lint, build, and production verification detail is in [`CODEX_HANDOFF.md`](CODEX_HANDOFF.md).
 

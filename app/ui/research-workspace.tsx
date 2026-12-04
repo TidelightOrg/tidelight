@@ -36,6 +36,8 @@ const suggestions = [
   "Compare Tesla and Nvidia exposure to this week’s macro events.",
 ];
 
+const dialogFocusableSelector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
 function readResearchDraftFromSession() {
   try {
     const stored = window.sessionStorage.getItem(RESEARCH_DRAFT_STORAGE_KEY);
@@ -80,7 +82,9 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const focusReturnRef = useRef<HTMLElement | null>(null);
   const sourceStarters = getResearchSourceStarters(briefQuestion || question, company);
   const companyContext = mode === "mini" || initialCompany ? ` for ${company} (${researchCompanies[company]})` : "";
   const questionMaxLength = 500 - companyContext.length;
@@ -107,13 +111,44 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   }, [briefQuestion, company, question, resumedDraft, sources]);
 
   useEffect(() => {
-    if (!briefQuestion) return;
-    closeButtonRef.current?.focus();
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setBriefQuestion("");
+    if (!briefQuestion) {
+      if (focusReturnRef.current?.isConnected) focusReturnRef.current.focus();
+      focusReturnRef.current = null;
+      return;
     }
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
+    closeButtonRef.current?.focus();
+    function handleDialogKeys(event: KeyboardEvent) {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const eventDialog = event.target instanceof Element
+        ? event.target.closest('[role="dialog"][aria-modal="true"]')
+        : null;
+      if (eventDialog && eventDialog !== dialog) return;
+      if (event.key === "Escape") setBriefQuestion("");
+      if (event.key !== "Tab") return;
+
+      const focusable = [...dialog.querySelectorAll<HTMLElement>(dialogFocusableSelector)]
+        .filter((element) => element.getClientRects().length > 0);
+      if (!focusable.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+      const isOutsideDialog = !dialog.contains(activeElement);
+      if (event.shiftKey && (activeElement === first || activeElement === dialog || isOutsideDialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (activeElement === last || activeElement === dialog || isOutsideDialog)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    window.addEventListener("keydown", handleDialogKeys);
+    return () => window.removeEventListener("keydown", handleDialogKeys);
   }, [briefQuestion]);
 
   function openBrief(nextQuestion = question) {
@@ -142,6 +177,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
     setError("");
     setBrief(null);
     setSources([{ title: "", url: "", excerpt: "" }]);
+    focusReturnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     startTransition(() => setBriefQuestion(scopedQuestion));
   }
 
@@ -190,7 +226,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
           <div className="hero-kicker"><span className="sparkle"><TidelightAnimatedMark /></span> {mode === "mini" ? "A SIMPLE, SOURCE-BASED ANSWER" : "YOUR AFTER-HOURS RESEARCH DESK"} <span className="demo-pill">{mode === "mini" ? "SIMPLE" : "SOURCE-BOUNDED"}</span></div>
           <h2 id="research-title">{mode === "mini" ? <>Understand the story<br /><em>around one company.</em></> : <>Follow the story<br /><em>before the bell.</em></>}</h2>
           <p className="hero-description">{mode === "mini" ? "Choose a company, ask a question, and add a public source link. We’ll read it and show what supports the answer." : "Ask about a market event, then add source passages to build a quote-checked brief with counter-evidence and next checks."}</p>
-          {mode === "mini" ? <label className="mini-company-select">COMPANY<select aria-label="Choose a company" value={company} onChange={(event) => setCompany(event.target.value as ResearchTicker)}><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="MSFT">Microsoft · MSFT</option><option value="AMZN">Amazon · AMZN</option><option value="AAPL">Apple · AAPL</option></select></label> : null}
+          {mode === "mini" ? <label className="mini-company-select">COMPANY<select aria-label="Choose a company" value={company} onChange={(event) => { setCompany(event.target.value as ResearchTicker); setError(""); }}><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="MSFT">Microsoft · MSFT</option><option value="AMZN">Amazon · AMZN</option><option value="AAPL">Apple · AAPL</option></select></label> : null}
           <form className="research-form" onSubmit={(event) => { event.preventDefault(); openBrief(); }}>
             <label className="sr-only" htmlFor="research-question">Ask a research question</label>
             <span className="prompt-mark">↳</span><input id="research-question" type="text" maxLength={questionMaxLength} value={question} onChange={(event) => { setQuestion(event.target.value); setError(""); }} placeholder={mode === "mini" ? "What does this news mean for the company?" : "What could this weekend’s chip restrictions mean for NVDA?"} autoComplete="off" />{question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { setQuestion(""); setError(""); }}>×</button> : null}
@@ -205,7 +241,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
       </section>
 
       {briefQuestion ? <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setBriefQuestion(""); }}>
-        <section className={`brief-dialog${mode === "mini" ? " mini-research-dialog" : ""}`} role="dialog" aria-modal="true" aria-labelledby="brief-title">
+        <section ref={dialogRef} tabIndex={-1} className={`brief-dialog${mode === "mini" ? " mini-research-dialog" : ""}`} role="dialog" aria-modal="true" aria-labelledby="brief-title">
           <button ref={closeButtonRef} className="dialog-close" aria-label="Close research brief" onClick={() => setBriefQuestion("")}>×</button>
           <div className="dialog-kicker"><span className="pulse-dot" /> TIDELIGHT RESEARCH NOTE <span className="demo-pill">SOURCE-BOUNDED</span></div>
           <h2 id="brief-title">{briefQuestion}</h2>

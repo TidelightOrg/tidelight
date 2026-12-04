@@ -23,6 +23,12 @@ test("the Simple research button names the source-selection step and is translat
   assert.equal(typeof translations["Your question mentions {mentioned} ({mentionedTicker}), but {selected} ({selectedTicker}) is selected. Choose the matching company above or edit your question."], "string");
 });
 
+test("changing the selected company clears a previous question-scope error", async () => {
+  const workspace = await readFile(new URL("../app/ui/research-workspace.tsx", import.meta.url), "utf8");
+
+  assert.match(workspace, /<select aria-label="Choose a company" value=\{company\} onChange=\{\(event\) => \{ setCompany\(event\.target\.value as ResearchTicker\); setError\(""\); \}\}/);
+});
+
 test("research questions detect supported company names and whole tickers", () => {
   assert.deepEqual(researchCompaniesMentioned("What did Apple announce after NVIDIA earnings?"), ["AAPL", "NVDA"]);
   assert.deepEqual(researchCompaniesMentioned("What changed for msft?"), ["MSFT"]);
