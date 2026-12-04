@@ -580,8 +580,6 @@
   color:transparent;
 }
 .agent-flow-page .flow-form{margin-top:29px;gap:10px}
-.agent-flow-page .flow-question-help{margin:-2px 0 0;color:var(--muted);font:13px/1.5 var(--font)}
-.agent-flow-page .flow-hero-active .flow-question-help{display:none}
 .agent-flow-page .flow-form>label{color:var(--muted);letter-spacing:.11em}
 .agent-flow-page .flow-form-row{
   gap:10px;

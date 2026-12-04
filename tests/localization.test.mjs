@@ -43,9 +43,10 @@ test("plain-language research entry has Simplified Chinese coverage", async () =
   const desk = await readFile(new URL("app/ui/agent-flow-desk.tsx", root), "utf8");
   const prompt = "Ask about company news or a market event. Tidelight gathers public reporting and available market information, then shows what it found and what is still unclear.";
   const placeholder = "For example: What changed after NVIDIA’s latest earnings?";
-  const deskControls = ["Find out ↗", "What would you like to understand?", "Use your own words. Research shows sources and does not place an order.", "Suggested questions", "Shared replays"];
+  const deskControls = ["Find out ↗", "What would you like to understand?", "Suggested questions", "Shared replays"];
   assert.ok(desk.includes(prompt), "Research page should explain the workflow in plain language");
   assert.ok(desk.includes(placeholder), "Research prompt should provide a familiar example");
+  assert.ok(!desk.includes("flow-question-help"), "The prompt should stay clear without another helper paragraph");
   for (const key of [prompt, placeholder, "TIDELIGHT / ASK A QUESTION", "Ask a question.", "Follow the sources.", "Searching…", ...deskControls]) {
     assert.equal(typeof translations[key], "string", `Missing Simplified Chinese entry for ${key}`);
   }
@@ -79,6 +80,12 @@ test("the getting-started guide gives a direct sample and keeps advanced tools o
   assert.ok(flow.includes("const initialQuestion = question || q || \"\";"));
   assert.ok(guide.includes('href: "/strategies"'));
   assert.ok(guide.includes('href: "/nightwatch"'));
+  for (const [label, body] of [
+    ["Sources:", "Links show where information came from. Check the original because a source may be incomplete or wrong."],
+    ["Prices:", "Market data can be delayed or unavailable. Check the time shown beside it."],
+    ["Historical tests:", "Past results depend on the data and settings. They do not tell you what will happen next."],
+    ["Nightwatch:", "It records simulated decisions. It does not send real orders."],
+  ]) assert.ok(guide.includes(`<p><b>${label}</b> ${body}</p>`), `Guide should render ${label} and its body as separate text nodes`);
   for (const key of [
     "TIDELIGHT / GET STARTED", "Understand what happened.", "See the sources for yourself.",
     "Ask about company news or a market event. Tidelight brings together public reporting and available market information, then shows what it found and what remains unclear.",
@@ -104,10 +111,10 @@ test("the getting-started guide gives a direct sample and keeps advanced tools o
     "Check that the market data is available and current.", "Choose limits and keep scheduled checks paused until ready.",
     "Review or pause the monitor whenever you like.", "See Nightwatch controls", "A FEW THINGS TO KEEP IN MIND",
     "Useful context.", "Not a promise.",
-    "Sources: Links show where information came from. Check the original because a source may be incomplete or wrong.",
-    "Prices: Market data can be delayed or unavailable. Check the time shown beside it.",
-    "Historical tests: Past results depend on the data and settings. They do not tell you what will happen next.",
-    "Nightwatch: It records simulated decisions. It does not send real orders.",
+    "Sources:", "Links show where information came from. Check the original because a source may be incomplete or wrong.",
+    "Prices:", "Market data can be delayed or unavailable. Check the time shown beside it.",
+    "Historical tests:", "Past results depend on the data and settings. They do not tell you what will happen next.",
+    "Nightwatch:", "It records simulated decisions. It does not send real orders.",
     "OPTIONAL GLOSSARY", "Words you may see", "Tokenized stock",
     "A digital token designed to track a company's shares. Its price, trading hours, and available buyers can differ from the regular share.",
     "Source", "An article, company announcement, filing, or data provider used to support a statement.",

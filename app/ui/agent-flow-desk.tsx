@@ -468,7 +468,6 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
         <form className={`flow-form${showSuggestions ? " flow-form-open" : ""}`} onSubmit={runFlow}>
           <label htmlFor="flow-question">What would you like to understand?</label>
           <span id="flow-suggestion-instructions" className="sr-only">{language === "zh-CN" ? "使用上下方向键选择建议，按 Enter 或 Tab 填入，或按 Esc 关闭建议。" : "Use the up and down arrows to choose a suggestion, Enter or Tab to accept it, or Escape to dismiss."}</span>
-          <p className="flow-question-help" id="flow-question-help">Use your own words. Research shows sources and does not place an order.</p>
           <div className="flow-form-row">
             <textarea id="flow-question" value={question} maxLength={500} rows={2} readOnly={Boolean(initialMonitorId)}
               onFocus={() => { setFocused(!initialMonitorId); setActiveSuggestion(-1); }}
@@ -477,7 +476,7 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
               placeholder={localizeResearchSuggestion(favorites.length ? `For example: What changed for ${favorites[0]} recently?` : "For example: What changed after NVIDIA’s latest earnings?", language)}
               disabled={busy} autoComplete="off" aria-autocomplete="list" aria-controls={showSuggestions ? "flow-suggestions" : undefined}
               aria-activedescendant={showSuggestions && suggestions[activeSuggestion] ? `flow-suggestion-${activeSuggestion}` : undefined}
-              aria-describedby="flow-suggestion-instructions flow-question-help" />
+              aria-describedby="flow-suggestion-instructions" />
             <button type="submit" disabled={busy}>{busy ? "Searching…" : "Find out ↗"}</button>
           </div>
           {showSuggestions && (
