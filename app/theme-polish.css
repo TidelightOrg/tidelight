@@ -120,7 +120,7 @@
 
 .app-shell[data-experience="mini"] .mobile-drawer-link[data-technical="true"],
 .app-shell[data-experience="mini"] .nav-link[data-technical="true"]{display:none!important}
-.app-shell[data-experience] .experience-switch button{min-height:26px;padding:5px 8px;transition:background .16s,color .16s,box-shadow .16s}
+.app-shell[data-experience] .experience-switch button{min-height:26px;min-width:40px;padding:5px 8px;text-transform:uppercase;transition:background .16s,color .16s,box-shadow .16s}
 .app-shell[data-experience] .experience-switch button.selected{background:linear-gradient(135deg,var(--brand-teal),var(--brand-aqua));color:var(--brand-ink);font-weight:750;box-shadow:0 0 0 1px color-mix(in srgb,var(--brand-aqua) 75%,transparent),0 0 14px color-mix(in srgb,var(--brand-teal) 32%,transparent)}
 .app-shell[data-experience] .experience-switch button:focus-visible{outline:2px solid var(--brand-aqua);outline-offset:2px}
 @media(max-width:780px){

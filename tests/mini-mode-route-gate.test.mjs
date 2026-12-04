@@ -4,9 +4,12 @@ import { readFile } from "node:fs/promises";
 
 const root = new URL("../", import.meta.url);
 
-test("Mini mode keeps a Pro destination in context and offers a translated switch", async () => {
-  const [shell, translations] = await Promise.all([
+test("Simple view keeps an advanced destination in context and offers a translated switch", async () => {
+  const [shell, switcher, overview, research, translations] = await Promise.all([
     readFile(new URL("app/ui/workspace-shell.tsx", root), "utf8"),
+    readFile(new URL("app/ui/theme-provider.tsx", root), "utf8"),
+    readFile(new URL("app/ui/overview-intelligence.tsx", root), "utf8"),
+    readFile(new URL("app/ui/research-workspace.tsx", root), "utf8"),
     readFile(new URL("app/i18n/zh-CN.json", root), "utf8").then(JSON.parse),
   ]);
 
@@ -16,6 +19,13 @@ test("Mini mode keeps a Pro destination in context and offers a translated switc
   assert.ok(shell.includes('onClick={() => setExperienceMode("pro")}'));
   assert.ok(shell.includes('href="/overview">{translate("Back to overview")}</Link>'));
   assert.ok(!shell.includes('router.replace("/")'), "A Mini-mode route must not silently discard the requested destination");
-  assert.equal(translations["This workspace is available in Pro mode."], "此工作区可在 Pro 模式中使用。");
-  assert.equal(translations["Switch to Pro and continue"], "切换到 Pro 并继续");
+  assert.ok(switcher.includes('aria-label={translate("Simple workspace view")}'));
+  assert.ok(switcher.includes('aria-label={translate("Full workspace view")}'));
+  assert.ok(switcher.includes('window.localStorage.getItem("tidelight-experience") === "mini" ? "mini" : "pro"'), "Saved experience values must remain compatible");
+  assert.ok(overview.includes('"SIMPLE · PLAIN LANGUAGE"') && overview.includes('"FULL · MORE TOOLS"'));
+  assert.ok(research.includes('mode === "mini" ? "SIMPLE" : "SOURCE-BOUNDED"'));
+  assert.equal(translations["This workspace needs the full view."], "此工作区需要完整视图。");
+  assert.equal(translations["Switch to full view and continue"], "切换到完整视图并继续");
+  assert.equal(translations.Simple, "简单");
+  assert.equal(translations.Full, "完整");
 });

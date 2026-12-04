@@ -6611,6 +6611,14 @@
   "Developer documentation": "开发者文档",
   "Operator console": "运营控制台",
   "Markets": "市场",
-  "This workspace is available in Pro mode.": "此工作区可在 Pro 模式中使用。",
-  "Switch to Pro and continue": "切换到 Pro 并继续"
+  "Simple": "简单",
+  "Full": "完整",
+  "Workspace view": "工作区视图",
+  "Simple workspace view": "简单工作区视图",
+  "Full workspace view": "完整工作区视图",
+  "SIMPLE · PLAIN LANGUAGE": "简单 · 通俗语言",
+  "FULL · MORE TOOLS": "完整 · 更多工具",
+  "SIMPLE": "简单",
+  "This workspace needs the full view.": "此工作区需要完整视图。",
+  "Switch to full view and continue": "切换到完整视图并继续"
 }

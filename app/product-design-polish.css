@@ -102,11 +102,12 @@
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls .experience-switch button {
-    min-width: 29px;
+    min-width: 40px;
     min-height: 26px;
     padding: 5px 6px;
     font-size: 8px !important;
     letter-spacing: 0.03em;
+    white-space: nowrap;
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls .theme-quick-option {
@@ -141,7 +142,7 @@
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls .experience-switch button {
-    min-width: 27px;
+    min-width: 40px;
     padding-inline: 5px;
   }
 

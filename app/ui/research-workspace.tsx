@@ -87,7 +87,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "" 
       <section className={`hero-card${mode === "mini" ? " mini-research-hero" : ""}`} id="research" aria-labelledby="research-title">
         <div className="hero-glow" /><div className="hero-grid" />
         <div className="hero-content">
-          <div className="hero-kicker"><span className="sparkle"><TidelightAnimatedMark /></span> {mode === "mini" ? "A SIMPLE, SOURCE-BASED ANSWER" : "YOUR AFTER-HOURS RESEARCH DESK"} <span className="demo-pill">{mode === "mini" ? "MINI" : "SOURCE-BOUNDED"}</span></div>
+          <div className="hero-kicker"><span className="sparkle"><TidelightAnimatedMark /></span> {mode === "mini" ? "A SIMPLE, SOURCE-BASED ANSWER" : "YOUR AFTER-HOURS RESEARCH DESK"} <span className="demo-pill">{mode === "mini" ? "SIMPLE" : "SOURCE-BOUNDED"}</span></div>
           <h2 id="research-title">{mode === "mini" ? <>Understand the story<br /><em>around one company.</em></> : <>Follow the story<br /><em>before the bell.</em></>}</h2>
           <p className="hero-description">{mode === "mini" ? "Choose a company, ask a question, and add a public source link. We’ll read it and show what supports the answer." : "Ask about a market event, then add source passages to build a quote-checked brief with counter-evidence and next checks."}</p>
           {mode === "mini" ? <label className="mini-company-select">COMPANY<select aria-label="Choose a company" value={company} onChange={(event) => setCompany(event.target.value)}><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="MSFT">Microsoft · MSFT</option><option value="AMZN">Amazon · AMZN</option><option value="AAPL">Apple · AAPL</option></select></label> : null}
