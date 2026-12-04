@@ -1,11 +1,11 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 4 December 2026 at 10:56 UTC
+**Continuation refreshed:** 4 December 2026 at 11:00 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 4 December 2026 at 10:56 UTC
+## Current verified continuation point · 4 December 2026 at 11:00 UTC
 
 **Layperson-first research entry · PR #672 · 4 December 2026.** PR #672 merged as `3871ed723d434d2dbdbed1ae063be1148fd42f30`. The landing page starts with a prefilled question, `/guide` teaches an Ask → Check → Decide flow, advanced workspaces remain optional, and the research prompt and glossary use plain language. Guide surfaces use the theme tokens and include Simplified Chinese coverage. Production deployment `dpl_EM938PkJoi4p3wWttYZxNG3CyiDL` reached READY; live `/`, `/guide`, and a prefilled `/flow` request returned HTTP 200. The public HTML linked to the example question. These route checks do not repeat the owner's completed user sessions.
 
@@ -23,7 +23,7 @@
 
 **Plain-language evidence labels · PR #679 · 4 December 2026.** PR #679 merged as `68517785057258e3093a0caeb785e6cef0ad726a`. Simple research replaces model-confidence percentages and technical certainty labels with “Supports,” “Challenges,” and “Context.” It explains that the displayed quotes appear in the supplied source while stance tags are AI interpretations, not fact checks, and gives a next step when no quote matches. Full retains detailed confidence and quote-verification metadata. Simplified Chinese strings are included; routes, persistence, and evidence calculations are unchanged. Local verification passed 780 tests, typecheck, changed-file ESLint, production build, and diff check. All application/database workflow jobs passed, the Vercel preview reached READY, the automatic Codex review summary reported no findings, and there were no inline review threads. Production deployment `dpl_3opCmWVg3zo1Nj3zMmkRYpK3G46m` reached READY on merge SHA `68517785057258e3093a0caeb785e6cef0ad726a`. Live `/research?symbol=NVDA` and `/api/system/health` returned HTTP 200; health reports 3,582/3,582 fresh spot quotes, 34/34 fresh stock-perpetual quotes, Qwen/Supabase/Nightwatch configured, and the deployed SHA. This was route and health verification; the client-rendered brief copy was not exercised in an interactive browser.
 
-**Readable Simple research typography · PR #680 in progress · 4 December 2026.** The Simple research hero, source-entry dialog, and results now use larger proportional text and 44–48px minimum controls, including source options and result actions. Styles are scoped to Simple mode so Full keeps its dense layout. No page, workflow, persistence, or evidence calculation is added or changed. A focused CSS regression check guards the type and touch-target baseline; local tests/build and production rollout are pending.
+**Readable Simple research typography · PR #680 in progress · 4 December 2026.** The Simple research hero, source-entry dialog, and results use larger proportional text and 44–48px minimum controls, including source options and result actions. Styles are scoped to Simple mode so Full keeps its dense layout. No page, workflow, persistence, or evidence calculation is added or changed. Local verification passed 781 tests, typecheck, focused ESLint, production build, and diff check. The first CI application run passed tests and typecheck but the repository comment-baseline check rejected one new explanatory CSS comment (166 versus a ceiling of 165); that comment has been removed and CI is rerunning. Production rollout is pending.
 
 **Owner-confirmed completion update · 3 December 2026.** The product owner reports completion of the independent benchmark labels/adjudication, source-fit review, first-time-user sessions, provider-rights confirmation, authenticated production workflows, and supervised Nightwatch observation. The owner's overall rating is 9/10. Record these six gates as owner-confirmed complete for current planning. The 9/10 is not a benchmark score or pass fraction. Supporting reports are not linked in this repository snapshot; do not infer detailed counts or performance metrics. See [`OWNER_COMPLETION_ATTESTATION_2026-12-03.md`](OWNER_COMPLETION_ATTESTATION_2026-12-03.md). This supersedes the pending status in older dated notes without changing their historical observations.
 

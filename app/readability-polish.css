@@ -188,7 +188,6 @@ body {
   }
 }
 
-/* Keep the beginner research path readable without widening the Full desk. */
 .mini-research-hero .hero-description {
   max-width: 54ch;
   color: var(--muted);
