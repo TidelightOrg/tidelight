@@ -188,6 +188,227 @@ body {
   }
 }
 
+.mini-research-hero .hero-description {
+  max-width: 54ch;
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.mini-research-hero .mini-company-select {
+  gap: 7px;
+  color: var(--muted);
+  font: 600 12px/1.4 var(--font);
+  letter-spacing: .02em;
+}
+
+.mini-research-hero .mini-company-select select {
+  min-width: 220px;
+  min-height: 44px;
+  font: 14px/1.4 var(--font);
+}
+
+.mini-research-hero .prompt-examples > span:first-child {
+  font-size: 10px;
+  letter-spacing: .04em;
+}
+
+.mini-research-hero .prompt-examples button {
+  min-height: 40px;
+  padding: 8px 11px;
+  font-size: 13px;
+}
+
+.mini-research-hero .form-error {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.mini-research-dialog .dialog-kicker,
+.mini-research-dialog .brief-meta {
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: .02em;
+}
+
+.mini-research-dialog .demo-pill {
+  font-size: 10px;
+  letter-spacing: .04em;
+}
+
+.mini-research-dialog .brief-intro,
+.mini-research-dialog .generated-brief .brief-section p,
+.mini-research-dialog .generated-brief .brief-section ul {
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.mini-research-dialog .source-starters > span {
+  color: var(--muted);
+  font: 600 12px/1.5 var(--font);
+  letter-spacing: 0;
+}
+
+.mini-research-dialog .source-starter-use {
+  min-height: 48px;
+  padding: 8px 11px;
+  font: 14px/1.4 var(--font);
+}
+
+.mini-research-dialog .source-starter-use small {
+  font-size: 11px;
+  letter-spacing: .03em;
+}
+
+.mini-research-dialog .source-starter-use span {
+  font: 600 12px/1.4 var(--font);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mini-research-dialog .source-starter-card .source-starter-open {
+  min-height: 48px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.mini-research-dialog .source-fields label {
+  color: var(--muted);
+  font: 550 13px/1.45 var(--font);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mini-research-dialog .source-entry-head {
+  font: 600 12px/1.4 var(--font);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mini-research-dialog .source-entry-head button {
+  min-height: 40px;
+  padding: 6px 10px;
+  font: 13px/1.4 var(--font);
+}
+
+.mini-research-dialog .source-fields input {
+  min-height: 48px;
+  font-size: 15px;
+}
+
+.mini-research-dialog .source-helper,
+.mini-research-dialog .source-count {
+  color: var(--muted);
+  font: 12px/1.55 var(--font);
+}
+
+.mini-research-dialog .add-source-button {
+  min-height: 48px;
+  font: 550 14px/1.4 var(--font);
+}
+
+.mini-research-dialog .brief-section-title {
+  font: 650 13px/1.45 var(--font);
+  letter-spacing: .02em;
+}
+
+.mini-research-dialog .brief-section-title span {
+  font-size: 12px;
+}
+
+.mini-research-dialog .scenario-grid small {
+  font: 600 12px/1.45 var(--font);
+  letter-spacing: .02em;
+}
+
+.mini-research-dialog .scenario-grid b {
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.mini-research-dialog .scenario-grid span {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.mini-research-dialog .evidence-status-note,
+.mini-research-dialog .evidence-unknown-banner {
+  font: 14px/1.65 var(--font);
+  letter-spacing: 0;
+}
+
+.mini-research-dialog .evidence-unknown-banner b {
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+
+.mini-research-dialog .evidence-claim b {
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.mini-research-dialog .evidence-claim q {
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.mini-research-dialog .evidence-claim small,
+.mini-research-dialog .source-citation,
+.mini-research-dialog .source-provenance > div span,
+.mini-research-dialog .source-provenance time,
+.mini-research-dialog .source-provenance small {
+  font: 12px/1.5 var(--font);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.mini-research-dialog .brief-bottom,
+.mini-research-dialog .brief-bottom button {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mini-research-dialog .brief-bottom button {
+  min-height: 44px;
+  padding: 9px 12px;
+}
+
+@media (max-width: 620px) {
+  .mini-research-hero .mini-company-select,
+  .mini-research-hero .mini-company-select select {
+    width: 100%;
+  }
+
+  .mini-research-dialog .source-starters {
+    align-items: stretch;
+  }
+
+  .mini-research-dialog .source-starters .source-starter-card {
+    width: 100%;
+    max-width: none;
+  }
+
+  .mini-research-dialog .source-starters .source-starter-use {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .mini-research-dialog .brief-bottom {
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .mini-research-dialog .brief-bottom > span {
+    flex-basis: 100%;
+  }
+
+  .mini-research-dialog .brief-bottom button {
+    flex: 1 1 100%;
+  }
+}
+
 
 :root:is([data-theme="daylight"], [data-theme="white"]) .landing-page .landing-nav-links a:not(.landing-nav-judge):not(.landing-nav-field-notes) {
   color: var(--muted);
