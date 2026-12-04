@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Theme } from "@/app/ui/theme-provider";
+import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 
 export type PnlCardDetails = {
   ticker: string;
@@ -131,10 +132,14 @@ async function drawCard(canvas: HTMLCanvasElement, details: PnlCardDetails, them
 }
 
 export default function PnlShareCard({ details, label = "Share P&L" }: { details: PnlCardDetails; label?: string }) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [theme, setTheme] = useState<Theme>("dark");
+  useModalKeyboard({ open, dialogRef, initialFocusRef: closeButtonRef, returnFocusRef: triggerRef, onEscape: () => setOpen(false) });
 
   function openCard() {
     const currentTheme = document.documentElement.dataset.theme;
@@ -142,15 +147,6 @@ export default function PnlShareCard({ details, label = "Share P&L" }: { details
     setNotice("");
     setOpen(true);
   }
-
-  useEffect(() => {
-    if (!open) return;
-    const initialOverflow = document.body.style.overflow;
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", closeOnEscape);
-    return () => { document.body.style.overflow = initialOverflow; window.removeEventListener("keydown", closeOnEscape); };
-  }, [open]);
 
   useEffect(() => {
     if (open && canvasRef.current) void drawCard(canvasRef.current, details, theme).catch(() => setNotice("The card artwork could not be loaded. Please try again."));
@@ -174,10 +170,10 @@ export default function PnlShareCard({ details, label = "Share P&L" }: { details
   }
 
   return <>
-    <button type="button" className="pnl-share-trigger" onClick={openCard} aria-label={`${label} for ${details.ticker}`}>{label}<svg aria-hidden="true" viewBox="0 0 12 12"><path d="M2 10 10 2M3 2h7v7"/></svg></button>
+    <button ref={triggerRef} type="button" className="pnl-share-trigger" onClick={openCard} aria-label={`${label} for ${details.ticker}`}>{label}<svg aria-hidden="true" viewBox="0 0 12 12"><path d="M2 10 10 2M3 2h7v7"/></svg></button>
     {open ? <div className="pnl-share-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
-      <section className="pnl-share-dialog" role="dialog" aria-modal="true" aria-labelledby="pnl-share-title">
-        <header><div><span className="eyebrow small-eyebrow">A TIDELIGHT TRADE CARD</span><h2 id="pnl-share-title">Share your {details.status.toLowerCase()} position.</h2></div><button type="button" className="pnl-share-close" autoFocus onClick={() => setOpen(false)} aria-label="Close share card">×</button></header>
+      <section ref={dialogRef} tabIndex={-1} className="pnl-share-dialog" role="dialog" aria-modal="true" aria-labelledby="pnl-share-title">
+        <header><div><span className="eyebrow small-eyebrow">A TIDELIGHT TRADE CARD</span><h2 id="pnl-share-title">Share your {details.status.toLowerCase()} position.</h2></div><button ref={closeButtonRef} type="button" className="pnl-share-close" onClick={() => setOpen(false)} aria-label="Close share card">×</button></header>
         <div className="pnl-share-theme-picker" role="group" aria-label="Choose card theme">{themes.map((option) => <button type="button" key={option.id} className={theme === option.id ? "selected" : ""} aria-pressed={theme === option.id} onClick={() => { setNotice(""); setTheme(option.id); }}>{option.label}</button>)}</div>
         <canvas ref={canvasRef} className="pnl-share-canvas" aria-label={`${details.ticker} ${details.status.toLowerCase()} P&L card`} />
         <p className="pnl-share-caption">This card is created on your device. Personal account details are never included.</p>
