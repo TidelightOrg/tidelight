@@ -9,10 +9,6 @@ test("market-session dialog contains keyboard focus and restores it to the opene
   assert.equal((assetDetail.match(/onClick=\{openSessionDetails\}/g) ?? []).length, 2);
   assert.equal((assetDetail.match(/setSessionOpen\(true\)/g) ?? []).length, 1);
   assert.match(assetDetail, /<section ref=\{sessionDialogRef\} tabIndex=\{-1\}[^>]*role="dialog" aria-modal="true"/);
-  assert.match(assetDetail, /sessionCloseRef\.current\?\.focus\(\)/);
-  assert.match(assetDetail, /if \(event\.key === "Escape"\) \{ setSessionOpen\(false\); return; \}/);
-  assert.match(assetDetail, /if \(event\.key !== "Tab"\) return/);
-  assert.match(assetDetail, /if \(eventDialog && eventDialog !== dialog\) return/);
-  assert.match(assetDetail, /last\.focus\(\)[\s\S]*first\.focus\(\)/);
-  assert.match(assetDetail, /sessionReturnFocusRef\.current\?\.isConnected\) sessionReturnFocusRef\.current\.focus\(\)/);
+  assert.match(assetDetail, /useModalKeyboard\(\{ open: sessionOpen, dialogRef: sessionDialogRef, initialFocusRef: sessionCloseRef, returnFocusRef: sessionReturnFocusRef, onEscape: \(\) => setSessionOpen\(false\) \}\)/);
+  assert.doesNotMatch(assetDetail, /addEventListener\("keydown", handleSessionDialogKeys\)/);
 });

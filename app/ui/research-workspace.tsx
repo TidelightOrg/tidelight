@@ -9,6 +9,7 @@ import { useLanguage } from "@/app/ui/language-provider";
 import { addResearchSourceStarter, getResearchSourceStarters } from "@/lib/source-starters";
 import { validatePublicSourceUrl } from "@/lib/public-source-policy";
 import { simpleResearchClaimLabel, simpleResearchEvidenceNote } from "@/lib/research-simple-copy";
+import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 import { initialResearchCompany, researchCompanies, researchQuestionCompanyIssue, scopeResearchQuestion, type ResearchTicker } from "@/lib/research-entry";
 import { createResearchDraft, parseResearchDraft, RESEARCH_DRAFT_STORAGE_KEY, researchResumePath } from "@/lib/research-draft";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
@@ -35,8 +36,6 @@ const suggestions = [
   "What changed for NVDA after the latest export-control announcement?",
   "Compare Tesla and Nvidia exposure to this week’s macro events.",
 ];
-
-const dialogFocusableSelector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 function readResearchDraftFromSession() {
   try {
@@ -85,6 +84,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const focusReturnRef = useRef<HTMLElement | null>(null);
+  useModalKeyboard({ open: Boolean(briefQuestion), dialogRef, initialFocusRef: closeButtonRef, returnFocusRef: focusReturnRef, onEscape: () => setBriefQuestion("") });
   const sourceStarters = getResearchSourceStarters(briefQuestion || question, company);
   const companyContext = mode === "mini" || initialCompany ? ` for ${company} (${researchCompanies[company]})` : "";
   const questionMaxLength = 500 - companyContext.length;
@@ -109,47 +109,6 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
     if (!resumedDraft) return;
     saveResearchDraftToSession(createResearchDraft({ question, briefQuestion, company, sources }));
   }, [briefQuestion, company, question, resumedDraft, sources]);
-
-  useEffect(() => {
-    if (!briefQuestion) {
-      if (focusReturnRef.current?.isConnected) focusReturnRef.current.focus();
-      focusReturnRef.current = null;
-      return;
-    }
-    closeButtonRef.current?.focus();
-    function handleDialogKeys(event: KeyboardEvent) {
-      const dialog = dialogRef.current;
-      if (!dialog) return;
-      const eventDialog = event.target instanceof Element
-        ? event.target.closest('[role="dialog"][aria-modal="true"]')
-        : null;
-      if (eventDialog && eventDialog !== dialog) return;
-      if (event.key === "Escape") setBriefQuestion("");
-      if (event.key !== "Tab") return;
-
-      const focusable = [...dialog.querySelectorAll<HTMLElement>(dialogFocusableSelector)]
-        .filter((element) => element.getClientRects().length > 0);
-      if (!focusable.length) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const activeElement = document.activeElement;
-      const isOutsideDialog = !dialog.contains(activeElement);
-      if (event.shiftKey && (activeElement === first || activeElement === dialog || isOutsideDialog)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (activeElement === last || activeElement === dialog || isOutsideDialog)) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-    window.addEventListener("keydown", handleDialogKeys);
-    return () => window.removeEventListener("keydown", handleDialogKeys);
-  }, [briefQuestion]);
 
   function openBrief(nextQuestion = question) {
     const cleaned = nextQuestion.trim();
