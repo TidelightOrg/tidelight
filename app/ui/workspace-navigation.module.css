@@ -65,6 +65,49 @@
 .authNotice a { flex: none; color: var(--brand-teal); font-weight: 700; text-decoration: none; }
 .authNotice a:hover { text-decoration: underline; }
 .empty { margin: 8px 10px; color: var(--muted); font: 500 13px/1.5 var(--font); }
+.modeGate {
+  display: flex;
+  min-height: min(64vh, 640px);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 18px;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: clamp(28px, 6vw, 68px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: radial-gradient(circle at 100% 0, color-mix(in srgb, var(--mint) 10%, transparent), transparent 44%), var(--panel);
+}
+.modeGate h1 {
+  max-width: 18ch;
+  margin: 0;
+  color: var(--text);
+  font: 520 clamp(30px, 4.5vw, 52px)/1.08 var(--display);
+  letter-spacing: -.045em;
+}
+.modeGateActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.modeGateActions button,
+.modeGateActions a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font: 600 12px var(--font);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .18s, border-color .18s;
+}
+.modeGateActions button { border-color: var(--mint); background: var(--mint); color: #10241b; }
+.modeGateActions a { background: var(--panel-2); }
+.modeGateActions button:hover { border-color: var(--mint-2); background: color-mix(in srgb, var(--mint) 88%, white); }
+.modeGateActions a:hover { border-color: var(--mint-2); }
+.modeGateActions :is(button, a):focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
 .skip {
   position: fixed;
   z-index: 100;
@@ -99,6 +142,8 @@
 
 @media (max-width: 780px) {
   .authNotice { align-items: flex-start; margin: 8px 12px 0; font-size: 11px; }
+  .modeGate { min-height: 52vh; gap: 16px; padding: 28px 20px; }
+  .modeGateActions { width: 100%; align-items: stretch; flex-direction: column; }
 }
 
 :global(:root[data-theme="white"]) .drawer :global(.mobile-drawer-brand) > span > span {

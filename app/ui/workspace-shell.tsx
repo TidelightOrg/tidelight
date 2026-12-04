@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { signOut } from "@/app/actions";
 import { useExperience } from "@/app/ui/theme-provider";
@@ -43,7 +43,6 @@ const navigationGroups: { label: string; items: { href: string; label: string; i
   ] },
 ];
 const resourceLinks = [{ href: "/help", label: "Help", glyph: "?" }];
-const miniModeBlockedRoutes = ["/strategies", "/nightwatch", "/futures", "/trading", "/briefs", "/demo", "/systems", "/judge"];
 const mobilePrimaryNavigation = [
   { href: "/overview", label: "Overview", icon: "overview" as NavigationIconName },
   { href: "/flow", label: "Research", icon: "flow" as NavigationIconName },
@@ -78,10 +77,12 @@ function DestinationFilter({ value, onChange }: { value: string; onChange: (valu
 
 export default function WorkspaceShell({ children, email, avatarUrl, displayName, isOperator, authUnavailable = false }: { children: ReactNode; email: string | null; avatarUrl: string | null; displayName: string | null; isOperator: boolean; authUnavailable?: boolean }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { mode } = useExperience();
+  const { mode, setMode: setExperienceMode } = useExperience();
   const { translate } = useLanguage();
   const allowedGroups = useMemo(() => navigationGroups.map((group) => ({ ...group, items: group.items.filter((item) => (!item.technical || mode !== "mini") && (!item.operatorOnly || isOperator)) })).filter((group) => group.items.length), [isOperator, mode]);
+  const proOnlyDestination = useMemo(() => mode === "mini"
+    ? navigationGroups.flatMap((group) => group.items).find((item) => item.technical && (!item.operatorOnly || isOperator) && (pathname === item.href || pathname.startsWith(`${item.href}/`))) ?? null
+    : null, [isOperator, mode, pathname]);
   const [search, setSearch] = useState({ path: pathname, value: "" });
   const query = search.path === pathname ? search.value : "";
   const needle = query.trim().toLowerCase();
@@ -99,7 +100,7 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
   const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
   const mobileMenuOpen = mobileMenuPath === pathname;
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const active = allowedGroups.flatMap((group) => group.items).find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
+  const active = allowedGroups.flatMap((group) => group.items).find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ?? proOnlyDestination;
   const section = pathname.split("/")[1];
   const symbol = pathname.match(/^\/markets\/([A-Za-z0-9.-]{1,20})\/?$/)?.[1]?.toUpperCase();
   const activeLabel = pathname === "/decisions" || pathname.startsWith("/decisions/")
@@ -115,12 +116,6 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
     setMobileMenuPath(null);
     opener.current?.focus({ preventScroll: true });
   };
-
-  useEffect(() => {
-    if (mode !== "mini") return;
-    const isTechnicalRoute = miniModeBlockedRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`));
-    if (isTechnicalRoute) router.replace("/");
-  }, [mode, pathname, router]);
 
   useEffect(() => {
     const closeNavigation = () => setMobileMenuPath(null);
@@ -187,7 +182,15 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
           </nav><div className="mobile-utility"><button type="button" className="mobile-menu-toggle" aria-label={mobileMenuOpen ? "Close workspace navigation" : "Open workspace navigation"} aria-expanded={mobileMenuOpen} aria-haspopup="dialog" aria-controls={mobileMenuOpen ? "mobile-workspace-drawer" : undefined} onClick={toggleDrawer}><i/><i/><i/></button><b>{activeLabel}</b><div className="mobile-utility-controls"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={authUnavailable ? pathname : email ? "/account" : "/login"} prefetch={false} onClick={(event) => { if (authUnavailable) { event.preventDefault(); window.location.reload(); } }}>{authUnavailable ? "RETRY" : email ? "ACCOUNT" : "SIGN IN"}</Link></div></div>
           <div className="top-actions"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={authUnavailable ? pathname : email ? "/account" : "/login"} prefetch={false} onClick={(event) => { if (authUnavailable) { event.preventDefault(); window.location.reload(); } }}>{authUnavailable ? "RETRY" : email ? "ACCOUNT" : "SIGN IN"}</Link></div>
         </header>
-        <div className="route-content" id="workspace-content" tabIndex={-1}>{children}</div>
+        <div className="route-content" id="workspace-content" tabIndex={-1}>
+          {proOnlyDestination ? <section className={styles.modeGate} aria-labelledby="mode-gate-title">
+            <h1 id="mode-gate-title">{translate("This workspace is available in Pro mode.")}</h1>
+            <div className={styles.modeGateActions}>
+              <button type="button" onClick={() => setExperienceMode("pro")}>{translate("Switch to Pro and continue")} <span aria-hidden="true">→</span></button>
+              <Link href="/overview">{translate("Back to overview")}</Link>
+            </div>
+          </section> : children}
+        </div>
         <footer className="page-footer"><span>© 2026 Tidelight Research</span><nav className="legal-footer-links" aria-label="Legal and account links"><Link href="/status" prefetch={false}>STATUS</Link><Link href="/judge" prefetch={false}>JUDGE MODE</Link><Link href="/terms" prefetch={false}>TERMS</Link><Link href="/privacy" prefetch={false}>PRIVACY</Link><Link href="/help" prefetch={false}>HELP</Link><Link href="/contact" prefetch={false}>CONTACT</Link><Link href="/account" prefetch={false}>ACCOUNT <span className="footer-dot">●</span></Link></nav></footer>
       </main>
       <nav className="mobile-nav" aria-label="Primary navigation">{mobilePrimaryNavigation.map((item) => { const isActive = pathname === item.href || (item.href !== "/overview" && pathname.startsWith(`${item.href}/`)); return <Link key={item.href} href={item.href} prefetch={false} className={`mobile-nav-link${isActive ? " active" : ""}`} aria-current={isActive ? (pathname === item.href ? "page" : "location") : undefined}><span className="mobile-nav-icon"><NavigationIcon name={item.icon} /></span><span>{item.label}</span></Link>; })}<button type="button" className={`mobile-nav-link${mobileMenuOpen ? " active" : ""}`} aria-expanded={mobileMenuOpen} aria-haspopup="dialog" aria-controls={mobileMenuOpen ? "mobile-workspace-drawer" : undefined} onClick={toggleDrawer}><span className="mobile-nav-icon"><NavigationIcon name="systems" /></span><span>More</span></button></nav>

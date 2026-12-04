@@ -1,11 +1,15 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 3 December 2026 at 21:47 UTC
+**Continuation refreshed:** 4 December 2026 at 09:03 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 3 December 2026 at 21:47 UTC
+## Current verified continuation point · 4 December 2026 at 09:03 UTC
+
+**Layperson-first research entry · PR #672 · 4 December 2026.** PR #672 merged as `3871ed723d434d2dbdbed1ae063be1148fd42f30`. The landing page starts with a prefilled question, `/guide` teaches an Ask → Check → Decide flow, advanced workspaces remain optional, and the research prompt and glossary use plain language. Guide surfaces use the theme tokens and include Simplified Chinese coverage. Production deployment `dpl_EM938PkJoi4p3wWttYZxNG3CyiDL` reached READY; live `/`, `/guide`, and a prefilled `/flow` request returned HTTP 200. The public HTML linked to the example question. These route checks do not repeat the owner's completed user sessions.
+
+**Mini-mode route continuity · 4 December 2026.** In Mini mode, technical workspaces remain hidden from navigation. When a user follows an explicit link to one, the workspace shell keeps the requested route and offers an in-place “Switch to Pro and continue” action instead of silently returning to `/`. The gate is derived from the existing navigation metadata and excludes operator-only pages for non-operators. Mini/Pro is a client-side experience preference, not an authorization boundary. No route, persistence, account, or workspace policy changed. The full 760-test suite, typecheck, changed-file ESLint, production build, and `git diff --check` pass. No production claim is made for this implementation detail.
 
 **Owner-confirmed completion update · 3 December 2026.** The product owner reports completion of the independent benchmark labels/adjudication, source-fit review, first-time-user sessions, provider-rights confirmation, authenticated production workflows, and supervised Nightwatch observation. The owner's overall rating is 9/10. Record these six gates as owner-confirmed complete for current planning. The 9/10 is not a benchmark score or pass fraction. Supporting reports are not linked in this repository snapshot; do not infer detailed counts or performance metrics. See [`OWNER_COMPLETION_ATTESTATION_2026-12-03.md`](OWNER_COMPLETION_ATTESTATION_2026-12-03.md). This supersedes the pending status in older dated notes without changing their historical observations.
 
