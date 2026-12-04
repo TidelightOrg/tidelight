@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, ty
 import { useIntelligence } from "@/app/ui/intelligence-provider";
 import { useExperience } from "@/app/ui/theme-provider";
 import { composeIntelligenceBlocks } from "@/lib/intelligence-ui";
+import { normalizeGuideMessages, normalizeGuideResources } from "@/lib/tide-guide-links.mjs";
 import { RegistryBlock } from "@/app/ui/intelligence-results";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
 
@@ -104,7 +105,9 @@ export default function SupportCompanion() {
   useEffect(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem(HISTORY_KEY) ?? "[]") as Conversation[];
-      const valid = Array.isArray(saved) ? saved.filter((item) => item && Array.isArray(item.messages)).slice(0, 10) : [];
+      const valid = Array.isArray(saved)
+        ? saved.filter((item) => item && Array.isArray(item.messages)).slice(0, 10).map((item) => ({ ...item, messages: normalizeGuideMessages(item.messages) }))
+        : [];
       window.setTimeout(() => {
         setConversations(valid);
         if (valid[0]?.messages?.length) { conversationIdRef.current = valid[0].id; setMessages(valid[0].messages); }
@@ -257,7 +260,7 @@ export default function SupportCompanion() {
       const response = await fetch("/api/support", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: text, pathname, history }), signal: controller.signal });
       const result: { answer?: string; links?: Resource[]; source?: "knowledge" | "ai"; error?: string } = await response.json();
       if (!response.ok || !result.answer) throw new Error(result.error || "The guide is unavailable right now. Please try again.");
-      const completed = [...nextMessages, { role: "assistant" as const, content: result.answer!, links: result.links ?? [], source: result.source }];
+      const completed = [...nextMessages, { role: "assistant" as const, content: result.answer!, links: normalizeGuideResources(result.links), source: result.source }];
       setMessages(completed);
       saveConversation(completed, updatedAt);
     } catch (cause) {
