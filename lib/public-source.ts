@@ -1,3 +1,6 @@
+import { governmentHosts, hostIsWithin, issuerDomains, secHosts, validatePublicSourceUrl } from "./public-source-policy.ts";
+export { validatePublicSourceUrl } from "./public-source-policy.ts";
+
 export type RetrievedPublicSource = {
   title: string;
   url: string;
@@ -8,53 +11,12 @@ export type RetrievedPublicSource = {
   sourceType: "web" | "filing";
 };
 
-const issuerDomains: Record<string, string> = {
-  AAPL: "apple.com",
-  AMZN: "aboutamazon.com",
-  MSFT: "microsoft.com",
-  NVDA: "nvidia.com",
-  TSLA: "tesla.com",
-};
-
-const publisherHosts = new Set([
-  "apnews.com", "www.apnews.com",
-  "bbc.com", "www.bbc.com",
-  "bloomberg.com", "www.bloomberg.com",
-  "cnbc.com", "www.cnbc.com",
-  "finance.yahoo.com",
-  "nytimes.com", "www.nytimes.com",
-  "reuters.com", "www.reuters.com",
-  "wsj.com", "www.wsj.com",
-]);
-const secHosts = new Set(["sec.gov", "www.sec.gov"]);
 const maxPageBytes = 2 * 1024 * 1024;
 const maxExcerptLength = 6_000;
 
 function sliceWithoutSplitSurrogate(value: string, maxCodeUnits: number) {
   const excerpt = value.slice(0, maxCodeUnits);
   return /[\uD800-\uDBFF]$/.test(excerpt) ? excerpt.slice(0, -1) : excerpt;
-}
-
-function hostIsWithin(host: string, domain: string) {
-  return host === domain || host.endsWith(`.${domain}`);
-}
-
-export function validatePublicSourceUrl(value: string, company: string) {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return null;
-  const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
-  const ticker = company.toUpperCase();
-  const issuerDomain = issuerDomains[ticker];
-  const allowed = publisherHosts.has(hostname) || secHosts.has(hostname) || Boolean(issuerDomain && hostIsWithin(hostname, issuerDomain));
-  if (!allowed) return null;
-  url.hostname = hostname;
-  url.hash = "";
-  return url;
 }
 
 function decodeEntities(value: string) {
@@ -149,6 +111,7 @@ export async function fetchPublicResearchSource(value: string, company: string, 
 
   const publisher = currentUrl.hostname;
   const isSec = secHosts.has(publisher);
+  const isGovernment = governmentHosts.has(publisher);
   const isIssuer = Boolean(issuerDomains[company.toUpperCase()] && hostIsWithin(publisher, issuerDomains[company.toUpperCase()]));
   return {
     title: parsed.title || `${publisher} public source`,
@@ -156,7 +119,7 @@ export async function fetchPublicResearchSource(value: string, company: string, 
     excerpt: parsed.excerpt,
     publisher,
     publicationDate: parsed.publicationDate,
-    sourceQuality: isSec ? "SEC public source; captured page text was matched against every displayed quote." : isIssuer ? "Issuer-hosted source; captured page text was matched against every displayed quote." : "Public publisher page; author and publisher identity were not independently verified.",
+    sourceQuality: isSec ? "SEC public source; captured page text was matched against every displayed quote." : isIssuer ? "Issuer-hosted source; captured page text was matched against every displayed quote." : isGovernment ? "Official government source; captured page text was matched against every displayed quote." : "Public publisher page; author and publisher identity were not independently verified.",
     sourceType: isSec ? "filing" : "web",
   };
 }

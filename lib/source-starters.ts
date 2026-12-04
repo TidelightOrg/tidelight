@@ -7,6 +7,30 @@ const issuerNews: Record<string, { label: string; url: string }> = {
   TSLA: { label: "Tesla Investor Relations", url: "https://ir.tesla.com/press" },
 };
 
+export type ResearchSourceDraft = { title: string; url: string; excerpt: string };
+export type ResearchSourceStarter = { label: string; url: string; kind: string };
+
+export function addResearchSourceStarter(
+  sources: ResearchSourceDraft[],
+  starter: ResearchSourceStarter,
+  maxSources = 3,
+): { sources: ResearchSourceDraft[]; status: "added" | "already-added" | "limit" } {
+  if (sources.some((source) => source.url.trim() === starter.url)) return { sources, status: "already-added" };
+
+  const emptyIndex = sources.findIndex((source) => !source.url.trim());
+  if (emptyIndex >= 0) {
+    return {
+      sources: sources.map((source, index) => index === emptyIndex
+        ? { ...source, title: source.title.trim() ? source.title : starter.label, url: starter.url }
+        : source),
+      status: "added",
+    };
+  }
+
+  if (sources.length >= maxSources) return { sources, status: "limit" };
+  return { sources: [...sources, { title: starter.label, url: starter.url, excerpt: "" }], status: "added" };
+}
+
 export function getSourceStarters(ticker: string) {
   const symbol = ticker.toUpperCase();
   const company = issuerNews[symbol];
