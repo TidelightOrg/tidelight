@@ -1,7 +1,7 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 4 December 2026 at 09:36 UTC
+**Continuation refreshed:** 4 December 2026 at 09:38 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
@@ -13,7 +13,7 @@
 
 **Plain-language workspace controls · PR #674 · 4 December 2026.** PR #674 merged as `5a86a6df3e25c78381888018ab160531d35f903d`. The visible mode choices read “Simple” and “Full,” the workspace gate explains the full-view requirement in those terms, and the research header badge follows the same wording. Accessible labels and Simplified Chinese translations are included. The stored `mini`/`pro` values and route behavior are unchanged. The 760-test suite, typecheck, focused ESLint, production build, and diff check passed. Production deployment `dpl_2w2w1x6S1rr8DAL1Jun4xj3yoymz` is READY on the production target. Vercel fetches of `/`, `/guide`, and `/api/system/health` returned HTTP 200; health reported deployment `5a86a6df3e25`, with Bitget, Qwen, Supabase, and Nightwatch configured. These were route/deployment checks, not interactive browser checks.
 
-**Simple-first research entry · ready for review · 4 December 2026.** The landing page's `/research` link redirected to the larger Agent Flow desk, while the existing source-first research form was only embedded in a collapsed overview panel. This change moves that same form to `/research`, makes the Simple view the first-visit default while honoring saved `mini` and `pro` choices, points Simple navigation at the direct form, and keeps unsupported market symbols on the existing `/flow` path. The duplicate embedded form is removed from the overview. No new research engine or persistence path is introduced. Local verification passed: 764 tests, typecheck, changed-file ESLint, production build, and `git diff --check`. PR and production status will be recorded after review.
+**Simple-first research entry · ready for review · 4 December 2026.** The landing page's primary example links now open the existing source-first research form at `/research` with the NVIDIA earnings question prefilled. First-time visitors default to Simple, saved `mini` and `pro` choices stay intact, Simple navigation points at the direct form, and unsupported market symbols keep the full Agent Flow path. The duplicate collapsed research form is removed from the overview. No new research engine or persistence path is introduced. Local verification passed: 765 tests, typecheck, changed-file ESLint, production build, and `git diff --check`. PR and production status will be recorded after review.
 
 **Owner-confirmed completion update · 3 December 2026.** The product owner reports completion of the independent benchmark labels/adjudication, source-fit review, first-time-user sessions, provider-rights confirmation, authenticated production workflows, and supervised Nightwatch observation. The owner's overall rating is 9/10. Record these six gates as owner-confirmed complete for current planning. The 9/10 is not a benchmark score or pass fraction. Supporting reports are not linked in this repository snapshot; do not infer detailed counts or performance metrics. See [`OWNER_COMPLETION_ATTESTATION_2026-12-03.md`](OWNER_COMPLETION_ATTESTATION_2026-12-03.md). This supersedes the pending status in older dated notes without changing their historical observations.
 
