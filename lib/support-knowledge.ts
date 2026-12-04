@@ -22,7 +22,7 @@ export const SUPPORT_TOPICS: SupportTopic[] = [
   },
   {
     id: "research", title: "Research desk", keywords: ["research", "brief", "citation", "source", "article", "mini", "pro", "evidence", "claim"],
-    answer: "Open Research, ask a focused question, choose Mini for a simple sourced explanation or Pro for detailed evidence, and supply or select a supported source. Review the captured passage, counter-evidence, dates, and uncertainty. A matched quotation confirms only what the captured text says, not whether a publisher is trustworthy.",
+    answer: "Open Research and ask a focused question. Choose Simple for a plain-language explanation or Full to add your own source passages and review more detail. Use a supported source, then compare each claim with the quote shown beside it. A matched quote confirms what appears in the captured text; it does not verify the claim or the publisher.",
     links: [{ label: "Open Research", href: "/research" }, { label: "Saved briefs", href: "/briefs" }],
   },
   {

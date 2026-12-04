@@ -162,7 +162,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
           setError(translate("This browser couldn't save a return copy. Keep this page open, sign in in another tab, then try again here."));
         }
       }
-      else setError(result.error);
+      else setError(mode === "mini" ? translate(result.error) : result.error);
     } else if (result.brief) {
       setResumedDraft(false);
       clearResearchDraftFromSession();

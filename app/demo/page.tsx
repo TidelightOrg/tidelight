@@ -2,7 +2,7 @@ import Link from "next/link";
 import "./demo.css";
 
 const steps = [
-  { number: "01", track: "AI TRADING DESK", title: "Start with an event", body: "Frame a company or market question. Supply supported public sources or paste passages in Pro, then inspect every displayed claim beside its matched quote.", href: "/research", action: "Open Research Desk" },
+  { number: "01", track: "AI TRADING DESK", title: "Start with an event", body: "Frame a company or market question. In Simple view, choose a supported public source. In Full view, you can paste a passage. Then compare each claim with the quote shown beneath it.", href: "/research", action: "Open Research Desk" },
   { number: "02", track: "TOKENIZED EQUITIES", title: "Map the exposure", body: "Review the linked Bitget Reality instrument, public market mark, freshness, and upside, downside, and invalidation scenarios. Choose whether to replay or monitor it.", href: "/markets", action: "Explore Market Map" },
   { number: "03", track: "ALPHA FACTORY", title: "Challenge the rule", body: "Run deterministic SMA research on completed public candles. Inspect the fixed holdout, rolling windows, cost stress, trades, and exact input fingerprint. Negative results stay visible.", href: "/strategies", action: "Open Strategy Lab" },
   { number: "04", track: "AGENTIC TRADING", title: "Observe in a paper ledger", body: "Nightwatch supports manual checks and opt-in scheduler-driven checks on one Reality market. It records the decision and market snapshot, applies database-enforced limits before simulated fills, and remains pauseable by the account owner.", href: "/nightwatch", action: "Open Nightwatch" },

@@ -90,7 +90,7 @@ export async function createEvidenceBrief(input: { question: string; sourceTitle
   if (sourceList.some((source) => typeof source.url !== "string" || source.url.length > 4_096)) return { error: "Source links must be 4,096 characters or shorter." };
   const company = input.company?.toUpperCase() ?? "";
   if (input.fetchSource && (sourceList.length < 1 || sourceList.length > 3 || sourceList.some((source) => !validatePublicSourceUrl(source.url, company)))) {
-    return { error: "Use one to three HTTPS links from the selected company, SEC, or a supported public publisher. For other sources, switch to Pro and paste a passage." };
+    return { error: "Use one to three HTTPS links from this company, the SEC, or a supported public publisher. To use another source, close this note, switch to Full view, and paste its passage." };
   }
   const sources = input.fetchSource ? sourceList.map((source) => ({ title: "", url: validatePublicSourceUrl(source.url, company)!.toString(), excerpt: "" })) : sourceList.map((source) => {
     const title = source.title.trim(); const excerpt = source.excerpt.trim();
@@ -179,6 +179,6 @@ export async function createEvidenceBrief(input: { question: string; sourceTitle
     await supabase.from("research_runs").update({ status: "failed", completed_at: new Date().toISOString() }).eq("id", run.id);
     console.warn("evidence-brief-failed", cause instanceof Error ? cause.message : "unknown");
     if (cause instanceof Error && cause.message.includes("qwen-http-401")) return { error: "Bitget rejected Tidelight’s Qwen key (401). Check that BITGET_QWEN_API_KEY contains the active Bitget Qwen key, with no extra prefix, then redeploy." };
-    return { error: input.fetchSource ? "We couldn’t read a complete source from that link. Try another public article, or switch to Pro and paste the passage." : "Tidelight could not verify and save a complete cited brief from that source. Review the excerpt and try again." };
+    return { error: input.fetchSource ? "We couldn’t read a complete page from that link. Try a public article or an official source. To paste the text instead, close this note, switch to Full view, and add the passage." : "Tidelight could not verify and save a complete cited brief from that source. Review the excerpt and try again." };
   }
 }
