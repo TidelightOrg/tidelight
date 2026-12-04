@@ -52,7 +52,7 @@ jobs:
             .head_sha == $sha and .head_branch == "main" and .conclusion == "success" and
             .event == "workflow_dispatch" and .path == ".github/workflows/package-candidate.yml"
           ' >/dev/null
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4

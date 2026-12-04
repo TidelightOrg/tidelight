@@ -16,7 +16,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -55,7 +55,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: tidelight_oauth_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Prepare isolated OAuth schema
@@ -89,7 +89,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: tidelight_replay_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Prepare isolated replay schema
@@ -121,7 +121,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: tidelight_capsules_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Prepare isolated capsule schema
@@ -167,7 +167,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: tidelight_evidence_graph_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Prepare minimal research tables and legacy rows
@@ -199,7 +199,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: tidelight_guest_research_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Prepare isolated guest research roles
@@ -231,7 +231,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: tidelight_nightwatch_replay_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Prepare Nightwatch replay schema
@@ -263,7 +263,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: tidelight_nightwatch_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Prepare isolated Nightwatch schema
@@ -320,7 +320,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: tidelight_advisor_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Prepare isolated advisor schema
@@ -352,7 +352,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: tidelight_support_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Prepare isolated Auth roles
