@@ -6,7 +6,7 @@ import Link from "next/link";
 import { createEvidenceBrief } from "@/app/actions";
 import { useExperience } from "@/app/ui/theme-provider";
 import { getResearchSourceStarters } from "@/lib/source-starters";
-import type { ResearchTicker } from "@/lib/research-entry";
+import { researchCompanies, scopeResearchQuestion, type ResearchTicker } from "@/lib/research-entry";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
 import ResearchReplayShare from "@/app/ui/research-replay-share";
 
@@ -45,6 +45,8 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const [isPending, startTransition] = useTransition();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const sourceStarters = getResearchSourceStarters(briefQuestion || question, company);
+  const companyContext = mode === "mini" || initialCompany ? ` for ${company} (${researchCompanies[company]})` : "";
+  const questionMaxLength = 500 - companyContext.length;
 
   useEffect(() => {
     if (!briefQuestion) return;
@@ -62,7 +64,11 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
       setError("Add a question or choose a research prompt to begin.");
       return;
     }
-    const scopedQuestion = mode === "mini" ? `${cleaned} for ${company} (${company === "NVDA" ? "NVIDIA" : company === "TSLA" ? "Tesla" : company === "MSFT" ? "Microsoft" : company === "AMZN" ? "Amazon" : "Apple"})` : cleaned;
+    const scopedQuestion = companyContext ? scopeResearchQuestion(cleaned, company) : cleaned;
+    if (!scopedQuestion) {
+      setError("Shorten the question so the selected company fits within the 500-character limit.");
+      return;
+    }
     setError("");
     setBrief(null);
     setSources([{ title: "", url: "", excerpt: "" }]);
@@ -94,7 +100,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
           {mode === "mini" ? <label className="mini-company-select">COMPANY<select aria-label="Choose a company" value={company} onChange={(event) => setCompany(event.target.value as ResearchTicker)}><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="MSFT">Microsoft · MSFT</option><option value="AMZN">Amazon · AMZN</option><option value="AAPL">Apple · AAPL</option></select></label> : null}
           <form className="research-form" onSubmit={(event) => { event.preventDefault(); openBrief(); }}>
             <label className="sr-only" htmlFor="research-question">Ask a research question</label>
-            <span className="prompt-mark">↳</span><input id="research-question" type="text" maxLength={500} value={question} onChange={(event) => { setQuestion(event.target.value); setError(""); }} placeholder={mode === "mini" ? "What does this news mean for the company?" : "What could this weekend’s chip restrictions mean for NVDA?"} autoComplete="off" />{question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { setQuestion(""); setError(""); }}>×</button> : null}
+            <span className="prompt-mark">↳</span><input id="research-question" type="text" maxLength={questionMaxLength} value={question} onChange={(event) => { setQuestion(event.target.value); setError(""); }} placeholder={mode === "mini" ? "What does this news mean for the company?" : "What could this weekend’s chip restrictions mean for NVDA?"} autoComplete="off" />{question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { setQuestion(""); setError(""); }}>×</button> : null}
             <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : "Analyze"}</span><b>↗</b></button>
           </form>
           {mode !== "mini" ? <Link className="full-research-cta" href="/flow">Open full research with source discovery <span>↗</span></Link> : null}

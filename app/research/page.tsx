@@ -9,7 +9,7 @@ export const metadata = {
   description: "Ask a question about a company, add a public source, and review what it says.",
 };
 
-export default async function ResearchPage({ searchParams }: { searchParams: Promise<{ symbol?: string; question?: string; q?: string }> }) {
+export default async function ResearchPage({ searchParams }: { searchParams: Promise<{ symbol?: string | string[]; question?: string | string[]; q?: string | string[] }> }) {
   const entry = resolveResearchEntry(await searchParams);
   if (entry.kind === "redirect") redirect(entry.location);
 
