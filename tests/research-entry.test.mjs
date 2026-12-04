@@ -12,6 +12,14 @@ test("the research entry opens the existing simple research workspace", async ()
   assert.match(page, /resolveResearchEntry\(await searchParams\)/);
 });
 
+test("the Simple research button names the source-selection step and is translated", async () => {
+  const workspace = await readFile(new URL("../app/ui/research-workspace.tsx", import.meta.url), "utf8");
+  const translations = JSON.parse(await readFile(new URL("../app/i18n/zh-CN.json", import.meta.url), "utf8"));
+
+  assert.match(workspace, /mode === "mini" \? "Choose a source to read" : "Analyze"/);
+  assert.equal(typeof translations["Choose a source to read"], "string");
+});
+
 test("supported company links preselect the company and keep a plain question", () => {
   assert.deepEqual(resolveResearchEntry({ symbol: "RNVDAUSDT" }), {
     kind: "workspace",

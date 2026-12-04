@@ -182,7 +182,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
           <form className="research-form" onSubmit={(event) => { event.preventDefault(); openBrief(); }}>
             <label className="sr-only" htmlFor="research-question">Ask a research question</label>
             <span className="prompt-mark">↳</span><input id="research-question" type="text" maxLength={questionMaxLength} value={question} onChange={(event) => { setQuestion(event.target.value); setError(""); }} placeholder={mode === "mini" ? "What does this news mean for the company?" : "What could this weekend’s chip restrictions mean for NVDA?"} autoComplete="off" />{question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { setQuestion(""); setError(""); }}>×</button> : null}
-            <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : "Analyze"}</span><b>↗</b></button>
+            <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : mode === "mini" ? "Choose a source to read" : "Analyze"}</span><b>↗</b></button>
           </form>
           {mode !== "mini" ? <Link className="full-research-cta" href="/flow">Open full research with source discovery <span>↗</span></Link> : null}
           {error ? <p className="form-error" role="alert">{error}{draftSaveFailed ? <> <Link href="/login" target="_blank" rel="noreferrer">{translate("Open sign-in in another tab")}</Link>.</> : null}</p> : null}
