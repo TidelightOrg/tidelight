@@ -14,11 +14,11 @@ export function LandingLead() {
       <h1 id="landing-title">{translate("What moved")}<br /><span>{translate("the market?")}</span></h1>
       <p>{translate("Ask about a company announcement. Tidelight brings public reporting and market information together so you can see what changed—and what is still unclear.")}</p>
       <div className={styles.actions}>
-        <Link className={styles.primary} href={`/flow?question=${encodeURIComponent(earningsQuestion[language])}`}>{translate("Try an example question")} <span aria-hidden="true">→</span></Link>
+        <Link className={styles.primary} href={`/research?question=${encodeURIComponent(earningsQuestion[language])}`}>{translate("Try an example question")} <span aria-hidden="true">→</span></Link>
         <Link href="#method">{translate("The method")}</Link>
       </div>
     </div>
-    <Link className={styles.feature} prefetch={false} href={`/flow?question=${encodeURIComponent(earningsQuestion[language])}`}>
+    <Link className={styles.feature} prefetch={false} href={`/research?question=${encodeURIComponent(earningsQuestion[language])}`}>
       <div className={styles.illustration} aria-hidden="true">
         <div className={styles.contours} />
         <Image src="/tide-hand.webp" alt="" width={430} height={645} sizes="(max-width: 700px) 220px, 300px" priority />
