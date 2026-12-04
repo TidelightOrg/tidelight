@@ -13,8 +13,8 @@ test("package publisher is a manual main-branch workflow with protected release 
   assert.equal(workflow.on.workflow_dispatch.inputs.candidate_run_id.required, true);
   assert.match(source, /\.head_sha == \$sha and \.head_branch == "main" and \.conclusion == "success"/);
   assert.match(source, /github\.ref == 'refs\/heads\/main'/);
-  assert.match(source, /actions\/upload-artifact@v4/);
-  assert.match(source, /actions\/download-artifact@v4/);
+  assert.match(source, /actions\/upload-artifact@v7/);
+  assert.match(source, /actions\/download-artifact@v8/);
   assert.match(source, /tidelight-public-packages-\$\{\{ inputs\.version \}\}-\$\{\{ github\.sha \}\}-\$\{\{ github\.run_id \}\}/);
   assert.doesNotMatch(source, /github\.run_attempt/);
   assert.match(source, /sha256sum -c SHA256SUMS/);

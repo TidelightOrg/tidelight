@@ -11,7 +11,7 @@ test("candidate workflow is manual, read-only, and cannot publish to a registry"
   assert.match(source, /github\.ref == 'refs\/heads\/main'/);
   assert.match(source, /BUILD PACKAGE CANDIDATE/);
   assert.doesNotMatch(source, /id-token:\s*write|npm publish|twine upload|pypa\/gh-action-pypi-publish|NPM_TOKEN|PYPI_API_TOKEN/);
-  assert.match(source, /actions\/upload-artifact@v4/);
+  assert.match(source, /actions\/upload-artifact@v7/);
   assert.match(source, /github\.run_id.*github\.run_attempt/);
   assert.match(source, /retention-days:\s*30/);
   assert.match(source, /\(cd "\$OUT" && find \. -type f ! -name SHA256SUMS/);
