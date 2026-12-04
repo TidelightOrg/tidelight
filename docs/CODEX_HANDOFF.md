@@ -1,11 +1,11 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 4 December 2026 at 14:01 UTC
+**Continuation refreshed:** 4 December 2026 at 14:15 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 4 December 2026 at 14:01 UTC
+## Current verified continuation point · 4 December 2026 at 14:15 UTC
 
 **Layperson-first research entry · PR #672 · 4 December 2026.** PR #672 merged as `3871ed723d434d2dbdbed1ae063be1148fd42f30`. The landing page starts with a prefilled question, `/guide` teaches an Ask → Check → Decide flow, advanced workspaces remain optional, and the research prompt and glossary use plain language. Guide surfaces use the theme tokens and include Simplified Chinese coverage. Production deployment `dpl_EM938PkJoi4p3wWttYZxNG3CyiDL` reached READY; live `/`, `/guide`, and a prefilled `/flow` request returned HTTP 200. The public HTML linked to the example question. These route checks do not repeat the owner's completed user sessions.
 
@@ -33,7 +33,9 @@
 
 **Research correction and dialog keyboard access · PR #684 · 4 December 2026.** PR #684 merged as `755f4cdaa48e91755d467b919b9549e117db5587`. Choosing a different company clears the prior scope warning. The source dialog keeps Tab and Shift+Tab inside, closes with Escape, restores focus to its opener, and yields keyboard handling to a nested modal such as replay sharing. The first Codex review caught the nested-dialog conflict; the fix was pushed once, its thread was resolved, and the updated automatic review had no findings. The application/database workflow and Vercel preview passed. Local verification passed 789 tests, typecheck, focused ESLint, production build, and `git diff --check`. Production deployment `dpl_BMxyectQ9KFmhLu8MGhuqD3MaX8T` reached READY. At 13:58 UTC, `/research?symbol=NVDA` and `/api/system/health` returned HTTP 200; health reported deployment `755f4cdaa48e`, 3,582/3,582 fresh spot quotes, 34/34 fresh stock-perpetual quotes, and Qwen, Supabase, and Nightwatch configured. This was route and health verification, not an interactive browser test.
 
-**Market trading-hours dialog keyboard access · PR #685 in progress · 4 December 2026.** The Market Map's existing Trading hours sheet now starts focus on Close, traps Tab and Shift+Tab, closes with Escape, restores focus to its opener, and yields to a nested modal. Market data and routes are unchanged. Local verification passed 790 tests, typecheck, focused ESLint, production build, and `git diff --check`. Production verification follows merge.
+**Market trading-hours dialog keyboard access · PR #685 · 4 December 2026.** PR #685 merged as `d14b80c308ca5f301b080b3a4428c0bb22e392d8`. Both Trading hours entry points use the same opener and restore focus after close; the sheet traps Tab/Shift+Tab, closes with Escape, and yields to nested modals. The first review caught the second opener; it was fixed in one update and the updated review had no findings. All application/database checks and Vercel preview passed; both review threads are resolved. Local verification passed 790 tests, typecheck, focused ESLint, production build, and `git diff --check`. Production deployment `dpl_16AfPkqUTNJB62MPSN3C3AQ6ecCA` reached READY. `/markets/RNVDAUSDT` and `/api/system/health` returned HTTP 200. Health reported deployment `d14b80c308ca`, 3,582/3,582 fresh spot quotes, 34/34 fresh stock-perpetual quotes, and Qwen, Supabase, and Nightwatch configured. This was route and health verification, not an interactive browser test.
+
+**Shared Futures sheet keyboard access · PR #686 in progress · 4 December 2026.** The existing sheet used by order-type selection, the order guide, leverage, and trading tools now focuses Close, contains keyboard focus, closes with Escape, restores focus when closed, and yields to nested modals. Product behavior and data are unchanged. Local verification passed 791 tests, typecheck, focused ESLint, production build, and `git diff --check`.
 
 **Owner-confirmed completion update · 3 December 2026.** The product owner reports completion of the independent benchmark labels/adjudication, source-fit review, first-time-user sessions, provider-rights confirmation, authenticated production workflows, and supervised Nightwatch observation. The owner's overall rating is 9/10. Record these six gates as owner-confirmed complete for current planning. The 9/10 is not a benchmark score or pass fraction. Supporting reports are not linked in this repository snapshot; do not infer detailed counts or performance metrics. See [`OWNER_COMPLETION_ATTESTATION_2026-12-03.md`](OWNER_COMPLETION_ATTESTATION_2026-12-03.md). This supersedes the pending status in older dated notes without changing their historical observations.
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavigationIcon } from "@/app/ui/navigation-icon";
 
 export const ORDER_TYPES = ["Limit", "Market", "Conditional", "Chase limit", "Scaled", "TWAP", "POV", "Iceberg"] as const;
@@ -20,8 +20,54 @@ const lessons: Record<OrderType, Lesson> = {
 };
 
 function Sheet({ title, eyebrow, onClose, children, wide = false }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  useEffect(() => { const previous = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = previous; }; }, []);
-  return <div className="workshop-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><section className={`workshop-sheet${wide ? " wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}><div className="workshop-grab" aria-hidden="true"/><header className="workshop-sheet-head"><div><span className="station-eyebrow">{eyebrow}</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Close panel">×</button></header>{children}</section></div>;
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+
+    function handleSheetKeys(event: KeyboardEvent) {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const eventDialog = event.target instanceof Element
+        ? event.target.closest('[role="dialog"][aria-modal="true"]')
+        : null;
+      if (eventDialog && eventDialog !== dialog) return;
+      if (event.key === "Escape") { event.preventDefault(); closeRef.current(); return; }
+      if (event.key !== "Tab") return;
+
+      const focusable = [...dialog.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+        .filter((element) => element.getClientRects().length > 0);
+      if (!focusable.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+      const isOutsideDialog = !dialog.contains(activeElement);
+      if (event.shiftKey && (activeElement === first || activeElement === dialog || isOutsideDialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (activeElement === last || activeElement === dialog || isOutsideDialog)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    window.addEventListener("keydown", handleSheetKeys);
+    return () => {
+      window.removeEventListener("keydown", handleSheetKeys);
+      document.body.style.overflow = previousOverflow;
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, []);
+  return <div className="workshop-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><section ref={dialogRef} tabIndex={-1} className={`workshop-sheet${wide ? " wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}><div className="workshop-grab" aria-hidden="true"/><header className="workshop-sheet-head"><div><span className="station-eyebrow">{eyebrow}</span><h2>{title}</h2></div><button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Close panel">×</button></header>{children}</section></div>;
 }
 
 export function OrderTypeControl({ value, onChange, disabled = false }: { value: OrderType; onChange: (value: OrderType) => void; disabled?: boolean }) {
