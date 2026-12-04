@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ThemeQuickSwitch } from "@/app/ui/theme-provider";
 import { LanguageToggle } from "@/app/ui/language-provider";
+import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 import { EcosystemSwitcher } from "./ecosystem-switcher";
 
 type PlatformNavProps = {
@@ -41,49 +42,12 @@ export function PlatformNav({ active = "platform", ecosystem, packageHome = fals
   const menuId = useId();
   const menuTitleId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const currentSystem = ecosystem ?? (active === "packages" ? "packages" : active === "support" ? "tidelight" : "intelligence");
   const homeHref = currentSystem === "packages" ? "https://package.tidelight.app/" : currentSystem === "tidelight" ? "https://tidelight.app/" : "https://tidelight.app/developers";
   const consoleHref = currentSystem === "packages" ? "https://package.tidelight.app/dashboard" : currentSystem === "tidelight" ? "https://tidelight.app/overview" : "https://tidelight.app/developers/console";
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const toggle = toggleRef.current;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const firstFrame = window.requestAnimationFrame(() => {
-      menuRef.current?.querySelector<HTMLElement>("a[href], button:not(:disabled)")?.focus();
-    });
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMenuOpen(false);
-        return;
-      }
-      if (event.key !== "Tab" || !menuRef.current) return;
-      const items = [...menuRef.current.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), [tabindex]:not([tabindex='-1'])")];
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!first || !last) {
-        event.preventDefault();
-        return;
-      }
-      if (event.shiftKey && (document.activeElement === first || !menuRef.current.contains(document.activeElement))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !menuRef.current.contains(document.activeElement))) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.cancelAnimationFrame(firstFrame);
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (toggle?.isConnected) toggle.focus();
-    };
-  }, [menuOpen]);
+  useModalKeyboard({ open: menuOpen, dialogRef: menuRef, initialFocusRef: closeRef, returnFocusRef: toggleRef, onEscape: () => setMenuOpen(false) });
 
   return <><nav className="tic-top tic-premium-top tic-platform-nav" aria-label="Developer navigation">
     <Link href={homeHref} className="tic-brand">
@@ -112,7 +76,7 @@ export function PlatformNav({ active = "platform", ecosystem, packageHome = fals
         className="tic-mobile-menu-toggle"
         type="button"
         ref={toggleRef}
-        aria-label="Open developer navigation"
+        aria-label={menuOpen ? "Close developer navigation" : "Open developer navigation"}
         aria-expanded={menuOpen}
         aria-controls={menuId}
         aria-hidden={menuOpen || undefined}
@@ -139,7 +103,7 @@ export function PlatformNav({ active = "platform", ecosystem, packageHome = fals
               <span className="tic-brand-name">Tidelight</span>
               <span>{active === "packages" ? "Packages" : active === "support" ? "Support" : "Intelligence Cloud"}</span>
             </Link>
-            <button className="tic-mobile-menu-close" type="button" aria-label="Close developer navigation" onClick={() => setMenuOpen(false)}>
+            <button ref={closeRef} className="tic-mobile-menu-close" type="button" aria-label="Close developer navigation" onClick={() => setMenuOpen(false)}>
               <span className="tic-mobile-menu-icon" aria-hidden="true"><i /><i /></span>
             </button>
           </div>
