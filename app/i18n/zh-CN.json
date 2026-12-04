@@ -6610,5 +6610,7 @@
   "Paper Desk": "模拟交易台",
   "Developer documentation": "开发者文档",
   "Operator console": "运营控制台",
-  "Markets": "市场"
+  "Markets": "市场",
+  "This workspace is available in Pro mode.": "此工作区可在 Pro 模式中使用。",
+  "Switch to Pro and continue": "切换到 Pro 并继续"
 }

@@ -1,12 +1,14 @@
 # Tidelight product evolution roadmap
 
-**Canonical roadmap · inventory inspected 28 October 2026 · continuation note 3 December 2026**
+**Canonical roadmap · inventory inspected 28 October 2026 · continuation note 4 December 2026**
 
 **Repository baseline for the inventory below:** `TidelightOrg/tidelight` main, commit `35a4dba61cef97fa81a13eaab13b165d6d021006` (PR #437). That inventory was not re-audited line by line on 10 November 2026.
 **Docs reconciliation baseline:** `main` commit `6051157` (merge of PR #535, 17 November 2026). Continuation detail is in [`docs/CODEX_HANDOFF.md`](CODEX_HANDOFF.md).
 **Purpose:** turn Tidelight's current collection of research, strategy, paper-testing, and developer-platform capabilities into a trusted, evidence-led workstation for US equities and tokenized US equity products (rTokens).
 
 **Owner-confirmed completion update · 3 December 2026.** The product owner reports the independent benchmark labels/adjudication, source-fit review, first-time-user sessions, provider-rights confirmation, authenticated production workflows, and supervised Nightwatch observation complete. The owner's overall assessment is **9/10**; this is not a benchmark score or pass fraction. The owner attestation is linked in [`CODEX_HANDOFF.md`](CODEX_HANDOFF.md). Detailed outcome reports and denominators are not linked in this repository snapshot, so this is owner-confirmed status rather than a claim of specific measured scores or license scope. This update supersedes older “pending” notes below for current planning while preserving what those dated checks observed. Separate operational follow-ups remain in the handoff.
+
+**Layperson-first research entry · PR #672 · 4 December 2026.** The landing page and getting-started guide now move a new user from a plain-language example question to source review. The next small UI slice fixes a Mini-mode edge case: following an explicit link to an advanced workspace must preserve that destination and explain how to continue in Pro mode. See [`CODEX_HANDOFF.md`](CODEX_HANDOFF.md) for verification and implementation status; do not repeat the completed user sessions.
 
 **Exchange-aware Strategy Lab v4 · PR #670 · 3 December 2026.** The v4 execution model is merged and live on production commit `16570d39bd38`. Vercel reports deployment `dpl_4U1BcReGLUvNZreeV6e7AcQNT23b` READY; live health reports 3,582/3,582 fresh spot quotes and 34/34 fresh stock-perpetual quotes. Review fixes cap loss at posted isolated collateral and check the historical mark low against maintenance margin. The next proposed historical-terms layer is source-blocked: Bitget's [official instruments API](https://www.bitget.com/docs/catalog/market-market-data/market-instruments) documents current settings, not time-indexed changes to contract specifications, fees, or maintenance tiers. V4 therefore continues to label current fee/tier captures as current snapshots applied to historical candles. Do not infer or fabricate a historical schedule; resume this layer only with an authorized source that provides effective timestamps and coverage. Full test, typecheck, lint, build, and production verification detail is in [`CODEX_HANDOFF.md`](CODEX_HANDOFF.md).
 
@@ -382,14 +384,14 @@ Only begin this phase after the prior proof gates hold.
 - Decide whether to remain a research/paper platform or propose any real order capability. A live product requires a separate business case, legal/regulatory analysis, data rights, operational support plan, permission architecture, restricted per-user credentials, user-specific authorization, transaction confirmation, global kill switch, reconciliation, fraud monitoring, and independent end-to-end testing. Passing a sandbox test is not a production approval.
 - Scale the application or extract services only when observability and ownership show a concrete operational bottleneck. Keep a modular monolith until independent scaling, tenancy, incident isolation, or deployment ownership justifies extraction.
 
-## Near-term execution plan · refreshed 3 December 2026
+## Near-term execution plan · refreshed 4 December 2026
 
 The owner reports the independent benchmark labels/adjudication, source-fit review, first-time-user sessions, provider-rights confirmation, authenticated production workflows, and supervised Nightwatch observation complete. Do not rerun these completed reviews. Their detailed reports are not linked in this checkout; preserve the owner-confirmed status without inventing metrics or scope.
 
 1. **Preserve the completed evidence gates.** The owner reports independent benchmark labels/adjudication, source-fit review, first-time-user sessions, provider-rights confirmation, authenticated production workflows, and supervised Nightwatch observation complete. Do not repeat them without a material product or scope change; retain the owner attestation and avoid inventing unlinked scores or denominators.
 2. **Keep historical execution assumptions bounded.** PR #670's `alpha-backtest-v4` model is deployed and reproduces its archived mark OHLC, funding, contract sizing, public fee reference, maintenance tiers, and isolated-margin outcomes. Bitget's official public instruments API supplies current contract settings only; the official API docs do not provide time-indexed contract, fee, or maintenance-tier history. The historical-terms enhancement is therefore blocked on an authorized archival or licensed source with effective timestamps and coverage. Do not backfill or infer old settings from current snapshots. Preserve this limitation in the UI and reports until such a source is available.
 3. **Keep Futures Paper boundaries clear.** It remains a separate learning simulator; the new Strategy Lab model does not upgrade its fill engine. Do not imply paper P&L matches exchange P&L.
-4. **Polish the interface from completed user-session findings.** Use the owner's existing observations and current implementation for targeted improvements; do not repeat sessions or add duplicate navigation/features without a documented gap.
+4. **Polish the interface from completed user-session work.** PR #672 simplifies the first research journey. The current Mini-mode follow-up keeps explicit links to advanced workspaces in context and explains the Pro switch. Use owner-confirmed observations for targeted improvements; do not repeat sessions or add duplicate navigation/features without a documented gap.
 5. Run private beta with research and paper-only controls; collect outcome evidence.
 
 ## North-star metrics and scorecard
