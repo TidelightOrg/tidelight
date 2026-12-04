@@ -77,6 +77,7 @@ jobs:
             tidelight-examples
           permission-contents: write
           permission-pull-requests: write
+          permission-workflows: write
       - name: Synchronize changed components
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}

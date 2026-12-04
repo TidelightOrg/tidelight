@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import YAML from "yaml";
 import { compareFileMaps } from "../scripts/check-mirror-parity.mjs";
 
 test("mirror parity accepts an exact file set", () => {
@@ -44,4 +45,24 @@ test("source release workflow checks parity before creating a GitHub release", a
   assert.match(workflow, /--target "\$TARGET_SHA"/);
   assert.match(workflow, /Mother repository commit:/);
   assert.match(workflow, /Tested mirror commit:/);
+});
+
+test("public mirror token can update workflows only in the five mirror repositories", async () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const source = await readFile(path.join(root, ".github/workflows/sync-public-mirrors.yml"), "utf8");
+  const workflow = YAML.parse(source);
+  const tokenStep = workflow.jobs.synchronize.steps.find((step) => step.id === "app-token");
+
+  assert.equal(tokenStep.uses, "actions/create-github-app-token@v3");
+  assert.deepEqual(tokenStep.with.repositories.trim().split(/\s+/), [
+    "tidelight-api",
+    "tidelight-mcp",
+    "tidelight-sdk",
+    "tidelight-python",
+    "tidelight-examples",
+  ]);
+  assert.equal(tokenStep.with["permission-contents"], "write");
+  assert.equal(tokenStep.with["permission-pull-requests"], "write");
+  assert.equal(tokenStep.with["permission-workflows"], "write");
+  assert.deepEqual(workflow.permissions, { contents: "read" });
 });
