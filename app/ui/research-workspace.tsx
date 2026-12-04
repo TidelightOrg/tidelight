@@ -118,11 +118,15 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
     }
     closeButtonRef.current?.focus();
     function handleDialogKeys(event: KeyboardEvent) {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const eventDialog = event.target instanceof Element
+        ? event.target.closest('[role="dialog"][aria-modal="true"]')
+        : null;
+      if (eventDialog && eventDialog !== dialog) return;
       if (event.key === "Escape") setBriefQuestion("");
       if (event.key !== "Tab") return;
 
-      const dialog = dialogRef.current;
-      if (!dialog) return;
       const focusable = [...dialog.querySelectorAll<HTMLElement>(dialogFocusableSelector)]
         .filter((element) => element.getClientRects().length > 0);
       if (!focusable.length) {
