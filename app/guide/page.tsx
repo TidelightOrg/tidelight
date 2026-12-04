@@ -9,12 +9,12 @@ export const metadata: Metadata = {
 };
 
 const sampleQuestion = "What changed in NVIDIA's most recent earnings, and what remains unclear?";
-const sampleResearchHref = { pathname: "/flow", query: { question: sampleQuestion } };
+const sampleResearchHref = { pathname: "/research", query: { symbol: "NVDA", question: sampleQuestion } };
 
 const quickSteps = [
   { number: "01", title: "Ask in your own words", body: "Try: What changed in NVIDIA’s latest earnings? You do not need a ticker symbol or special financial language." },
-  { number: "02", title: "See what the sources say", body: "Tidelight gathers public reporting and available market information, then links to the sources it found. Open a source to check the original." },
-  { number: "03", title: "Decide what to explore next", body: "Review what is supported and what is still uncertain. You can stop after the research; it does not place an order." },
+  { number: "02", title: "Choose a source to read", body: "Choose an official company release or filing from the suggested links. Tidelight reads the page and checks each displayed quote against its text." },
+  { number: "03", title: "Check what the source says", body: "Open the original page and read each quote in context. A matched quote does not prove a claim is true, and one source may not tell the whole story." },
 ];
 
 const useCases = [
@@ -23,7 +23,7 @@ const useCases = [
     label: "START HERE",
     title: "Understand a company update",
     description: "A company reports earnings or shares news. You want to know what it said and what is still uncertain.",
-    steps: ["Ask one question about the announcement.", "Open the linked articles or company release.", "Compare the findings with the original sources."],
+    steps: ["Ask one question about the announcement.", "Choose an official source from the suggestions.", "Read the matched quotes in the original page."],
     href: sampleResearchHref,
     action: "Try the example question",
     tone: "mint",
@@ -64,7 +64,7 @@ export default function GuidePage() {
       <div className={styles.heroCopy}>
         <div className="eyebrow"><span className="eyebrow-line"/> TIDELIGHT / GET STARTED</div>
         <h1>Understand what happened.<br/><span>See the sources for yourself.</span></h1>
-        <p>Ask about company news or a market event. Tidelight brings together public reporting and available market information, then shows what it found and what remains unclear.</p>
+        <p>Start with a question and a public source. Tidelight reads the page, finds matching passages, and shows what remains unclear.</p>
         <div className={styles.heroActions}><Link className="primary-link" href={sampleResearchHref}>Try an example question <span>↗</span></Link><Link className={styles.quietLink} href="#usecases-title">See other ways to use Tidelight <span>↓</span></Link></div>
       </div>
       <aside className={styles.promise} aria-label="What to expect from Tidelight">
