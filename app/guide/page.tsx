@@ -5,43 +5,45 @@ import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
 
 export const metadata: Metadata = {
   title: "Start here | Tidelight",
-  description: "A plain-language guide to researching tokenized US equities, testing strategies, and observing paper decisions with Tidelight.",
+  description: "A plain-language guide to asking a research question, checking its sources, and exploring Tidelight's optional tools.",
 };
 
+const sampleQuestion = "What changed in NVIDIA's most recent earnings, and what remains unclear?";
+const sampleResearchHref = { pathname: "/flow", query: { question: sampleQuestion } };
+
 const quickSteps = [
-  { number: "01", title: "Choose an event", body: "Start with a company, a new announcement, or a question about what changed while US markets were closed." },
-  { number: "02", title: "Bring the evidence", body: "Add a source such as an issuer release or filing. Tidelight works from the material it captures; it does not prove that a publisher is trustworthy." },
-  { number: "03", title: "Check the claims", body: "Open the supporting passage, compare sources, and separate what the source says from what the analysis infers." },
-  { number: "04", title: "Decide what to inspect next", body: "Follow a supported company exposure into market context or a strategy replay. Each handoff is optional and user-triggered." },
+  { number: "01", title: "Ask in your own words", body: "Try: What changed in NVIDIA’s latest earnings? You do not need a ticker symbol or special financial language." },
+  { number: "02", title: "See what the sources say", body: "Tidelight gathers public reporting and available market information, then links to the sources it found. Open a source to check the original." },
+  { number: "03", title: "Decide what to explore next", body: "Review what is supported and what is still uncertain. You can stop after the research; it does not place an order." },
 ];
 
 const useCases = [
   {
     number: "01",
-    label: "RESEARCH DESK",
-    title: "An announcement lands after the closing bell",
-    description: "You hold or follow a tokenized stock and want to understand an earnings update, company release, or policy change before deciding whether it matters.",
-    steps: ["Ask one focused question about the event.", "Add the company release or filing and another useful source.", "Review cited passages, uncertainty, counterpoints, and what could change the view."],
-    href: "/research",
-    action: "Start a research note",
+    label: "START HERE",
+    title: "Understand a company update",
+    description: "A company reports earnings or shares news. You want to know what it said and what is still uncertain.",
+    steps: ["Ask one question about the announcement.", "Open the linked articles or company release.", "Compare the findings with the original sources."],
+    href: sampleResearchHref,
+    action: "Try the example question",
     tone: "mint",
   },
   {
     number: "02",
-    label: "STRATEGY LAB",
-    title: "You want to challenge a simple market rule",
-    description: "Replay the fixed SMA baseline on completed Bitget candles, then compare the holdout against buy-and-hold and higher assumed costs.",
-    steps: ["Choose a supported market and candle interval.", "Inspect the training and holdout periods, trades, and rolling windows when available.", "Export the exact candle snapshot, assumptions, and results for review."],
+    label: "OPTIONAL · STRATEGY LAB",
+    title: "Test a simple rule on past prices",
+    description: "Explore how a basic strategy would have behaved on historical market data and see the assumptions behind the result.",
+    steps: ["Choose a supported market and time period.", "Review the test and the later period separately.", "Remember that past results do not predict future results."],
     href: "/strategies",
     action: "Explore strategy testing",
     tone: "blue",
   },
   {
     number: "03",
-    label: "NIGHTWATCH · PAPER ONLY",
-    title: "You want to observe a guarded paper decision",
-    description: "Use Nightwatch to review a completed-candle check with deterministic limits. Scheduled checks are opt-in, and simulated fills are not real orders.",
-    steps: ["Choose a supported Reality market and review its feed freshness.", "Set conservative paper limits and leave the monitor paused until you are ready.", "Inspect each recorded decision and pause the monitor whenever needed."],
+    label: "OPTIONAL · NIGHTWATCH",
+    title: "Observe a market check without trading",
+    description: "Record a paper-only market review using completed price data and risk limits you choose.",
+    steps: ["Check that the market data is available and current.", "Choose limits and keep scheduled checks paused until ready.", "Review or pause the monitor whenever you like."],
     href: "/nightwatch",
     action: "See Nightwatch controls",
     tone: "amber",
@@ -49,38 +51,38 @@ const useCases = [
 ];
 
 const glossary = [
-  { term: "Reality instrument", meaning: "A tokenized market instrument associated with an underlying company. Its price and trading conditions can differ from the underlying share." },
-  { term: "Source-backed claim", meaning: "A statement in a research note paired with a passage captured from a source. A matched quote does not certify the publisher." },
-  { term: "Inference", meaning: "An interpretation drawn from evidence. It should be reviewed as analysis, not treated as a fact or instruction." },
-  { term: "Holdout", meaning: "The later portion of historical data used to evaluate a rule after its earlier training period." },
-  { term: "Paper decision", meaning: "A simulated decision recorded for review. Tidelight does not send live orders." },
+  { term: "Tokenized stock", meaning: "A digital token designed to track a company's shares. Its price, trading hours, and available buyers can differ from the regular share." },
+  { term: "Source", meaning: "An article, company announcement, filing, or data provider used to support a statement." },
+  { term: "Inference", meaning: "An interpretation based on sources. It is a reasoned view, not a directly reported fact." },
+  { term: "Historical test", meaning: "A replay of a strategy on past prices. It shows what the rule would have done under chosen assumptions, not what it will do next." },
+  { term: "Paper decision", meaning: "A recorded simulation for review. It does not use real money or send a real order." },
 ];
 
 export default function GuidePage() {
   return <div className={`content-wrap inner-page ${styles.page}`}>
     <header className={styles.hero}>
       <div className={styles.heroCopy}>
-        <div className="eyebrow"><span className="eyebrow-line"/> TIDELIGHT / START HERE</div>
-        <h1>Follow the evidence.<br/><span>Keep the decision yours.</span></h1>
-        <p>Use Tidelight to understand an event affecting a tokenized US equity, inspect the sources, then choose whether to explore market or paper-trading context.</p>
-        <div className={styles.heroActions}><Link className="primary-link" href="/research">Start with an event <span>↗</span></Link><Link className={styles.quietLink} href="/demo">See the product walkthrough <span>→</span></Link></div>
+        <div className="eyebrow"><span className="eyebrow-line"/> TIDELIGHT / GET STARTED</div>
+        <h1>Understand what happened.<br/><span>See the sources for yourself.</span></h1>
+        <p>Ask about company news or a market event. Tidelight brings together public reporting and available market information, then shows what it found and what remains unclear.</p>
+        <div className={styles.heroActions}><Link className="primary-link" href={sampleResearchHref}>Try an example question <span>↗</span></Link><Link className={styles.quietLink} href="#usecases-title">See other ways to use Tidelight <span>↓</span></Link></div>
       </div>
-      <aside className={styles.promise} aria-label="Tidelight product boundaries">
+      <aside className={styles.promise} aria-label="What to expect from Tidelight">
         <span className={styles.promiseIcon}><TidelightAnimatedMark /></span>
-        <span className="eyebrow small-eyebrow">A QUICK ORIENTATION</span>
-        <b>Research first.<br/>Optional tools next.</b>
-        <p>Tidelight gives you material to inspect. You choose what to believe and what to do.</p>
-        <span className={styles.promiseTag}>NO LIVE ORDERS</span>
+        <span className="eyebrow small-eyebrow">NO FINANCE EXPERIENCE NEEDED</span>
+        <b>Start with one question.</b>
+        <p>Read the research, check the sources, and choose whether to continue.</p>
+        <span className={styles.promiseTag}>RESEARCH DOES NOT PLACE ORDERS</span>
       </aside>
     </header>
 
     <section className={styles.quickstart} aria-labelledby="quickstart-title">
-      <div className={styles.sectionHead}><div><span className="eyebrow small-eyebrow">YOUR FIRST RESEARCH NOTE</span><h2 id="quickstart-title">Four steps, then decide.</h2></div><p>Keep the question narrow. One well-sourced event is more useful than a broad market prompt.</p></div>
+      <div className={styles.sectionHead}><div><span className="eyebrow small-eyebrow">YOUR FIRST RESEARCH NOTE</span><h2 id="quickstart-title">Ask. Check. Decide.</h2></div><p>You can write a question the same way you would ask a person. No special terms are needed.</p></div>
       <ol className={styles.steps}>{quickSteps.map((step) => <li key={step.number}><span className={styles.stepNumber}>{step.number}</span><div><h3>{step.title}</h3><p>{step.body}</p></div></li>)}</ol>
     </section>
 
     <section className={styles.useCases} aria-labelledby="usecases-title">
-      <div className={styles.sectionHead}><div><span className="eyebrow small-eyebrow">PICK THE JOB YOU HAVE</span><h2 id="usecases-title">Three ways to use Tidelight.</h2></div><p>Start with research. Strategy testing and Nightwatch are optional paths for users who need them.</p></div>
+      <div className={styles.sectionHead}><div><span className="eyebrow small-eyebrow">OPTIONAL NEXT STEPS</span><h2 id="usecases-title">More ways to use Tidelight.</h2></div><p>Research is a good place to begin. You can ignore the other tools until you need them.</p></div>
       <div className={styles.caseGrid}>{useCases.map((item) => <article className={`${styles.caseCard} ${styles[item.tone]}`} key={item.number}>
         <div className={styles.caseTop}><span>{item.number}</span><small>{item.label}</small></div>
         <h3>{item.title}</h3><p className={styles.caseDescription}>{item.description}</p>
@@ -90,20 +92,20 @@ export default function GuidePage() {
     </section>
 
     <section className={styles.truth} aria-labelledby="truth-title">
-      <div><span className="eyebrow small-eyebrow">WHAT TIDELIGHT CAN AND CANNOT TELL YOU</span><h2 id="truth-title">Useful context.<br/><span>No false certainty.</span></h2></div>
+      <div><span className="eyebrow small-eyebrow">A FEW THINGS TO KEEP IN MIND</span><h2 id="truth-title">Useful context.<br/><span>Not a promise.</span></h2></div>
       <div className={styles.truthList}>
-        <p><b>Sources:</b> Tidelight checks captured passages against displayed claims; it does not independently certify publisher identity or completeness.</p>
-        <p><b>Market data:</b> Quotes can be delayed or unavailable. Check each provider timestamp and freshness label before using it.</p>
-        <p><b>Strategy results:</b> Historical simulations depend on data and assumptions. They do not establish future performance; token-specific sessions and execution may differ.</p>
-        <p><b>Nightwatch:</b> It records paper decisions and simulated fills. It never sends live exchange orders.</p>
+        <p><b>Sources:</b> Links show where information came from. Check the original because a source may be incomplete or wrong.</p>
+        <p><b>Prices:</b> Market data can be delayed or unavailable. Check the time shown beside it.</p>
+        <p><b>Historical tests:</b> Past results depend on the data and settings. They do not tell you what will happen next.</p>
+        <p><b>Nightwatch:</b> It records simulated decisions. It does not send real orders.</p>
       </div>
     </section>
 
     <details className={styles.glossary}>
-      <summary><span><span className="eyebrow small-eyebrow">PLAIN-LANGUAGE GLOSSARY</span><b>Five terms you may see</b></span><span className={styles.expand}>＋</span></summary>
+      <summary><span><span className="eyebrow small-eyebrow">OPTIONAL GLOSSARY</span><b>Words you may see</b></span><span className={styles.expand}>＋</span></summary>
       <dl>{glossary.map((item) => <div key={item.term}><dt>{item.term}</dt><dd>{item.meaning}</dd></div>)}</dl>
     </details>
 
-    <footer className={styles.footerCta}><div><span className="eyebrow small-eyebrow">READY WHEN YOU ARE</span><h2>Bring one question. We’ll keep the sources close.</h2></div><Link className="primary-link" href="/research">Open Research Desk <span>↗</span></Link></footer>
+    <footer className={styles.footerCta}><div><span className="eyebrow small-eyebrow">READY WHEN YOU ARE</span><h2>Bring one question. Check the sources.</h2></div><Link className="primary-link" href={sampleResearchHref}>Try the example question <span>↗</span></Link></footer>
   </div>;
 }

@@ -15,10 +15,10 @@ test("landing use-case directory keeps its four research disciplines and direct 
   assert.match(source, /aria-live="polite"/);
 });
 
-test("landing links use cases to the dedicated directory and localizes its menu labels", async () => {
+test("landing labels sample questions clearly and links them to the dedicated directory", async () => {
   const menu = await read("../app/ui/landing-use-case-menu-links.tsx");
   const page = await read("../app/ui/landing-page.tsx");
-  assert.match(page, /title: "Use cases",[^\n]+href: "\/use-cases"/);
+  assert.match(page, /title: "Example questions", description: "See common research workflows", href: "\/use-cases"/);
   assert.match(menu, /useLanguage\(\)/);
   assert.ok(menu.includes("const targetId = `use-case-group-${index}`;"));
   assert.match(menu, /tidelight:reveal-use-case-category/);

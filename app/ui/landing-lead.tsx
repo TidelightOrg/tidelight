@@ -12,9 +12,9 @@ export function LandingLead() {
   return <section className={styles.lead} aria-labelledby="landing-title">
     <div className={styles.intro}>
       <h1 id="landing-title">{translate("What moved")}<br /><span>{translate("the market?")}</span></h1>
-      <p>{translate("Trace a company event from the first report to the evidence, market reaction, and risks that matter.")}</p>
+      <p>{translate("Ask about a company announcement. Tidelight brings public reporting and market information together so you can see what changed—and what is still unclear.")}</p>
       <div className={styles.actions}>
-        <Link className={styles.primary} href="/research">{translate("Open research desk")} <span aria-hidden="true">→</span></Link>
+        <Link className={styles.primary} href={`/flow?question=${encodeURIComponent(earningsQuestion[language])}`}>{translate("Try an example question")} <span aria-hidden="true">→</span></Link>
         <Link href="#method">{translate("The method")}</Link>
       </div>
     </div>

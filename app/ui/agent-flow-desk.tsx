@@ -32,10 +32,10 @@ type FlowResult = { researchRunId?: string; guestSessionResult?: boolean; resear
 
 const DEFAULT_FAVORITES = ["NVDA", "TSLA", "AAPL", "MSFT"];
 const QUESTION_PATTERNS = [
-  (ticker: string) => `What changed for ${ticker} since the latest evidence?`,
-  (ticker: string) => `What are the key risks around ${ticker} right now?`,
-  (ticker: string) => `Review recent evidence and market context for ${ticker}`,
-  (ticker: string) => `Is the r${ticker} market supported by current evidence?`,
+  (ticker: string) => `What has changed for ${ticker} recently?`,
+  (ticker: string) => `What news about ${ticker} should I know?`,
+  (ticker: string) => `Why are people talking about ${ticker} today?`,
+  (ticker: string) => `How does the tokenized market for ${ticker} compare with the company's share?`,
 ];
 
 function stageGlyph(agent: string) {
@@ -356,7 +356,7 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
   async function runFlow(event?: FormEvent) {
     event?.preventDefault();
     const submitted = question.trim();
-    if (submitted.length < 4) { setError("Ask about a US stock, its tokenized market, or a dated Fed/BLS release."); return; }
+    if (submitted.length < 4) { setError("Ask about a company, a Federal Reserve decision, or a jobs or inflation report."); return; }
     researchGeneration.current += 1;
     setCapsuleSaving(false);
     if (restoreFrame.current !== null) { window.cancelAnimationFrame(restoreFrame.current); restoreFrame.current = null; }
@@ -460,24 +460,25 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
       <ol><li><b>Evidence</b></li><li><b>Exposure</b></li><li><b>Decision</b></li></ol>
     </section> : null}
     <section className={`flow-hero${busy || stages.length ? " flow-hero-active" : ""}`} aria-labelledby="flow-title">
-      <div className="flow-hero-copy"><span className="flow-kicker"><i /> TIDELIGHT / CONNECTED RESEARCH</span>
-        <h1 id="flow-title">Ask once.<br /><span>Follow every step.</span></h1>
-        <p>Bring a question about a company, its tokenized market, or a dated Fed/BLS release. Tidelight separates issuer news from instrument-specific evidence, checks market context, and explains what the research can—and cannot—support.</p>
+      <div className="flow-hero-copy"><span className="flow-kicker"><i /> TIDELIGHT / ASK A QUESTION</span>
+        <h1 id="flow-title">Ask a question.<br /><span>Follow the sources.</span></h1>
+        <p>Ask about company news or a market event. Tidelight gathers public reporting and available market information, then shows what it found and what is still unclear.</p>
         {evaluatorMode ? <p className="flow-guest-note">Public judge research works without an account. Results may be kept in this tab session when browser storage is available; account history and trading actions require sign-in. Avoid sensitive account or personal data; see <Link href="/privacy">Privacy and provider handling</Link>.</p> : null}
         {busy || stages.length ? <div className="flow-active-intro" aria-live="polite"><div><span className="flow-active-overline"><i/> {busy ? "LIVE RESEARCH BRIEF" : "RESEARCH BRIEF"}</span><h2>{busy ? "Following the evidence." : "Evidence gathered."}</h2><p>{busy ? "Market context, source checks, and counter-evidence stay in view while Tide works." : "Market context, source checks, and counter-evidence from this completed run."}</p><div className="flow-active-phases" aria-label="Research phases">{["Scope", "Context", "Evidence", "Decision"].map((phase, index) => <span className={!busy || index < Math.min(3, stages.length) ? "is-past" : index === Math.min(3, stages.length) ? "is-current" : ""} key={phase}><i/>{phase}</span>)}</div></div><svg className="flow-active-graphic" viewBox="0 0 220 112" role="img" aria-label="Illustration of evidence signals converging into a research finding"><defs><linearGradient id="research-ribbon" x1="0" x2="1"><stop stopColor="var(--flow-glow)" stopOpacity=".08"/><stop offset=".65" stopColor="var(--flow-glow)" stopOpacity=".7"/><stop offset="1" stopColor="var(--mint)"/></linearGradient></defs><path className="flow-graphic-grid" d="M15 20H205M15 50H205M15 80H205M45 8V100M90 8V100M135 8V100M180 8V100"/><path className="flow-graphic-path" d="M18 82 C42 80 45 35 70 49 S102 80 125 51 S160 19 201 29"/><path className="flow-graphic-path flow-graphic-secondary" d="M18 29 C48 38 49 63 75 62 S111 42 134 68 S169 82 201 53"/><circle cx="70" cy="49" r="4"/><circle cx="125" cy="51" r="4"/><circle cx="201" cy="29" r="5"/></svg></div> : null}
         <form className={`flow-form${showSuggestions ? " flow-form-open" : ""}`} onSubmit={runFlow}>
-          <label htmlFor="flow-question">Research question</label>
+          <label htmlFor="flow-question">What would you like to understand?</label>
           <span id="flow-suggestion-instructions" className="sr-only">{language === "zh-CN" ? "使用上下方向键选择建议，按 Enter 或 Tab 填入，或按 Esc 关闭建议。" : "Use the up and down arrows to choose a suggestion, Enter or Tab to accept it, or Escape to dismiss."}</span>
+          <p className="flow-question-help" id="flow-question-help">Use your own words. Research shows sources and does not place an order.</p>
           <div className="flow-form-row">
             <textarea id="flow-question" value={question} maxLength={500} rows={2} readOnly={Boolean(initialMonitorId)}
               onFocus={() => { setFocused(!initialMonitorId); setActiveSuggestion(-1); }}
               onBlur={() => setFocused(false)} onKeyDown={handleQuestionKeyDown}
               onChange={event => { setQuestion(event.target.value); setActiveSuggestion(-1); setFocused(!initialMonitorId); }}
-              placeholder={favorites.length ? `What changed for ${favorites[0]}?` : "Ask about a company, tokenized market, or dated Fed/BLS release…"}
+              placeholder={localizeResearchSuggestion(favorites.length ? `For example: What changed for ${favorites[0]} recently?` : "For example: What changed after NVIDIA’s latest earnings?", language)}
               disabled={busy} autoComplete="off" aria-autocomplete="list" aria-controls={showSuggestions ? "flow-suggestions" : undefined}
               aria-activedescendant={showSuggestions && suggestions[activeSuggestion] ? `flow-suggestion-${activeSuggestion}` : undefined}
-              aria-describedby="flow-suggestion-instructions" />
-            <button type="submit" disabled={busy}>{busy ? "Researching…" : "Research ↗"}</button>
+              aria-describedby="flow-suggestion-instructions flow-question-help" />
+            <button type="submit" disabled={busy}>{busy ? "Searching…" : "Find out ↗"}</button>
           </div>
           {showSuggestions && (
             <div className="flow-suggestion-list" id="flow-suggestions" role="listbox" aria-label={translate("Suggested questions")} ref={suggestionListRef}>

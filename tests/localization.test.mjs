@@ -33,26 +33,32 @@ test("Simplified Chinese preserves the Tidelight product name and covers package
     "Research job lifecycle", "Supported operations", "Bounded behavior, protected credentials.",
     "Open full research with source discovery", "OFFICIAL SOURCE STARTERS", "BLS · Consumer Price Index",
     "Feed freshness", "A TIDELIGHT TRADE CARD", "Exposure", "Paper portfolio summary",
-    "Bring a question about a company, its tokenized market, or a dated Fed/BLS release. Tidelight separates issuer news from instrument-specific evidence, checks market context, and explains what the research can—and cannot—support.",
+    "Ask about company news or a market event. Tidelight gathers public reporting and available market information, then shows what it found and what is still unclear.",
     "FEDERAL RESERVE / BLS SOURCES", "Macro measurements, official decisions, and market interpretation are kept separate. This is not a policy forecast.",
     "Official source", "Independent reporting", "No instrument or trading decision is generated.",
   ]) assert.equal(typeof translations[key], "string", `Missing Simplified Chinese entry for ${key}`);
 });
 
-test("macro research prompt and result terminology have Simplified Chinese coverage", async () => {
+test("plain-language research entry has Simplified Chinese coverage", async () => {
   const desk = await readFile(new URL("app/ui/agent-flow-desk.tsx", root), "utf8");
-  const prompt = "Bring a question about a company, its tokenized market, or a dated Fed/BLS release. Tidelight separates issuer news from instrument-specific evidence, checks market context, and explains what the research can—and cannot—support.";
-  const placeholder = "Ask about a company, tokenized market, or dated Fed/BLS release…";
-  const deskControls = ["Research ↗", "Research question", "Suggested questions", "Shared replays", "What changed for NVDA since the latest evidence?", "What are the key risks around NVDA right now?", "Review recent evidence and market context for NVDA"];
-  assert.ok(desk.includes(prompt), "Research page should advertise dated Fed/BLS questions");
-  assert.ok(desk.includes(placeholder), "Research prompt should guide macro questions");
-  for (const key of [prompt, placeholder, "FEDERAL RESERVE / BLS SOURCES", "Official source", "Independent reporting", "No instrument or trading decision is generated.", ...deskControls]) {
+  const prompt = "Ask about company news or a market event. Tidelight gathers public reporting and available market information, then shows what it found and what is still unclear.";
+  const placeholder = "For example: What changed after NVIDIA’s latest earnings?";
+  const deskControls = ["Find out ↗", "What would you like to understand?", "Use your own words. Research shows sources and does not place an order.", "Suggested questions", "Shared replays"];
+  assert.ok(desk.includes(prompt), "Research page should explain the workflow in plain language");
+  assert.ok(desk.includes(placeholder), "Research prompt should provide a familiar example");
+  for (const key of [prompt, placeholder, "TIDELIGHT / ASK A QUESTION", "Ask a question.", "Follow the sources.", "Searching…", ...deskControls]) {
     assert.equal(typeof translations[key], "string", `Missing Simplified Chinese entry for ${key}`);
   }
 });
 
-test("dynamic stock suggestions localize ticker templates while preserving English research queries", () => {
+test("plain-language stock suggestions localize ticker templates while preserving English queries", () => {
   const cases = [
+    ["What has changed for TSLA recently?", "最近，TSLA 有什么变化？"],
+    ["What news about AAPL should I know?", "有哪些关于 AAPL 的新闻值得了解？"],
+    ["Why are people talking about MSFT today?", "今天大家为什么在谈论 MSFT？"],
+    ["How does the tokenized market for NVDA compare with the company's share?", "NVDA 的代币化市场与公司股票有何不同？"],
+    ["For example: What changed for TSLA recently?", "例如：TSLA 最近有什么变化？"],
+    ["For example: What changed after NVIDIA’s latest earnings?", "例如：NVIDIA 最新财报发布后发生了什么变化？"],
     ["What changed for TSLA since the latest evidence?", "自最新证据以来，TSLA 有哪些变化？"],
     ["What are the key risks around AAPL right now?", "目前 AAPL 面临哪些主要风险？"],
     ["Review recent evidence and market context for MSFT", "查看 MSFT 的近期证据和市场背景"],
@@ -63,6 +69,53 @@ test("dynamic stock suggestions localize ticker templates while preserving Engli
     assert.equal(localizeResearchSuggestion(source, "en"), source);
   }
   assert.equal(localizeResearchSuggestion("A user-written research question", "zh-CN"), "A user-written research question");
+});
+
+test("the getting-started guide gives a direct sample and keeps advanced tools optional", async () => {
+  const guide = await readFile(new URL("app/guide/page.tsx", root), "utf8");
+  const flow = await readFile(new URL("app/flow/page.tsx", root), "utf8");
+  assert.ok(guide.includes('const sampleResearchHref = { pathname: "/flow", query: { question: sampleQuestion } };'));
+  assert.ok(guide.includes('href={sampleResearchHref}'));
+  assert.ok(flow.includes("const initialQuestion = question || q || \"\";"));
+  assert.ok(guide.includes('href: "/strategies"'));
+  assert.ok(guide.includes('href: "/nightwatch"'));
+  for (const key of [
+    "TIDELIGHT / GET STARTED", "Understand what happened.", "See the sources for yourself.",
+    "Ask about company news or a market event. Tidelight brings together public reporting and available market information, then shows what it found and what remains unclear.",
+    "See other ways to use Tidelight", "NO FINANCE EXPERIENCE NEEDED", "Start with one question.",
+    "Read the research, check the sources, and choose whether to continue.", "RESEARCH DOES NOT PLACE ORDERS",
+    "YOUR FIRST RESEARCH NOTE", "Ask. Check. Decide.",
+    "You can write a question the same way you would ask a person. No special terms are needed.",
+    "Ask in your own words", "Try: What changed in NVIDIA’s latest earnings? You do not need a ticker symbol or special financial language.",
+    "See what the sources say", "Tidelight gathers public reporting and available market information, then links to the sources it found. Open a source to check the original.",
+    "Decide what to explore next", "Review what is supported and what is still uncertain. You can stop after the research; it does not place an order.",
+    "OPTIONAL NEXT STEPS", "More ways to use Tidelight.",
+    "Research is a good place to begin. You can ignore the other tools until you need them.",
+    "START HERE", "Understand a company update",
+    "A company reports earnings or shares news. You want to know what it said and what is still uncertain.",
+    "Ask one question about the announcement.", "Open the linked articles or company release.",
+    "Compare the findings with the original sources.", "Try the example question", "OPTIONAL · STRATEGY LAB",
+    "Test a simple rule on past prices",
+    "Explore how a basic strategy would have behaved on historical market data and see the assumptions behind the result.",
+    "Choose a supported market and time period.", "Review the test and the later period separately.",
+    "Remember that past results do not predict future results.", "OPTIONAL · NIGHTWATCH",
+    "Observe a market check without trading",
+    "Record a paper-only market review using completed price data and risk limits you choose.",
+    "Check that the market data is available and current.", "Choose limits and keep scheduled checks paused until ready.",
+    "Review or pause the monitor whenever you like.", "See Nightwatch controls", "A FEW THINGS TO KEEP IN MIND",
+    "Useful context.", "Not a promise.",
+    "Sources: Links show where information came from. Check the original because a source may be incomplete or wrong.",
+    "Prices: Market data can be delayed or unavailable. Check the time shown beside it.",
+    "Historical tests: Past results depend on the data and settings. They do not tell you what will happen next.",
+    "Nightwatch: It records simulated decisions. It does not send real orders.",
+    "OPTIONAL GLOSSARY", "Words you may see", "Tokenized stock",
+    "A digital token designed to track a company's shares. Its price, trading hours, and available buyers can differ from the regular share.",
+    "Source", "An article, company announcement, filing, or data provider used to support a statement.",
+    "Inference", "An interpretation based on sources. It is a reasoned view, not a directly reported fact.",
+    "Historical test", "A replay of a strategy on past prices. It shows what the rule would have done under chosen assumptions, not what it will do next.",
+    "Paper decision", "A recorded simulation for review. It does not use real money or send a real order.",
+    "READY WHEN YOU ARE", "Bring one question. Check the sources.",
+  ]) assert.equal(typeof translations[key], "string", `Missing Simplified Chinese entry for ${key}`);
 });
 
 test("Simplified Chinese covers the Judge evaluation path and public evidence disclosures", async () => {

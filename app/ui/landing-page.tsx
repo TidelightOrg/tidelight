@@ -9,12 +9,12 @@ import { LandingLead } from "./landing-lead";
 import styles from "./landing-lead.module.css";
 
 const workflows: Array<{ title: string; description: string; href: string; icon: NavigationIconName }> = [
-  { title: "Research desk", description: "Sources and counterpoints", href: "/research", icon: "research" },
-  { title: "Market map", description: "Instruments and quotes", href: "/markets", icon: "markets" },
-  { title: "Strategy Lab", description: "Historical strategy tests", href: "/strategies", icon: "strategies" },
-  { title: "Nightwatch", description: "Guarded paper decisions", href: "/nightwatch", icon: "nightwatch" },
-  { title: "Developers", description: "API, SDKs and MCP", href: "/developers", icon: "systems" },
-  { title: "Use cases", description: "Editable research questions", href: "/use-cases", icon: "guide" },
+  { title: "Company research", description: "Ask a question and check its sources", href: "/research", icon: "research" },
+  { title: "Market map", description: "See available markets and prices", href: "/markets", icon: "markets" },
+  { title: "Strategy Lab", description: "Test rules on past market data", href: "/strategies", icon: "strategies" },
+  { title: "Nightwatch", description: "Observe paper-only market checks", href: "/nightwatch", icon: "nightwatch" },
+  { title: "Developer tools", description: "Build with Tidelight data", href: "/developers", icon: "systems" },
+  { title: "Example questions", description: "See common research workflows", href: "/use-cases", icon: "guide" },
 ];
 
 const resources = [
