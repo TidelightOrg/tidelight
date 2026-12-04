@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CandleInterval, MarketAsset, MarketCandle } from "@/lib/bitget-market";
 import type { CompanyResearch } from "@/lib/sec-fundamentals";
 import MarketSessionIndicator from "@/app/ui/market-session-indicator";
@@ -15,6 +15,7 @@ type ResearchPayload = { status: "available" | "unsupported" | "unavailable"; re
 type ViewTab = "chart" | "company" | "financials";
 
 const intervals: { value: Interval; label: string }[] = [{ value: "1H", label: "1H" }, { value: "4H", label: "4H" }, { value: "1D", label: "1D" }];
+const dialogFocusableSelector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 const numberFmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 function money(value: number | null, maxDecimals = 4) {
   if (value === null) return "—";
@@ -81,10 +82,55 @@ export default function AssetDetail({ symbol }: { symbol: string }) {
   const [interval, setInterval] = useState<Interval>("1D"), [loading, setLoading] = useState(true), [loadedChartKey, setLoadedChartKey] = useState("");
   const [error, setError] = useState(""), [chartError, setChartError] = useState(""), [logoFailed, setLogoFailed] = useState(false);
   const [tab, setTab] = useState<ViewTab>("chart"), [research, setResearch] = useState<ResearchPayload | null>(null), [annual, setAnnual] = useState(false), [sessionOpen, setSessionOpen] = useState(false);
+  const sessionDialogRef = useRef<HTMLElement>(null), sessionCloseRef = useRef<HTMLButtonElement>(null), sessionReturnFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => { let active = true; void fetch(`/api/market/assets/${encodeURIComponent(symbol)}`).then(async (response) => { const body = await response.json() as Payload & { error?: string }; if (!response.ok) throw new Error(body.error ?? "Market details unavailable"); if (active) { setAsset(body.asset); setError(""); } }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Market details unavailable"); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [symbol]);
   useEffect(() => { let active = true; void fetch(`/api/market/assets/${encodeURIComponent(symbol)}/candles?interval=${interval}`).then(async (response) => { const body = await response.json() as CandlePayload; if (!response.ok) throw new Error(body.error ?? "Bitget candle history unavailable"); if (active) { setCandles(body.candles); setChartError(""); } }).catch((cause: unknown) => { if (active) { setCandles([]); setChartError(cause instanceof Error ? cause.message : "Bitget candle history unavailable"); } }).finally(() => { if (active) setLoadedChartKey(`${symbol}:${interval}`); }); return () => { active = false; }; }, [symbol, interval]);
   useEffect(() => { if (!asset || asset.kind !== "rtoken" || tab === "chart" || research) return; let active = true; void fetch(`/api/market/assets/${encodeURIComponent(symbol)}/fundamentals`).then(async (response) => { const body = await response.json() as ResearchPayload; if (active) setResearch(body); }).catch(() => { if (active) setResearch({ status: "unavailable" }); }); return () => { active = false; }; }, [asset, symbol, tab, research]);
+  useEffect(() => {
+    if (!sessionOpen) {
+      if (sessionReturnFocusRef.current?.isConnected) sessionReturnFocusRef.current.focus();
+      sessionReturnFocusRef.current = null;
+      return;
+    }
+    if (!sessionDialogRef.current) return;
+    sessionCloseRef.current?.focus();
+    function handleSessionDialogKeys(event: KeyboardEvent) {
+      const dialog = sessionDialogRef.current;
+      if (!dialog) return;
+      const eventDialog = event.target instanceof Element
+        ? event.target.closest('[role="dialog"][aria-modal="true"]')
+        : null;
+      if (eventDialog && eventDialog !== dialog) return;
+      if (event.key === "Escape") { setSessionOpen(false); return; }
+      if (event.key !== "Tab") return;
+
+      const focusable = [...dialog.querySelectorAll<HTMLElement>(dialogFocusableSelector)]
+        .filter((element) => element.getClientRects().length > 0);
+      if (!focusable.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+      const isOutsideDialog = !dialog.contains(activeElement);
+      if (event.shiftKey && (activeElement === first || activeElement === dialog || isOutsideDialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (activeElement === last || activeElement === dialog || isOutsideDialog)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    window.addEventListener("keydown", handleSessionDialogKeys);
+    return () => window.removeEventListener("keydown", handleSessionDialogKeys);
+  }, [sessionOpen]);
+  function openSessionDetails() {
+    sessionReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSessionOpen(true);
+  }
 
   const change = asset?.change24h ?? null, lastCandle = candles.at(-1), firstCandle = candles[0], chartLoading = loadedChartKey !== `${symbol}:${interval}`;
   const changeClass = change !== null && change < 0 ? "negative" : "positive";
@@ -104,10 +150,10 @@ export default function AssetDetail({ symbol }: { symbol: string }) {
     <nav className="stock-tabs" aria-label="Instrument views" role="tablist">{tabItems.map((item) => <button key={item.id} id={`tab-${item.id}`} type="button" role="tab" aria-selected={tab === item.id} aria-controls={`panel-${item.id}`} onClick={() => setTab(item.id)}>{item.label}</button>)}<span className="stock-tab-spacer"/>{stock && <span className="stock-issuer-chip">{asset.underlyingTicker} · US EQUITY</span>}</nav>
 
     {tab === "chart" && <div id="panel-chart" role="tabpanel" aria-labelledby="tab-chart" className="stock-tab-panel">
-      <section className="stock-market-state"><MarketSessionIndicator session={asset.marketSession} status={asset.marketSessionStatus}/><button type="button" onClick={() => setSessionOpen(true)}>Trading hours <span>↗</span></button></section>
+      <section className="stock-market-state"><MarketSessionIndicator session={asset.marketSession} status={asset.marketSessionStatus}/><button type="button" onClick={openSessionDetails}>Trading hours <span>↗</span></button></section>
       <div className="stock-stats-grid"><Stat label="24h change" value={change === null ? "—" : `${change >= 0 ? "+" : ""}${(change * 100).toFixed(2)}%`} tone={changeClass}/><Stat label="24h open" value={asset.open24h === null ? "—" : `$${money(asset.open24h)}`}/><Stat label="24h high" value={`$${money(asset.high24h)}`}/><Stat label="24h low" value={`$${money(asset.low24h)}`}/><Stat label="24h volume" value={asset.volume24h === null ? "—" : `${numberFmt.format(asset.volume24h)} ${asset.baseCoin}`}/><Stat label="Turnover · 24h" value={formatDollars(asset.turnover24h)}/><Stat label="Underlying" value={asset.underlyingTicker ?? "—"}/><Stat label="Weekend trading" value={asset.weekendTradable === null ? "Not provided" : asset.weekendTradable ? "Supported" : "Not supported"}/></div>
       <section className="asset-panel asset-chart-panel stock-chart-panel"><div className="asset-panel-head"><div><div className="eyebrow small-eyebrow">BITGET SPOT · OHLCV</div><h2 id="price-chart-title">Price history</h2></div><div className="asset-chart-actions"><div className="asset-intervals" role="group" aria-label="Chart interval">{intervals.map((item) => <button key={item.value} type="button" aria-pressed={interval === item.value} className={interval === item.value ? "selected" : ""} onClick={() => setInterval(item.value)}>{item.label}</button>)}</div>{asset ? <ChartShareButton symbol={asset.symbol} interval={interval} candles={candles} market="BITGET REALITY SPOT"/> : null}</div></div>{chartLoading ? <div className="asset-chart-empty" role="status">Loading Bitget candles…</div> : chartError ? <div className="asset-chart-empty" role="status">{chartError}</div> : <MarketChart candles={candles}/>}<div className="asset-chart-foot"><span>{candles.length ? `${candles.length} candles · ${interval}` : "Bitget public candle feed"}</span><span>{lastCandle ? `Last close $${money(lastCandle.close)}` : "No last close"}</span></div></section>
-      <div className="asset-detail-grid stock-detail-grid"><section className="asset-panel"><div className="eyebrow small-eyebrow">INSTRUMENT REFERENCE</div><h2>Market specifications</h2><dl className="asset-facts"><div><dt>Asset class</dt><dd>{stock ? "Reality · tokenized US equity" : asset.kind === "rwa" ? "Bitget flagged RWA" : "Digital asset"}</dd></div><div><dt>Underlying ticker</dt><dd>{asset.underlyingTicker ?? "Not applicable"}</dd></div><div><dt>Tradable sessions</dt><dd>{asset.tradingSessions.length ? asset.tradingSessions.map((value) => value.replaceAll("_", " ")).join(" · ") : "Not provided"}</dd></div><div><dt>Observed candles</dt><dd>{firstCandle && lastCandle ? `${date(firstCandle.timestamp)} — ${date(lastCandle.timestamp)}` : "Awaiting candles"}</dd></div></dl></section><aside className="asset-panel stock-context-card"><div className="eyebrow small-eyebrow">CLEAR EYES, BETTER CONTEXT</div><h2>One instrument. Two markets.</h2><p>Tidelight tracks the Bitget tokenized market alongside public issuer filings. The underlying US equity market and this token market have separate hours, liquidity and pricing.</p><button type="button" onClick={() => setSessionOpen(true)}>Explore session details <span>↗</span></button></aside></div>
+      <div className="asset-detail-grid stock-detail-grid"><section className="asset-panel"><div className="eyebrow small-eyebrow">INSTRUMENT REFERENCE</div><h2>Market specifications</h2><dl className="asset-facts"><div><dt>Asset class</dt><dd>{stock ? "Reality · tokenized US equity" : asset.kind === "rwa" ? "Bitget flagged RWA" : "Digital asset"}</dd></div><div><dt>Underlying ticker</dt><dd>{asset.underlyingTicker ?? "Not applicable"}</dd></div><div><dt>Tradable sessions</dt><dd>{asset.tradingSessions.length ? asset.tradingSessions.map((value) => value.replaceAll("_", " ")).join(" · ") : "Not provided"}</dd></div><div><dt>Observed candles</dt><dd>{firstCandle && lastCandle ? `${date(firstCandle.timestamp)} — ${date(lastCandle.timestamp)}` : "Awaiting candles"}</dd></div></dl></section><aside className="asset-panel stock-context-card"><div className="eyebrow small-eyebrow">CLEAR EYES, BETTER CONTEXT</div><h2>One instrument. Two markets.</h2><p>Tidelight tracks the Bitget tokenized market alongside public issuer filings. The underlying US equity market and this token market have separate hours, liquidity and pricing.</p><button type="button" onClick={openSessionDetails}>Explore session details <span>↗</span></button></aside></div>
     </div>}
 
     {tab === "company" && <div id="panel-company" role="tabpanel" aria-labelledby="tab-company" className="stock-tab-panel"><div className="research-toolbar"><div><span className="eyebrow small-eyebrow">ISSUER PROFILE · PRIMARY SOURCE</span><h2>Company overview</h2></div><div className="research-provenance"><b>SEC EDGAR</b><span>{research?.research?.retrievedAt ? `Updated ${new Date(research.research.retrievedAt).toLocaleString()}` : "Public company filings"}</span></div></div>{!research && <div className="research-empty" role="status">Loading issuer profile and reported history…</div>}{research?.status === "available" && research.research ? <>
@@ -120,6 +166,6 @@ export default function AssetDetail({ symbol }: { symbol: string }) {
 
     <section className="asset-next-step stock-next-step"><div><div className="eyebrow small-eyebrow">THE TIDELIGHT RESEARCH DESK</div><h2>Put the move in context.</h2><p>Build an evidence-backed brief, or add this underlying company to your private radar.</p></div><div className="asset-next-actions"><Link href={`/research?symbol=${encodeURIComponent(asset.symbol)}`}>Research this market <span>↗</span></Link><Link href={`/watchlist?symbol=${encodeURIComponent(asset.underlyingTicker ?? asset.baseCoin)}`}>Open company radar <span>↗</span></Link></div></section>
 
-    {sessionOpen && <div className="session-backdrop" role="presentation" onClick={() => setSessionOpen(false)}><section className="session-sheet" role="dialog" aria-modal="true" aria-labelledby="session-title" onClick={(event) => event.stopPropagation()}><div className="session-sheet-grab"/><div className="session-sheet-head"><div><span className="eyebrow small-eyebrow">BITGET REALITY REFERENCE</span><h2 id="session-title">Trading session details</h2></div><button type="button" aria-label="Close session details" onClick={() => setSessionOpen(false)}>×</button></div><p>Underlying US equity hours and token-market availability are separate. Tidelight displays the schedule Bitget publishes for Reality markets; it does not imply underlying shares trade continuously.</p>{asset.marketSession ? <><div className="session-reference-meta"><span>Market</span><b>{asset.marketSession.market} · {asset.marketSession.daylightType ?? "provider timezone"}</b></div><div className="session-schedule">{asset.marketSession.schedule.map((item, index) => <div className="session-schedule-row" key={`${item.state}-${item.startTime}-${index}`}><i className={`session-swatch session-${item.state.toLowerCase().replaceAll("_", "-")}`}/><div><b>{item.state.replaceAll("_", " ")}</b><small>{item.timeZone}</small></div><strong>{item.startTime} <span>—</span> {item.endTime}</strong></div>)}</div></> : <div className="research-empty short"><b>{asset.marketSessionStatus === "unavailable" ? "Session schedule could not be refreshed" : "Session schedule not published"}</b><span>{asset.tradingSessions.length ? `Bitget still reports: ${asset.tradingSessions.join(" · ")}.` : "No session timetable is currently available from the market provider."}</span></div>}<div className="session-limits"><b>Market data note</b><span>Schedules and session labels are provider metadata. Token liquidity, pricing and execution may differ from the underlying exchange.</span></div></section></div>}
+    {sessionOpen && <div className="session-backdrop" role="presentation" onClick={() => setSessionOpen(false)}><section ref={sessionDialogRef} tabIndex={-1} className="session-sheet" role="dialog" aria-modal="true" aria-labelledby="session-title" onClick={(event) => event.stopPropagation()}><div className="session-sheet-grab"/><div className="session-sheet-head"><div><span className="eyebrow small-eyebrow">BITGET REALITY REFERENCE</span><h2 id="session-title">Trading session details</h2></div><button ref={sessionCloseRef} type="button" aria-label="Close session details" onClick={() => setSessionOpen(false)}>×</button></div><p>Underlying US equity hours and token-market availability are separate. Tidelight displays the schedule Bitget publishes for Reality markets; it does not imply underlying shares trade continuously.</p>{asset.marketSession ? <><div className="session-reference-meta"><span>Market</span><b>{asset.marketSession.market} · {asset.marketSession.daylightType ?? "provider timezone"}</b></div><div className="session-schedule">{asset.marketSession.schedule.map((item, index) => <div className="session-schedule-row" key={`${item.state}-${item.startTime}-${index}`}><i className={`session-swatch session-${item.state.toLowerCase().replaceAll("_", "-")}`}/><div><b>{item.state.replaceAll("_", " ")}</b><small>{item.timeZone}</small></div><strong>{item.startTime} <span>—</span> {item.endTime}</strong></div>)}</div></> : <div className="research-empty short"><b>{asset.marketSessionStatus === "unavailable" ? "Session schedule could not be refreshed" : "Session schedule not published"}</b><span>{asset.tradingSessions.length ? `Bitget still reports: ${asset.tradingSessions.join(" · ")}.` : "No session timetable is currently available from the market provider."}</span></div>}<div className="session-limits"><b>Market data note</b><span>Schedules and session labels are provider metadata. Token liquidity, pricing and execution may differ from the underlying exchange.</span></div></section></div>}
   </div>;
 }
