@@ -18,6 +18,14 @@ const { POST } = await import("../app/api/support/route.ts");
 const { supportTopicsFor, supportFallback, allowedSupportLinks } = await import("../lib/support-knowledge.ts");
 hooks.deregister();
 
+test("research help uses the visible Simple and Full workspace labels", () => {
+  const topic = supportTopicsFor("How do I use research?", "/help").find(item => item.id === "research");
+  assert.ok(topic);
+  assert.match(topic.answer, /Choose Simple/);
+  assert.match(topic.answer, /Full to add your own source passages/);
+  assert.doesNotMatch(topic.answer, /\b(?:Mini|Pro)\b/);
+});
+
 function ask(question, extra = {}, origin = "https://tidelight.test") {
   return POST(new Request("https://tidelight.test/api/support", { method: "POST", headers: { origin, "Content-Type": "application/json" }, body: JSON.stringify({ question, pathname: "/flow", ...extra }) }));
 }
