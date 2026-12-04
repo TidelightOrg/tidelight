@@ -19,5 +19,5 @@ export default function MfaChallenge({ onVerified, context = "nightwatch_control
     }
     setBusy(false);
   }
-  return <div className="mfa-challenge" role="dialog" aria-label="Verify authenticator"><div><span className="eyebrow small-eyebrow">STEP-UP SECURITY</span><h3>Confirm it’s you.</h3><p>This action needs your authenticator code before it can continue.</p></div><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} placeholder="000000"/><button type="button" onClick={() => void verify()} disabled={busy}>{busy ? "Checking…" : "Verify and continue"}</button>{error ? <small className="action-error">{error}</small> : null}</div>;
+  return <div className="mfa-challenge" role="group" aria-label="Verify authenticator"><div><span className="eyebrow small-eyebrow">STEP-UP SECURITY</span><h3>Confirm it’s you.</h3><p>This action needs your authenticator code before it can continue.</p></div><input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} placeholder="000000"/><button type="button" onClick={() => void verify()} disabled={busy}>{busy ? "Checking…" : "Verify and continue"}</button>{error ? <small className="action-error">{error}</small> : null}</div>;
 }
