@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useLanguage } from "@/app/ui/language-provider";
 
 export type Theme = "dark" | "white";
 export type ThemeMode = "auto" | "device" | "manual";
@@ -159,8 +160,9 @@ export function ThemeQuickSwitch() {
 
 export function ExperienceSwitch() {
   const { mode, setMode } = useContext(ExperienceContext);
-  return <div className="experience-switch" role="group" aria-label="Choose workspace experience">
-    <button type="button" className={mode === "mini" ? "selected" : ""} aria-pressed={mode === "mini"} onClick={() => setMode("mini")}>MINI</button>
-    <button type="button" className={mode === "pro" ? "selected" : ""} aria-pressed={mode === "pro"} onClick={() => setMode("pro")}>PRO</button>
+  const { translate } = useLanguage();
+  return <div className="experience-switch" role="group" aria-label={translate("Workspace view")}>
+    <button type="button" className={mode === "mini" ? "selected" : ""} aria-label={translate("Simple workspace view")} aria-pressed={mode === "mini"} onClick={() => setMode("mini")}>{translate("Simple")}</button>
+    <button type="button" className={mode === "pro" ? "selected" : ""} aria-label={translate("Full workspace view")} aria-pressed={mode === "pro"} onClick={() => setMode("pro")}>{translate("Full")}</button>
   </div>;
 }

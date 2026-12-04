@@ -184,9 +184,9 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
         </header>
         <div className="route-content" id="workspace-content" tabIndex={-1}>
           {proOnlyDestination ? <section className={styles.modeGate} aria-labelledby="mode-gate-title">
-            <h1 id="mode-gate-title">{translate("This workspace is available in Pro mode.")}</h1>
+            <h1 id="mode-gate-title">{translate("This workspace needs the full view.")}</h1>
             <div className={styles.modeGateActions}>
-              <button type="button" onClick={() => setExperienceMode("pro")}>{translate("Switch to Pro and continue")} <span aria-hidden="true">→</span></button>
+              <button type="button" onClick={() => setExperienceMode("pro")}>{translate("Switch to full view and continue")} <span aria-hidden="true">→</span></button>
               <Link href="/overview">{translate("Back to overview")}</Link>
             </div>
           </section> : children}
