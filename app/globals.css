@@ -1009,6 +1009,7 @@ border-top:1px solid #203231
 font-size:11px;
 line-height:1.7
 }
+.research-resume-note { margin: 12px 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--mint) 35%, var(--line)); border-radius: 7px; background: color-mix(in srgb, var(--mint) 7%, var(--panel)); color: var(--text); font: 10px/1.6 var(--font); }
 .source-fields { display:grid;gap:12px;margin-top:16px }
 .source-fields label { display:grid;gap:6px;color:#a9beb4;font:8px var(--mono);letter-spacing:.7px;text-transform:uppercase }
 .source-fields input,.source-fields textarea { width:100%;border:1px solid #29403c;border-radius:6px;background:#081113;color:#e1eee8;padding:10px 11px;font:11px var(--font);outline:none;text-transform:none;letter-spacing:0 }
