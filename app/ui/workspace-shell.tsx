@@ -23,7 +23,7 @@ const navigationGroups: { label: string; items: { href: string; label: string; i
     { href: "/settings", label: "Settings", icon: "settings" },
   ] },
   { label: "Research", items: [
-    { href: "/flow", label: "Market research", icon: "flow" },
+    { href: "/flow", label: "Market research", icon: "flow", technical: true },
     { href: "/monitor", label: "Research Monitor", icon: "monitor" },
     { href: "/briefs", label: "Saved briefs", icon: "briefs", technical: true },
     { href: "/notifications", label: "Notifications", icon: "notifications" },
@@ -51,7 +51,7 @@ const mobilePrimaryNavigation = [
 ];
 
 const secondaryLabels: Record<string, string> = {
-  about: "About", account: "Account", blog: "Field notes", capsule: "Decision capsule",
+  about: "About", account: "Account", blog: "Field notes", capsule: "Decision capsule", research: "Company research",
   contact: "Contact", help: "Help", privacy: "Privacy", rate: "Rate Tidelight",
   storage: "Browser storage", "strategy-replay": "Strategy replay", terms: "Terms",
 };
@@ -79,7 +79,9 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
   const pathname = usePathname();
   const { mode, setMode: setExperienceMode } = useExperience();
   const { translate } = useLanguage();
-  const allowedGroups = useMemo(() => navigationGroups.map((group) => ({ ...group, items: group.items.filter((item) => (!item.technical || mode !== "mini") && (!item.operatorOnly || isOperator)) })).filter((group) => group.items.length), [isOperator, mode]);
+  const allowedGroups = useMemo(() => navigationGroups.map((group) => ({ ...group, items: group.items
+    .map((item) => mode === "mini" && item.href === "/flow" ? { ...item, href: "/research", label: "Ask a question", technical: false } : item)
+    .filter((item) => (!item.technical || mode !== "mini") && (!item.operatorOnly || isOperator)) })).filter((group) => group.items.length), [isOperator, mode]);
   const proOnlyDestination = useMemo(() => mode === "mini"
     ? navigationGroups.flatMap((group) => group.items).find((item) => item.technical && (!item.operatorOnly || isOperator) && (pathname === item.href || pathname.startsWith(`${item.href}/`))) ?? null
     : null, [isOperator, mode, pathname]);
@@ -193,7 +195,7 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
         </div>
         <footer className="page-footer"><span>© 2026 Tidelight Research</span><nav className="legal-footer-links" aria-label="Legal and account links"><Link href="/status" prefetch={false}>STATUS</Link><Link href="/judge" prefetch={false}>JUDGE MODE</Link><Link href="/terms" prefetch={false}>TERMS</Link><Link href="/privacy" prefetch={false}>PRIVACY</Link><Link href="/help" prefetch={false}>HELP</Link><Link href="/contact" prefetch={false}>CONTACT</Link><Link href="/account" prefetch={false}>ACCOUNT <span className="footer-dot">●</span></Link></nav></footer>
       </main>
-      <nav className="mobile-nav" aria-label="Primary navigation">{mobilePrimaryNavigation.map((item) => { const isActive = pathname === item.href || (item.href !== "/overview" && pathname.startsWith(`${item.href}/`)); return <Link key={item.href} href={item.href} prefetch={false} className={`mobile-nav-link${isActive ? " active" : ""}`} aria-current={isActive ? (pathname === item.href ? "page" : "location") : undefined}><span className="mobile-nav-icon"><NavigationIcon name={item.icon} /></span><span>{item.label}</span></Link>; })}<button type="button" className={`mobile-nav-link${mobileMenuOpen ? " active" : ""}`} aria-expanded={mobileMenuOpen} aria-haspopup="dialog" aria-controls={mobileMenuOpen ? "mobile-workspace-drawer" : undefined} onClick={toggleDrawer}><span className="mobile-nav-icon"><NavigationIcon name="systems" /></span><span>More</span></button></nav>
+      <nav className="mobile-nav" aria-label="Primary navigation">{mobilePrimaryNavigation.map((item) => { const href = mode === "mini" && item.href === "/flow" ? "/research" : item.href; const isActive = pathname === href || (href !== "/overview" && pathname.startsWith(`${href}/`)); return <Link key={href} href={href} prefetch={false} className={`mobile-nav-link${isActive ? " active" : ""}`} aria-current={isActive ? (pathname === href ? "page" : "location") : undefined}><span className="mobile-nav-icon"><NavigationIcon name={item.icon} /></span><span>{item.label}</span></Link>; })}<button type="button" className={`mobile-nav-link${mobileMenuOpen ? " active" : ""}`} aria-expanded={mobileMenuOpen} aria-haspopup="dialog" aria-controls={mobileMenuOpen ? "mobile-workspace-drawer" : undefined} onClick={toggleDrawer}><span className="mobile-nav-icon"><NavigationIcon name="systems" /></span><span>More</span></button></nav>
       {mobileMenuOpen && (
         <dialog className={styles.overlay} ref={dialogRef} id="mobile-workspace-drawer" aria-label="Workspace navigation"
           onCancel={(event) => { event.preventDefault(); dismissDrawer(); }}

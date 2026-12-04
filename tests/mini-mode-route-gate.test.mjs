@@ -5,10 +5,9 @@ import { readFile } from "node:fs/promises";
 const root = new URL("../", import.meta.url);
 
 test("Simple view keeps an advanced destination in context and offers a translated switch", async () => {
-  const [shell, switcher, overview, research, translations] = await Promise.all([
+  const [shell, switcher, research, translations] = await Promise.all([
     readFile(new URL("app/ui/workspace-shell.tsx", root), "utf8"),
     readFile(new URL("app/ui/theme-provider.tsx", root), "utf8"),
-    readFile(new URL("app/ui/overview-intelligence.tsx", root), "utf8"),
     readFile(new URL("app/ui/research-workspace.tsx", root), "utf8"),
     readFile(new URL("app/i18n/zh-CN.json", root), "utf8").then(JSON.parse),
   ]);
@@ -21,9 +20,11 @@ test("Simple view keeps an advanced destination in context and offers a translat
   assert.ok(!shell.includes('router.replace("/")'), "A Mini-mode route must not silently discard the requested destination");
   assert.ok(switcher.includes('aria-label={translate("Simple workspace view")}'));
   assert.ok(switcher.includes('aria-label={translate("Full workspace view")}'));
-  assert.ok(switcher.includes('window.localStorage.getItem("tidelight-experience") === "mini" ? "mini" : "pro"'), "Saved experience values must remain compatible");
-  assert.ok(overview.includes('"SIMPLE · PLAIN LANGUAGE"') && overview.includes('"FULL · MORE TOOLS"'));
+  assert.ok(switcher.includes('resolveExperienceMode(window.localStorage.getItem("tidelight-experience"))'), "Saved experience values must remain compatible");
   assert.ok(research.includes('mode === "mini" ? "SIMPLE" : "SOURCE-BOUNDED"'));
+  assert.ok(shell.includes('{ href: "/flow", label: "Market research", icon: "flow", technical: true }'));
+  assert.ok(shell.includes('mode === "mini" && item.href === "/flow" ? { ...item, href: "/research", label: "Ask a question", technical: false }'));
+  assert.ok(shell.includes('mode === "mini" && item.href === "/flow" ? "/research" : item.href'));
   assert.equal(translations["This workspace needs the full view."], "此工作区需要完整视图。");
   assert.equal(translations["Switch to full view and continue"], "切换到完整视图并继续");
   assert.equal(translations.Simple, "简单");

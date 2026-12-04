@@ -2,11 +2,11 @@
 
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useLanguage } from "@/app/ui/language-provider";
+import { resolveExperienceMode, type ExperienceMode } from "@/lib/workspace-experience";
+export type { ExperienceMode } from "@/lib/workspace-experience";
 
 export type Theme = "dark" | "white";
 export type ThemeMode = "auto" | "device" | "manual";
-export type ExperienceMode = "mini" | "pro";
-
 export const themes: { id: Theme; name: string; detail: string; swatches: string[] }[] = [
   { id: "dark", name: "Dark", detail: "Graphite, low-glare surfaces", swatches: ["#090a0c", "#d8e1dc", "#202328"] },
   { id: "white", name: "White", detail: "Bright white, crisp contrast", swatches: ["#ffffff", "#153b31", "#e8f0eb"] },
@@ -16,7 +16,7 @@ const DEFAULT_THEME: Theme = "dark";
 const ThemeContext = createContext<{ theme: Theme; mode: ThemeMode; setTheme: (theme: Theme) => void; setMode: (mode: ThemeMode) => void }>({
   theme: DEFAULT_THEME, mode: "auto", setTheme: () => {}, setMode: () => {},
 });
-const ExperienceContext = createContext<{ mode: ExperienceMode; setMode: (mode: ExperienceMode) => void }>({ mode: "pro", setMode: () => {} });
+const ExperienceContext = createContext<{ mode: ExperienceMode; setMode: (mode: ExperienceMode) => void }>({ mode: "mini", setMode: () => {} });
 
 const validTheme = (value: string | null): value is Theme => value === "white" || value === "dark";
 const cookieValue = (name: string) => document.cookie.split(";").map(part => part.trim()).find(part => part.startsWith(`${name}=`))?.slice(name.length + 1) ?? null;
@@ -82,8 +82,8 @@ export function ThemeProvider({ children, initialTheme = DEFAULT_THEME, initialM
         window.removeEventListener("tidelight-theme-change", callback);
       };
     },
-    (): ExperienceMode => window.localStorage.getItem("tidelight-experience") === "mini" ? "mini" : "pro",
-    (): ExperienceMode => "pro",
+    (): ExperienceMode => resolveExperienceMode(window.localStorage.getItem("tidelight-experience")),
+    (): ExperienceMode => "mini",
   );
 
   useEffect(() => {
