@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { addResearchSourceStarter, getResearchSourceStarters, getSourceStarters } from "../lib/source-starters.ts";
-import { validatePublicSourceUrl } from "../lib/public-source.ts";
+import { validatePublicSourceUrl } from "../lib/public-source-policy.ts";
 
 test("each Mini company has an issuer source and a valid SEC filing entry point", () => {
   for (const ticker of ["AAPL", "AMZN", "MSFT", "NVDA", "TSLA"]) {
@@ -30,6 +30,12 @@ test("source starters follow the active question instead of a prior ticker", () 
   assert.ok(validatePublicSourceUrl(employment[0].url, "NVDA"));
 
   assert.ok(validatePublicSourceUrl(fed[0].url, "NVDA"));
+
+  const crossCompany = getResearchSourceStarters("What could Fed policy mean for NVIDIA?", "TSLA");
+  const nvidiaIssuer = crossCompany.find((starter) => starter.url.includes("nvidianews"));
+  assert.ok(nvidiaIssuer);
+  assert.equal(validatePublicSourceUrl(nvidiaIssuer.url, "TSLA"), null);
+  assert.ok(validatePublicSourceUrl(nvidiaIssuer.url, "NVDA"));
 
   const mixed = getResearchSourceStarters("What could Fed policy mean for NVIDIA?", "TSLA");
   assert.ok(mixed.some((source) => /nvidianews/.test(source.url)));
@@ -69,6 +75,7 @@ test("using a source starter appends when needed and does not add duplicates or 
 test("Simple research offers one-click source use while keeping a separate source-opening link", async () => {
   const workspace = await readFile(new URL("../app/ui/research-workspace.tsx", import.meta.url), "utf8");
   assert.match(workspace, /addResearchSourceStarter\(sources, starter, 3\)/);
+  assert.match(workspace, /if \(!validatePublicSourceUrl\(starter\.url, company\)\) return <a/);
   assert.match(workspace, /className="source-starter-use"/);
   assert.match(workspace, /className="source-starter-open" href=\{starter\.url\} target="_blank"/);
   assert.match(workspace, /scrollIntoView\(\{ behavior: "smooth", block: "start" \}\)/);

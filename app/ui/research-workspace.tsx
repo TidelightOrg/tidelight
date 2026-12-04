@@ -7,6 +7,7 @@ import { createEvidenceBrief } from "@/app/actions";
 import { useExperience } from "@/app/ui/theme-provider";
 import { useLanguage } from "@/app/ui/language-provider";
 import { addResearchSourceStarter, getResearchSourceStarters } from "@/lib/source-starters";
+import { validatePublicSourceUrl } from "@/lib/public-source-policy";
 import { researchCompanies, scopeResearchQuestion, type ResearchTicker } from "@/lib/research-entry";
 import { createResearchDraft, parseResearchDraft, RESEARCH_DRAFT_STORAGE_KEY, researchResumePath } from "@/lib/research-draft";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
@@ -201,6 +202,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
           <p className="brief-intro">{mode === "mini" ? "Add a link to a public company release, SEC filing, or supported publisher. We’ll read the page and check every displayed quote against its text." : "Add source passages to ground the analysis. Tidelight stores them, checks each displayed claim against a matching quote, and links back to the originals. Market prices are shown separately from this source-only brief."}</p>
           {sourceStarters.length ? <div className="source-starters"><span>{translate(mode === "mini" ? "Start with an official source" : "Official source starters")}</span>{sourceStarters.map((starter) => {
             if (mode !== "mini") return <a key={starter.url} href={starter.url} target="_blank" rel="noreferrer"><small>{starter.kind}</small>{starter.label} ↗</a>;
+            if (!validatePublicSourceUrl(starter.url, company)) return <a key={starter.url} href={starter.url} target="_blank" rel="noreferrer" aria-label={`${translate("Open source")}: ${starter.label}`}><small>{starter.kind}</small>{starter.label} ↗</a>;
             const alreadyAdded = sources.some((source) => source.url.trim() === starter.url);
             const hasRoom = sources.some((source) => !source.url.trim()) || sources.length < 3;
             const actionLabel = alreadyAdded ? "Added" : hasRoom ? "Use this source" : "Remove a source to add another";
