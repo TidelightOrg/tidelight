@@ -74,10 +74,10 @@ test("plain-language stock suggestions localize ticker templates while preservin
 
 test("the getting-started guide gives a direct sample and keeps advanced tools optional", async () => {
   const guide = await readFile(new URL("app/guide/page.tsx", root), "utf8");
-  const flow = await readFile(new URL("app/flow/page.tsx", root), "utf8");
-  assert.ok(guide.includes('const sampleResearchHref = { pathname: "/flow", query: { question: sampleQuestion } };'));
+  const research = await readFile(new URL("app/research/page.tsx", root), "utf8");
+  assert.ok(guide.includes('const sampleResearchHref = { pathname: "/research", query: { symbol: "NVDA", question: sampleQuestion } };'));
   assert.ok(guide.includes('href={sampleResearchHref}'));
-  assert.ok(flow.includes("const initialQuestion = question || q || \"\";"));
+  assert.ok(research.includes("resolveResearchEntry(await searchParams)"));
   assert.ok(guide.includes('href: "/strategies"'));
   assert.ok(guide.includes('href: "/nightwatch"'));
   for (const [label, body] of [
@@ -88,20 +88,20 @@ test("the getting-started guide gives a direct sample and keeps advanced tools o
   ]) assert.ok(guide.includes(`<p><b>${label}</b> ${body}</p>`), `Guide should render ${label} and its body as separate text nodes`);
   for (const key of [
     "TIDELIGHT / GET STARTED", "Understand what happened.", "See the sources for yourself.",
-    "Ask about company news or a market event. Tidelight brings together public reporting and available market information, then shows what it found and what remains unclear.",
+    "Start with a question and a public source. Tidelight reads the page, finds matching passages, and shows what remains unclear.",
     "See other ways to use Tidelight", "NO FINANCE EXPERIENCE NEEDED", "Start with one question.",
     "Read the research, check the sources, and choose whether to continue.", "RESEARCH DOES NOT PLACE ORDERS",
     "YOUR FIRST RESEARCH NOTE", "Ask. Check. Decide.",
     "You can write a question the same way you would ask a person. No special terms are needed.",
     "Ask in your own words", "Try: What changed in NVIDIA’s latest earnings? You do not need a ticker symbol or special financial language.",
-    "See what the sources say", "Tidelight gathers public reporting and available market information, then links to the sources it found. Open a source to check the original.",
-    "Decide what to explore next", "Review what is supported and what is still uncertain. You can stop after the research; it does not place an order.",
+    "Choose a source to read", "Choose an official company release or filing from the suggested links. Tidelight reads the page and checks each displayed quote against its text.",
+    "Check what the source says", "Open the original page and read each quote in context. A matched quote does not prove a claim is true, and one source may not tell the whole story.",
     "OPTIONAL NEXT STEPS", "More ways to use Tidelight.",
     "Research is a good place to begin. You can ignore the other tools until you need them.",
     "START HERE", "Understand a company update",
     "A company reports earnings or shares news. You want to know what it said and what is still uncertain.",
-    "Ask one question about the announcement.", "Open the linked articles or company release.",
-    "Compare the findings with the original sources.", "Try the example question", "OPTIONAL · STRATEGY LAB",
+    "Ask one question about the announcement.", "Choose an official source from the suggestions.",
+    "Read the matched quotes in the original page.", "Try the example question", "OPTIONAL · STRATEGY LAB",
     "Test a simple rule on past prices",
     "Explore how a basic strategy would have behaved on historical market data and see the assumptions behind the result.",
     "Choose a supported market and time period.", "Review the test and the later period separately.",
