@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 
 const QUICK_ACTIONS_POSITION_KEY = "tidelight-quick-actions-position-v1";
@@ -86,9 +86,9 @@ export default function ProductQuickActions() {
 
   if (pathname.startsWith("/login") || pathname.startsWith("/auth/") || pathname.startsWith("/developers/support")) return null;
 
-  function askForHelp() {
+  function askForHelp(event: ReactMouseEvent<HTMLButtonElement>) {
     if (pathname === "/") window.dispatchEvent(new Event("tidelight:open-docs"));
-    else window.dispatchEvent(new CustomEvent("tidelight:open-guide", { detail: { prompt: pathname.startsWith("/flow") ? "How does Agent Flow decide?" : "Help me understand this page." } }));
+    else window.dispatchEvent(new CustomEvent("tidelight:open-guide", { detail: { prompt: pathname.startsWith("/flow") ? "How does Agent Flow decide?" : "Help me understand this page.", trigger: event.currentTarget } }));
   }
 
   async function submitFeedback(event: FormEvent<HTMLFormElement>) {

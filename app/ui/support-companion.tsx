@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { useIntelligence } from "@/app/ui/intelligence-provider";
 import { useExperience } from "@/app/ui/theme-provider";
 import { composeIntelligenceBlocks } from "@/lib/intelligence-ui";
@@ -68,8 +68,15 @@ export default function SupportCompanion() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [error, setError] = useState("");
+  const panelId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const closeGuide = useCallback((restoreFocus = true) => {
+    if (!restoreFocus) returnFocusRef.current = null;
+    setHistoryOpen(false);
+    setOpen(false);
+  }, []);
   const endRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef<AbortController | null>(null);
   const conversationIdRef = useRef<string>("new");
@@ -151,7 +158,25 @@ export default function SupportCompanion() {
     setOpen(true);
   }
 
-  useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const activeModal = [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')]
+        .some((dialog) => dialog.getClientRects().length > 0);
+      if (activeModal) return;
+      event.preventDefault();
+      closeGuide();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (target?.isConnected) target.focus();
+    };
+  }, [closeGuide, open]);
   useEffect(() => {
     const footer = document.querySelector(".page-footer");
     if (!footer) return;
@@ -160,17 +185,26 @@ export default function SupportCompanion() {
     return () => observer.disconnect();
   }, [pathname]);
   useEffect(() => {
-    const closeGuide = () => { setOpen(false); setHistoryOpen(false); };
+    const closeOpenGuide = () => closeGuide(false);
     const openGuide = (event: Event) => {
-      const prompt = (event as CustomEvent<{ prompt?: unknown }>).detail?.prompt;
+      const detail = (event as CustomEvent<{ prompt?: unknown; trigger?: unknown }>).detail;
+      if (!open) {
+        const active = document.activeElement;
+        const trigger = detail?.trigger;
+        returnFocusRef.current = trigger instanceof HTMLElement && trigger.isConnected
+          ? trigger
+          : active instanceof HTMLElement && active !== document.body ? active : launcherRef.current;
+      }
+      const prompt = detail?.prompt;
       if (typeof prompt === "string") setDraft(prompt.slice(0, 800));
       setHistoryOpen(false);
       setOpen(true);
+      if (open) inputRef.current?.focus();
     };
-    window.addEventListener("tidelight:close-guide", closeGuide);
+    window.addEventListener("tidelight:close-guide", closeOpenGuide);
     window.addEventListener("tidelight:open-guide", openGuide);
-    return () => { window.removeEventListener("tidelight:close-guide", closeGuide); window.removeEventListener("tidelight:open-guide", openGuide); };
-  }, []);
+    return () => { window.removeEventListener("tidelight:close-guide", closeOpenGuide); window.removeEventListener("tidelight:open-guide", openGuide); };
+  }, [closeGuide, open]);
   useEffect(() => { if (open) endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy, open, intelligence.result, intelligence.stages.length]);
   useEffect(() => () => requestRef.current?.abort(), []);
   useEffect(() => {
@@ -266,14 +300,15 @@ export default function SupportCompanion() {
   const panelOffset = position ? Math.max(8 - position.x, Math.min(74 - panelWidth / 2, viewportWidth - panelWidth - 8 - position.x)) : 0;
   const availableHeight = position ? Math.max(190, Math.min(600, viewportHeight - 32, opensDown ? viewportHeight - position.y - 64 : position.y - 20)) : Math.min(600, viewportHeight - 32);
   const widgetStyle = position ? { left: position.x, top: position.y, right: "auto", bottom: "auto", "--tide-panel-x": `${panelOffset}px`, "--tide-panel-available": `${availableHeight}px` } as CSSProperties : undefined;
+
   if (pathname === "/status" || pathname.startsWith("/developers/support")) return null;
   return <div className={`tide-guide${open ? " is-open" : ""}${opensDown ? " opens-down" : " opens-up"}${denseWorkspace ? " is-dense-workspace" : ""}${footerVisible && !open ? " is-footer-visible" : ""}`} style={widgetStyle}>
-    {open ? <section className="tide-guide-panel" role="dialog" aria-modal="false" aria-label="Tide, Tidelight product guide">
-      <header className="tide-guide-head"><span className="tide-guide-head-avatar"><TideGuideMark small /></span><div><span className="tide-guide-kicker">TIDELIGHT GUIDE</span><h2>Tide <span className="tide-guide-online" aria-label="Available" /></h2><p>Your guide to research and controls.</p></div><div className="tide-guide-head-actions">{view === "guide" && messages.length ? <button type="button" onClick={startConversation} aria-label="Start a new Tide conversation" title="Start over">↺</button> : null}{view === "guide" ? <button type="button" onClick={() => setHistoryOpen((value) => !value)} aria-label="Show Tide conversation history" title="Conversation history">☷</button> : null}<button type="button" onClick={() => setOpen(false)} aria-label="Close Tide guide">×</button></div></header>
+    {open ? <section id={panelId} className="tide-guide-panel" role="dialog" aria-modal="false" aria-label="Tide, Tidelight product guide">
+      <header className="tide-guide-head"><span className="tide-guide-head-avatar"><TideGuideMark small /></span><div><span className="tide-guide-kicker">TIDELIGHT GUIDE</span><h2>Tide <span className="tide-guide-online" aria-label="Available" /></h2><p>Your guide to research and controls.</p></div><div className="tide-guide-head-actions">{view === "guide" && messages.length ? <button type="button" onClick={startConversation} aria-label="Start a new Tide conversation" title="Start over">↺</button> : null}{view === "guide" ? <button type="button" onClick={() => setHistoryOpen((value) => !value)} aria-label="Show Tide conversation history" title="Conversation history">☷</button> : null}<button type="button" onClick={() => closeGuide()} aria-label="Close Tide guide">×</button></div></header>
       <nav className="tide-guide-modes" aria-label="Tide workspace mode"><button type="button" className={view === "guide" ? "active" : ""} aria-pressed={view === "guide"} onClick={() => { setView("guide"); setHistoryOpen(false); }}>Guide</button><button type="button" className={view === "research" ? "active" : ""} aria-pressed={view === "research"} onClick={() => { setView("research"); setHistoryOpen(false); }}>Research</button></nav>
       {historyOpen ? <aside className="tide-guide-history" aria-label="Recent Tide conversations"><div className="tide-guide-history-head"><b>RECENT CONVERSATIONS</b><button type="button" onClick={startConversation}>New</button></div>{conversations.length ? conversations.map((conversation) => <button type="button" className="tide-guide-history-item" key={conversation.id} onClick={() => selectConversation(conversation)}><span>{conversation.title}</span><small>{historyDate(conversation.updatedAt)}</small></button>) : <p>No saved conversations yet.</p>}</aside> : null}
       {view === "guide" ? <div className="tide-guide-thread" role="log" aria-live="polite" aria-relevant="additions text">
-        {messages.length === 0 ? <div className="tide-guide-welcome"><div className="tide-guide-portrait" aria-hidden="true"><span className="tide-guide-portrait-halo" /><TideGuideMark /><span className="tide-guide-portrait-signal">✦</span></div><span className="tide-guide-welcome-tag">TIDELIGHT GUIDE</span><h3>Research, with the next step in view.</h3><p>Ask about a research result, a source, or an account control. Tide can explain the workflow and point you to the right place.</p><div className="tide-guide-prompts"><span>START WITH A QUESTION</span>{suggestions.map((prompt) => <button key={prompt} type="button" onClick={() => void ask(prompt, Date.now())}>{prompt}<span>↗</span></button>)}</div></div> : messages.map((message, index) => <div className={`tide-guide-message ${message.role}`} key={index}><span className="tide-guide-speaker">{message.role === "assistant" ? `TIDE · ${message.source === "ai" ? "AI ASSISTED" : "VERIFIED GUIDE"}` : "YOU"}</span>{message.role === "assistant" ? <TypingReply text={message.content} /> : <p>{message.content}</p>}{message.links?.length ? <div className="tide-guide-resources">{message.links.map((link) => link.href.startsWith("/") ? <Link key={link.href} href={link.href} onClick={() => setOpen(false)}>{link.label} ↗</Link> : <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer">{link.label} ↗</a>)}</div> : null}</div>)}
+        {messages.length === 0 ? <div className="tide-guide-welcome"><div className="tide-guide-portrait" aria-hidden="true"><span className="tide-guide-portrait-halo" /><TideGuideMark /><span className="tide-guide-portrait-signal">✦</span></div><span className="tide-guide-welcome-tag">TIDELIGHT GUIDE</span><h3>Research, with the next step in view.</h3><p>Ask about a research result, a source, or an account control. Tide can explain the workflow and point you to the right place.</p><div className="tide-guide-prompts"><span>START WITH A QUESTION</span>{suggestions.map((prompt) => <button key={prompt} type="button" onClick={() => void ask(prompt, Date.now())}>{prompt}<span>↗</span></button>)}</div></div> : messages.map((message, index) => <div className={`tide-guide-message ${message.role}`} key={index}><span className="tide-guide-speaker">{message.role === "assistant" ? `TIDE · ${message.source === "ai" ? "AI ASSISTED" : "VERIFIED GUIDE"}` : "YOU"}</span>{message.role === "assistant" ? <TypingReply text={message.content} /> : <p>{message.content}</p>}{message.links?.length ? <div className="tide-guide-resources">{message.links.map((link) => link.href.startsWith("/") ? <Link key={link.href} href={link.href} onClick={() => closeGuide(false)}>{link.label} ↗</Link> : <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer">{link.label} ↗</a>)}</div> : null}</div>)}
         {busy ? <div className="tide-guide-working"><span /><span /><span /><span>Checking the guide…</span></div> : null}
         <div ref={endRef} />
       </div> : <div className="tide-guide-thread tide-guide-research" role="region" aria-label="Tidelight research workspace">
@@ -284,6 +319,6 @@ export default function SupportCompanion() {
       <form className="tide-guide-composer" onSubmit={(event) => { event.preventDefault(); if (view === "research") void research(draft); else void ask(draft, Date.now()); }}><label htmlFor="tide-guide-question" className="sr-only">{view === "research" ? "Ask the Tidelight research agents" : "Ask Tide a question"}</label><input id="tide-guide-question" ref={inputRef} value={draft} maxLength={view === "research" ? 500 : 800} onChange={(event) => setDraft(event.target.value)} placeholder={view === "research" ? "Ask about a supported market…" : "Ask about Tidelight…"} disabled={view === "research" ? intelligence.busy : busy} /><button type="submit" disabled={!draft.trim() || (view === "research" ? intelligence.busy : busy)} aria-label="Send question">↗</button></form>
       <small className="tide-guide-note">{view === "research" ? "Research interpretation, not a trade instruction. All trading actions require your review." : "Product guidance. Check sources and confirm trading choices yourself."}</small>
     </section> : null}
-    <button ref={launcherRef} type="button" className="tide-guide-launcher" aria-label={open ? "Close Tide guide" : "Ask Tide for help"} aria-expanded={open} aria-describedby="tide-guide-move-hint" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={() => { if (draggedRef.current) { draggedRef.current = false; return; } if (!open) window.dispatchEvent(new Event("tidelight:close-navigation")); setOpen((previous) => !previous); }}><TideGuideMark /><span>{open ? "Close guide" : "Ask Tide"}</span><i aria-hidden="true">⋮⋮</i></button><span id="tide-guide-move-hint" className="sr-only">Drag this button anywhere on the screen to move it.</span>
+    <button ref={launcherRef} type="button" className="tide-guide-launcher" aria-label={open ? "Close Tide guide" : "Ask Tide for help"} aria-expanded={open} aria-controls={open ? panelId : undefined} aria-describedby="tide-guide-move-hint" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={() => { if (draggedRef.current) { draggedRef.current = false; return; } if (!open) window.dispatchEvent(new Event("tidelight:close-navigation")); returnFocusRef.current = launcherRef.current; setOpen((previous) => !previous); }}><TideGuideMark /><span>{open ? "Close guide" : "Ask Tide"}</span><i aria-hidden="true">⋮⋮</i></button><span id="tide-guide-move-hint" className="sr-only">Drag this button anywhere on the screen to move it.</span>
   </div>;
 }
