@@ -4,7 +4,9 @@ import { readFile } from "node:fs/promises";
 
 test("Simple research uses readable type and touch-sized controls without restyling Full", async () => {
   const css = await readFile(new URL("../app/readability-polish.css", import.meta.url), "utf8");
-  const simpleRules = css.slice(css.indexOf("/* Keep the beginner research path readable"));
+  const simpleRulesStart = css.indexOf(".mini-research-hero .hero-description");
+  assert.notEqual(simpleRulesStart, -1, "Simple research rules should exist in the shared polish stylesheet");
+  const simpleRules = css.slice(simpleRulesStart);
 
   assert.match(simpleRules, /\.mini-research-hero \.hero-description\s*\{[^}]*font-size:\s*16px/s);
   assert.match(simpleRules, /\.mini-research-dialog \.brief-intro,[\s\S]*?font-size:\s*15px/);
