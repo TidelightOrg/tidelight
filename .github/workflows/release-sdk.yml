@@ -23,11 +23,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: npm ci
@@ -101,7 +101,7 @@ jobs:
           echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
       - name: Create scoped GitHub App token
         id: app-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.TIDELIGHT_SYNC_APP_ID }}
           private-key: ${{ secrets.TIDELIGHT_SYNC_APP_PRIVATE_KEY }}
