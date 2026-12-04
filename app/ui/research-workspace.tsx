@@ -6,7 +6,7 @@ import Link from "next/link";
 import { createEvidenceBrief } from "@/app/actions";
 import { useExperience } from "@/app/ui/theme-provider";
 import { useLanguage } from "@/app/ui/language-provider";
-import { getResearchSourceStarters } from "@/lib/source-starters";
+import { addResearchSourceStarter, getResearchSourceStarters } from "@/lib/source-starters";
 import { researchCompanies, scopeResearchQuestion, type ResearchTicker } from "@/lib/research-entry";
 import { createResearchDraft, parseResearchDraft, RESEARCH_DRAFT_STORAGE_KEY, researchResumePath } from "@/lib/research-draft";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
@@ -131,6 +131,19 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
     startTransition(() => setBriefQuestion(scopedQuestion));
   }
 
+  function handleSourceStarter(starter: { label: string; url: string; kind: string }) {
+    const result = addResearchSourceStarter(sources, starter, 3);
+    setSources(result.sources);
+    if (result.status === "limit") {
+      setError(translate("Remove a source to add another"));
+      return;
+    }
+    setError("");
+    if (result.status === "added") {
+      document.getElementById("research-source-fields")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
   async function analyzeSource() {
     if (!briefQuestion) return;
     setIsAnalyzing(true);
@@ -186,8 +199,14 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
           <div className="brief-rule" />
           {resumedDraft && !brief ? <p className="research-resume-note" role="status">{translate("Your question and source are back. Continue when you’re ready.")}</p> : null}
           <p className="brief-intro">{mode === "mini" ? "Add a link to a public company release, SEC filing, or supported publisher. We’ll read the page and check every displayed quote against its text." : "Add source passages to ground the analysis. Tidelight stores them, checks each displayed claim against a matching quote, and links back to the originals. Market prices are shown separately from this source-only brief."}</p>
-          {sourceStarters.length ? <div className="source-starters"><span>OFFICIAL SOURCE STARTERS</span>{sourceStarters.map((starter) => <a key={starter.url} href={starter.url} target="_blank" rel="noreferrer"><small>{starter.kind}</small>{starter.label} ↗</a>)}</div> : null}
-          <div className="source-fields">{sources.map((source, index) => <div className="source-entry" key={index}><div className="source-entry-head"><b>{mode === "mini" ? `Public source ${String(index + 1).padStart(2, "0")}` : `Source ${String(index + 1).padStart(2, "0")}`}</b>{sources.length > 1 ? <button type="button" onClick={() => setSources((current) => current.filter((_, item) => item !== index))}>Remove</button> : null}</div>{mode === "mini" ? <><label>Link to the original<input value={source.url} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value } : item))} placeholder="https://…" type="url" inputMode="url" required /></label><small className="source-helper">Supported: the selected company’s website, SEC.gov, and selected public publishers. We don’t follow links to other sites.</small></> : <><label>Source title<input value={source.title} maxLength={200} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} placeholder="Official filing, release, or article title" /></label><label>Source link<input value={source.url} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value } : item))} placeholder="https://…" type="url" inputMode="url" /></label><label>Passage to analyze<textarea value={source.excerpt} maxLength={6000} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, excerpt: event.target.value } : item))} placeholder="Paste an excerpt from the source (80–6,000 characters)." rows={5} /><span className="source-count">{source.excerpt.length.toLocaleString()} / 6,000</span></label></>}</div>)}{mode === "mini" ? <button type="button" className="add-source-button" onClick={() => setSources((current) => current.length < 3 ? [...current, { title: "", url: "", excerpt: "" }] : current)} disabled={sources.length >= 3}>＋ Add public source <span>{sources.length} / 3</span></button> : <button type="button" className="add-source-button" onClick={() => setSources((current) => current.length < 5 ? [...current, { title: "", url: "", excerpt: "" }] : current)} disabled={sources.length >= 5}>＋ Add another source <span>{sources.length} / 5</span></button>}</div>
+          {sourceStarters.length ? <div className="source-starters"><span>{translate(mode === "mini" ? "Start with an official source" : "Official source starters")}</span>{sourceStarters.map((starter) => {
+            if (mode !== "mini") return <a key={starter.url} href={starter.url} target="_blank" rel="noreferrer"><small>{starter.kind}</small>{starter.label} ↗</a>;
+            const alreadyAdded = sources.some((source) => source.url.trim() === starter.url);
+            const hasRoom = sources.some((source) => !source.url.trim()) || sources.length < 3;
+            const actionLabel = alreadyAdded ? "Added" : hasRoom ? "Use this source" : "Remove a source to add another";
+            return <div className="source-starter-card" key={starter.url}><button type="button" className="source-starter-use" aria-label={`${translate(actionLabel)}: ${starter.label}`} onClick={() => handleSourceStarter(starter)} disabled={alreadyAdded || !hasRoom}><small>{starter.kind}</small>{starter.label}<span>{translate(actionLabel)}</span></button><a className="source-starter-open" href={starter.url} target="_blank" rel="noreferrer" aria-label={`${translate("Open source")}: ${starter.label}`}>{translate("Open source")} ↗</a></div>;
+          })}</div> : null}
+          <div id="research-source-fields" className="source-fields">{sources.map((source, index) => <div className="source-entry" key={index}><div className="source-entry-head"><b>{mode === "mini" ? `Public source ${String(index + 1).padStart(2, "0")}` : `Source ${String(index + 1).padStart(2, "0")}`}</b>{sources.length > 1 ? <button type="button" onClick={() => setSources((current) => current.filter((_, item) => item !== index))}>Remove</button> : null}</div>{mode === "mini" ? <><label>Link to the original<input value={source.url} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value } : item))} placeholder="https://…" type="url" inputMode="url" required /></label><small className="source-helper">{translate("We can read company, SEC, Fed, BLS, and selected news pages.")}</small></> : <><label>Source title<input value={source.title} maxLength={200} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} placeholder="Official filing, release, or article title" /></label><label>Source link<input value={source.url} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value } : item))} placeholder="https://…" type="url" inputMode="url" /></label><label>Passage to analyze<textarea value={source.excerpt} maxLength={6000} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, excerpt: event.target.value } : item))} placeholder="Paste an excerpt from the source (80–6,000 characters)." rows={5} /><span className="source-count">{source.excerpt.length.toLocaleString()} / 6,000</span></label></>}</div>)}{mode === "mini" ? <button type="button" className="add-source-button" onClick={() => setSources((current) => current.length < 3 ? [...current, { title: "", url: "", excerpt: "" }] : current)} disabled={sources.length >= 3}>＋ Add public source <span>{sources.length} / 3</span></button> : <button type="button" className="add-source-button" onClick={() => setSources((current) => current.length < 5 ? [...current, { title: "", url: "", excerpt: "" }] : current)} disabled={sources.length >= 5}>＋ Add another source <span>{sources.length} / 5</span></button>}</div>
           {brief ? <div className="generated-brief">
             {mode !== "mini" ? <div className="decision-spine" aria-label="Tidelight decision workflow"><span>EVENT</span><i>→</i><span>EVIDENCE</span><i>→</i><span>EXPOSURE</span><i>→</i><span>SCENARIO</span><i>→</i><span>DECISION</span></div> : null}
             <div className="brief-section"><div className="brief-section-title"><span>01</span> {mode === "mini" ? "THE SIMPLE ANSWER" : "WHAT THE SOURCE SAYS"}</div><p>{brief.summary}</p></div>

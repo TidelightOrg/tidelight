@@ -6,11 +6,21 @@ test("restricts fetched source URLs to HTTPS issuer, SEC, and selected public pu
   assert.equal(validatePublicSourceUrl("https://investor.nvidia.com/news/release", "NVDA")?.hostname, "investor.nvidia.com");
   assert.equal(validatePublicSourceUrl("https://www.sec.gov/Archives/edgar/data/1", "TSLA")?.hostname, "www.sec.gov");
   assert.equal(validatePublicSourceUrl("https://www.reuters.com/world/example", "AMZN")?.hostname, "www.reuters.com");
+  assert.equal(validatePublicSourceUrl("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", "NVDA")?.hostname, "www.federalreserve.gov");
+  assert.equal(validatePublicSourceUrl("https://www.bls.gov/cpi/", "NVDA")?.hostname, "www.bls.gov");
   assert.equal(validatePublicSourceUrl("http://nvidia.com/release", "NVDA"), null);
   assert.equal(validatePublicSourceUrl("https://nvidia.com.attacker.example/release", "NVDA"), null);
   assert.equal(validatePublicSourceUrl("https://127.0.0.1/admin", "NVDA"), null);
   assert.equal(validatePublicSourceUrl("https://nvidia.com:8443/release", "NVDA"), null);
   assert.equal(validatePublicSourceUrl("https://user:pass@nvidia.com/release", "NVDA"), null);
+});
+
+test("captures Federal Reserve and BLS pages with official government source labels", async () => {
+  const passage = "Official public data from this government source is captured for review, and each displayed quote is matched against the stored page text. ".repeat(2);
+  const fetcher = async () => new Response(`<main><p>${passage}</p></main>`, { headers: { "content-type": "text/html; charset=utf-8" } });
+  const source = await fetchPublicResearchSource("https://www.bls.gov/cpi/", "NVDA", fetcher);
+  assert.equal(source.publisher, "www.bls.gov");
+  assert.match(source.sourceQuality, /^Official government source/);
 });
 
 test("extracts an article title and visible article text without scripts or navigation", () => {

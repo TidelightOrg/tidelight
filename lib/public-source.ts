@@ -27,6 +27,7 @@ const publisherHosts = new Set([
   "wsj.com", "www.wsj.com",
 ]);
 const secHosts = new Set(["sec.gov", "www.sec.gov"]);
+const governmentHosts = new Set(["federalreserve.gov", "www.federalreserve.gov", "bls.gov", "www.bls.gov"]);
 const maxPageBytes = 2 * 1024 * 1024;
 const maxExcerptLength = 6_000;
 
@@ -50,7 +51,7 @@ export function validatePublicSourceUrl(value: string, company: string) {
   const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
   const ticker = company.toUpperCase();
   const issuerDomain = issuerDomains[ticker];
-  const allowed = publisherHosts.has(hostname) || secHosts.has(hostname) || Boolean(issuerDomain && hostIsWithin(hostname, issuerDomain));
+  const allowed = publisherHosts.has(hostname) || secHosts.has(hostname) || governmentHosts.has(hostname) || Boolean(issuerDomain && hostIsWithin(hostname, issuerDomain));
   if (!allowed) return null;
   url.hostname = hostname;
   url.hash = "";
@@ -149,6 +150,7 @@ export async function fetchPublicResearchSource(value: string, company: string, 
 
   const publisher = currentUrl.hostname;
   const isSec = secHosts.has(publisher);
+  const isGovernment = governmentHosts.has(publisher);
   const isIssuer = Boolean(issuerDomains[company.toUpperCase()] && hostIsWithin(publisher, issuerDomains[company.toUpperCase()]));
   return {
     title: parsed.title || `${publisher} public source`,
@@ -156,7 +158,7 @@ export async function fetchPublicResearchSource(value: string, company: string, 
     excerpt: parsed.excerpt,
     publisher,
     publicationDate: parsed.publicationDate,
-    sourceQuality: isSec ? "SEC public source; captured page text was matched against every displayed quote." : isIssuer ? "Issuer-hosted source; captured page text was matched against every displayed quote." : "Public publisher page; author and publisher identity were not independently verified.",
+    sourceQuality: isSec ? "SEC public source; captured page text was matched against every displayed quote." : isIssuer ? "Issuer-hosted source; captured page text was matched against every displayed quote." : isGovernment ? "Official government source; captured page text was matched against every displayed quote." : "Public publisher page; author and publisher identity were not independently verified.",
     sourceType: isSec ? "filing" : "web",
   };
 }

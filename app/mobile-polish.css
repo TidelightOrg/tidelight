@@ -50,7 +50,7 @@
   .asset-profile-price { padding-left: 0; }
   .asset-profile-heading h1 { font-size: clamp(25px, 8vw, 38px); }
   .source-starters, .tide-guide-resources { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
-  .source-starters > a, .tide-guide-resources > a { flex: 0 0 auto; }
+  .source-starters > a, .source-starters > .source-starter-card, .tide-guide-resources > a { flex: 0 0 auto; }
   input, select, textarea, button { max-width: 100%; }
   img, svg, video { max-width: 100%; }
 }
