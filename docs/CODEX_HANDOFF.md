@@ -1,11 +1,11 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 4 December 2026 at 15:10 UTC
+**Continuation refreshed:** 4 December 2026 at 15:19 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 4 December 2026 at 15:10 UTC
+## Current verified continuation point · 4 December 2026 at 15:19 UTC
 
 **Layperson-first research entry · PR #672 · 4 December 2026.** PR #672 merged as `3871ed723d434d2dbdbed1ae063be1148fd42f30`. The landing page starts with a prefilled question, `/guide` teaches an Ask → Check → Decide flow, advanced workspaces remain optional, and the research prompt and glossary use plain language. Guide surfaces use the theme tokens and include Simplified Chinese coverage. Production deployment `dpl_EM938PkJoi4p3wWttYZxNG3CyiDL` reached READY; live `/`, `/guide`, and a prefilled `/flow` request returned HTTP 200. The public HTML linked to the example question. These route checks do not repeat the owner's completed user sessions.
 
@@ -45,7 +45,9 @@
 
 **P&L share dialog keyboard access · PR #690 · 4 December 2026.** PR #690 merged as `8c0db2c10a434e799638768f3d79075666a1f6be`. The P&L image-share dialog now uses the shared modal controller for initial focus, Tab containment, Escape, focus return to its opener, and background-scroll locking. Local verification passed 794 tests, typecheck, focused ESLint, production build, and `git diff --check`; PR workflow run 1879 and post-merge run 1880 passed. Codex review completed without findings and no review threads were present. The Vercel preview status passed. Production health reports deployment `8c0db2c10a43`, 3,582/3,582 fresh spot quotes, 34/34 fresh stock-perpetual quotes, and Qwen, Supabase, and Nightwatch configured. At 15:07 UTC, `/nightwatch`, `/futures`, and `/api/system/health` returned HTTP 200. Route/health checks confirm deployment, not interactive keyboard behavior.
 
-**Nightwatch public replay dialog keyboard access · PR #691 work in progress · 4 December 2026.** The public replay confirmation now uses the shared modal controller for initial focus, Tab containment, focus return, and a scroll lock. Escape dismissal stays disabled while replay publication is in progress; after a successful publish, focus moves to the new public replay link. Local verification passed 795 tests, typecheck, focused ESLint, production build, and `git diff --check`. PR checks are pending.
+**Nightwatch public replay dialog keyboard access · PR #691 · 4 December 2026.** PR #691 merged as `1d5e09bd95aa62775223b00e0182e0b5f256e905`. The public replay confirmation now uses the shared modal controller for initial focus, Tab containment, focus return, and a scroll lock. Escape dismissal stays disabled while replay publication is in progress; after a successful publish, focus moves to the new public replay link. Local verification passed 795 tests, typecheck, focused ESLint, production build, and `git diff --check`; PR workflow run 1881 and post-merge run 1882 passed. Codex review completed with no findings and no review threads. The Vercel preview status passed. At 15:19 UTC, production health reported deployment `1d5e09bd95aa`, 3,582/3,582 fresh spot quotes, 34/34 fresh stock-perpetual quotes, and Nightwatch configured. `/nightwatch`, `/nightwatch/replays`, and `/api/system/health` returned HTTP 200. The live checks confirm route/deployment health, not the keyboard interaction.
+
+**Feedback dialog keyboard access · PR #692 work in progress · 4 December 2026.** The existing feedback dialog now uses the shared controller for initial focus, Tab containment, Escape handling while idle, focus return, and background-scroll locking. The existing CSS already hides its spam-trap field; no change to it was needed. Local verification passed 796 tests, typecheck, focused ESLint, production build, and `git diff --check`. PR checks are pending.
 
 **Owner-confirmed completion update · 3 December 2026.** The product owner reports completion of the independent benchmark labels/adjudication, source-fit review, first-time-user sessions, provider-rights confirmation, authenticated production workflows, and supervised Nightwatch observation. The owner's overall rating is 9/10. Record these six gates as owner-confirmed complete for current planning. The 9/10 is not a benchmark score or pass fraction. Supporting reports are not linked in this repository snapshot; do not infer detailed counts or performance metrics. See [`OWNER_COMPLETION_ATTESTATION_2026-12-03.md`](OWNER_COMPLETION_ATTESTATION_2026-12-03.md). This supersedes the pending status in older dated notes without changing their historical observations.
 

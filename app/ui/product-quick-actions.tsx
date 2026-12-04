@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 
 const QUICK_ACTIONS_POSITION_KEY = "tidelight-quick-actions-position-v1";
 
@@ -15,7 +16,7 @@ export default function ProductQuickActions() {
   const [status, setStatus] = useState("");
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
+  const dialogRef = useRef<HTMLElement>(null);
   const drag = useRef<{ pointerId: number; startX: number; startY: number; left: number; top: number; moved: boolean } | null>(null);
   const suppressClick = useRef(false);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
@@ -23,6 +24,7 @@ export default function ProductQuickActions() {
   const denseWorkspace = pathname === "/futures" || pathname === "/trading" || pathname === "/flow" || pathname === "/markets" || pathname === "/strategies" || pathname === "/nightwatch";
   const publicCapsule = pathname.startsWith("/capsule/public/");
   const requestId = useRef(crypto.randomUUID());
+  useModalKeyboard({ open, dialogRef, initialFocusRef: messageRef, returnFocusRef: triggerRef, onEscape: () => setOpen(false), closeOnEscape: !busy });
 
   useEffect(() => {
     if (denseWorkspace) return;
@@ -82,19 +84,6 @@ export default function ProductQuickActions() {
     drag.current = null;
   }
 
-  useEffect(() => {
-    if (!open) {
-      if (wasOpen.current) triggerRef.current?.focus();
-      wasOpen.current = false;
-      return;
-    }
-    wasOpen.current = true;
-    messageRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape" && !busy) setOpen(false); };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, open]);
-
   if (pathname.startsWith("/login") || pathname.startsWith("/auth/") || pathname.startsWith("/developers/support")) return null;
 
   function askForHelp() {
@@ -125,15 +114,6 @@ export default function ProductQuickActions() {
     } finally { setBusy(false); }
   }
 
-  function keepFocusInside(event: ReactKeyboardEvent<HTMLElement>) {
-    if (event.key !== "Tab") return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled):not(.feedback-honeypot),textarea:not(:disabled)')];
-    if (!items.length) return;
-    const first = items[0], last = items[items.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-  }
-
   if (pathname === "/status") return null;
   return <>
     <nav
@@ -151,7 +131,7 @@ export default function ProductQuickActions() {
       {!publicCapsule ? <button type="button" onClick={askForHelp} aria-label="Get help" title="Get help"><span aria-hidden="true">?</span></button> : null}
     </nav>
     {open ? <div className="feedback-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setOpen(false); }}>
-      <section className="feedback-dialog" role="dialog" aria-modal="true" aria-labelledby="feedback-title" aria-describedby="feedback-description" onKeyDown={keepFocusInside}>
+      <section ref={dialogRef} tabIndex={-1} className="feedback-dialog" role="dialog" aria-modal="true" aria-labelledby="feedback-title" aria-describedby="feedback-description" aria-busy={busy || undefined}>
         <header><div><span className="feedback-eyebrow">TIDELIGHT / YOUR VOICE</span><h2 id="feedback-title">Share feedback</h2></div><button type="button" className="feedback-close" onClick={() => setOpen(false)} disabled={busy} aria-label="Close feedback">×</button></header>
         <p id="feedback-description">Tell us what could be clearer, smoother, or more useful. Your message goes to the Tidelight team.</p>
         <form onSubmit={submitFeedback}>
