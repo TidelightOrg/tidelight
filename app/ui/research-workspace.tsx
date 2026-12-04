@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createEvidenceBrief } from "@/app/actions";
 import { useExperience } from "@/app/ui/theme-provider";
+import { useLanguage } from "@/app/ui/language-provider";
 import { getResearchSourceStarters } from "@/lib/source-starters";
 import { researchCompanies, scopeResearchQuestion, type ResearchTicker } from "@/lib/research-entry";
+import { createResearchDraft, parseResearchDraft, RESEARCH_DRAFT_STORAGE_KEY, researchResumePath } from "@/lib/research-draft";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
 import ResearchReplayShare from "@/app/ui/research-replay-share";
 
@@ -32,11 +34,44 @@ const suggestions = [
   "Compare Tesla and Nvidia exposure to this week’s macro events.",
 ];
 
+function readResearchDraftFromSession() {
+  try {
+    const stored = window.sessionStorage.getItem(RESEARCH_DRAFT_STORAGE_KEY);
+    if (!stored) return null;
+    const draft = parseResearchDraft(JSON.parse(stored));
+    if (!draft) window.sessionStorage.removeItem(RESEARCH_DRAFT_STORAGE_KEY);
+    return draft;
+  } catch {
+    return null;
+  }
+}
+
+function saveResearchDraftToSession(draft: ReturnType<typeof createResearchDraft>) {
+  try {
+    window.sessionStorage.setItem(RESEARCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearResearchDraftFromSession() {
+  try {
+    window.sessionStorage.removeItem(RESEARCH_DRAFT_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "", initialCompany }: { qwenAvailable: boolean; initialQuestion?: string; initialCompany?: ResearchTicker }) {
   const { mode } = useExperience();
+  const { translate } = useLanguage();
   const [question, setQuestion] = useState(initialQuestion);
   const [company, setCompany] = useState(() => initialCompany ?? initialQuestion.match(/\b(NVDA|TSLA|MSFT|AMZN|AAPL)\b/)?.[1] as ResearchTicker ?? "NVDA");
   const [briefQuestion, setBriefQuestion] = useState("");
+  const [resumedDraft, setResumedDraft] = useState(false);
+  const [draftSaveFailed, setDraftSaveFailed] = useState(false);
   const [error, setError] = useState("");
   const [sources, setSources] = useState([{ title: "", url: "", excerpt: "" }]);
   const [brief, setBrief] = useState<ResearchBrief | null>(null);
@@ -47,6 +82,27 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const sourceStarters = getResearchSourceStarters(briefQuestion || question, company);
   const companyContext = mode === "mini" || initialCompany ? ` for ${company} (${researchCompanies[company]})` : "";
   const questionMaxLength = 500 - companyContext.length;
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("resume") !== "1") return;
+    const timer = window.setTimeout(() => {
+      const draft = readResearchDraftFromSession();
+      if (!draft) return;
+      setQuestion(draft.question);
+      setCompany(draft.company);
+      setSources(draft.sources);
+      setBriefQuestion(draft.briefQuestion);
+      setBrief(null);
+      setError("");
+      setResumedDraft(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!resumedDraft) return;
+    saveResearchDraftToSession(createResearchDraft({ question, briefQuestion, company, sources }));
+  }, [briefQuestion, company, question, resumedDraft, sources]);
 
   useEffect(() => {
     if (!briefQuestion) return;
@@ -79,12 +135,22 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
     if (!briefQuestion) return;
     setIsAnalyzing(true);
     setError("");
+    setDraftSaveFailed(false);
     const result = await createEvidenceBrief({ question: briefQuestion, sources, fetchSource: mode === "mini", company });
     setIsAnalyzing(false);
     if (result.error) {
-      if (result.error.includes("Sign in")) router.push("/login");
+      if (result.error.includes("Sign in")) {
+        const draftSaved = saveResearchDraftToSession(createResearchDraft({ question, briefQuestion, company, sources }));
+        if (draftSaved) router.push(`/login?next=${encodeURIComponent(researchResumePath(company))}`);
+        else {
+          setDraftSaveFailed(true);
+          setError(translate("This browser couldn't save a return copy. Keep this page open, sign in in another tab, then try again here."));
+        }
+      }
       else setError(result.error);
     } else if (result.brief) {
+      setResumedDraft(false);
+      clearResearchDraftFromSession();
       setBrief(result.brief);
     } else setError("Could not create this research brief. Please try again.");
   }
@@ -104,7 +170,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
             <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : "Analyze"}</span><b>↗</b></button>
           </form>
           {mode !== "mini" ? <Link className="full-research-cta" href="/flow">Open full research with source discovery <span>↗</span></Link> : null}
-          {error ? <p className="form-error" role="alert">{error}</p> : null}
+          {error ? <p className="form-error" role="alert">{error}{draftSaveFailed ? <> <Link href="/login" target="_blank" rel="noreferrer">{translate("Open sign-in in another tab")}</Link>.</> : null}</p> : null}
           <div className="prompt-examples"><span>{mode === "mini" ? "EXAMPLE:" : "TRY:"}</span>{(mode === "mini" ? ["How could this announcement affect the company?"] : suggestions).map((suggestion, index) => <span className="suggestion-wrap" key={suggestion}><button type="button" onClick={() => { setQuestion(suggestion); openBrief(suggestion); }}>{mode === "mini" ? "Explain a company announcement" : ["Rate cut impact", "NVDA export rules", "Compare event exposure"][index]}</button>{mode !== "mini" && index < suggestions.length - 1 ? <i /> : null}</span>)}</div>
         </div>
         <div className="hero-ornament" aria-hidden="true"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit-core"><span className="orbit-mark"><TidelightAnimatedMark /></span></div><span className="orbit-label label-one">EVENT FLOW</span><span className="orbit-label label-two">AFTER HOURS</span><span className="orbit-label label-three">RISK CONTEXT</span></div>
@@ -118,6 +184,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
           <h2 id="brief-title">{briefQuestion}</h2>
           <div className="brief-meta"><span>AFTER-HOURS EVENT RESEARCH</span><span>·</span><span>{brief ? "QWEN SYNTHESIS" : mode === "mini" ? "PUBLIC SOURCE LINK" : "USER-PROVIDED SOURCE"}</span>{brief?.research_run_id ? <span className="brief-run-id">· RUN {brief.research_run_id.slice(0, 8).toUpperCase()}</span> : null}</div>
           <div className="brief-rule" />
+          {resumedDraft && !brief ? <p className="research-resume-note" role="status">{translate("Your question and source are back. Continue when you’re ready.")}</p> : null}
           <p className="brief-intro">{mode === "mini" ? "Add a link to a public company release, SEC filing, or supported publisher. We’ll read the page and check every displayed quote against its text." : "Add source passages to ground the analysis. Tidelight stores them, checks each displayed claim against a matching quote, and links back to the originals. Market prices are shown separately from this source-only brief."}</p>
           {sourceStarters.length ? <div className="source-starters"><span>OFFICIAL SOURCE STARTERS</span>{sourceStarters.map((starter) => <a key={starter.url} href={starter.url} target="_blank" rel="noreferrer"><small>{starter.kind}</small>{starter.label} ↗</a>)}</div> : null}
           <div className="source-fields">{sources.map((source, index) => <div className="source-entry" key={index}><div className="source-entry-head"><b>{mode === "mini" ? `Public source ${String(index + 1).padStart(2, "0")}` : `Source ${String(index + 1).padStart(2, "0")}`}</b>{sources.length > 1 ? <button type="button" onClick={() => setSources((current) => current.filter((_, item) => item !== index))}>Remove</button> : null}</div>{mode === "mini" ? <><label>Link to the original<input value={source.url} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value } : item))} placeholder="https://…" type="url" inputMode="url" required /></label><small className="source-helper">Supported: the selected company’s website, SEC.gov, and selected public publishers. We don’t follow links to other sites.</small></> : <><label>Source title<input value={source.title} maxLength={200} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} placeholder="Official filing, release, or article title" /></label><label>Source link<input value={source.url} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value } : item))} placeholder="https://…" type="url" inputMode="url" /></label><label>Passage to analyze<textarea value={source.excerpt} maxLength={6000} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, excerpt: event.target.value } : item))} placeholder="Paste an excerpt from the source (80–6,000 characters)." rows={5} /><span className="source-count">{source.excerpt.length.toLocaleString()} / 6,000</span></label></>}</div>)}{mode === "mini" ? <button type="button" className="add-source-button" onClick={() => setSources((current) => current.length < 3 ? [...current, { title: "", url: "", excerpt: "" }] : current)} disabled={sources.length >= 3}>＋ Add public source <span>{sources.length} / 3</span></button> : <button type="button" className="add-source-button" onClick={() => setSources((current) => current.length < 5 ? [...current, { title: "", url: "", excerpt: "" }] : current)} disabled={sources.length >= 5}>＋ Add another source <span>{sources.length} / 5</span></button>}</div>
