@@ -8,6 +8,28 @@ export const researchCompanies = {
 
 export type ResearchTicker = keyof typeof researchCompanies;
 
+export function researchCompaniesMentioned(question: string): ResearchTicker[] {
+  const normalized = question.toLocaleLowerCase("en");
+  return (Object.keys(researchCompanies) as ResearchTicker[]).filter((ticker) => {
+    const company = researchCompanies[ticker].toLocaleLowerCase("en");
+    return new RegExp(`\\b${ticker.toLocaleLowerCase("en")}\\b`).test(normalized)
+      || new RegExp(`\\b${company}\\b`).test(normalized);
+  });
+}
+
+export function researchQuestionCompanyIssue(question: string, selected: ResearchTicker): { kind: "multiple"; tickers: ResearchTicker[] } | { kind: "mismatch"; ticker: ResearchTicker } | null {
+  const mentions = researchCompaniesMentioned(question);
+  if (mentions.length > 1) return { kind: "multiple", tickers: mentions };
+  if (mentions[0] && mentions[0] !== selected) return { kind: "mismatch", ticker: mentions[0] };
+  return null;
+}
+
+export function initialResearchCompany(question: string, selected?: ResearchTicker): ResearchTicker {
+  if (selected) return selected;
+  const mentions = researchCompaniesMentioned(question);
+  return mentions.length === 1 ? mentions[0] : "NVDA";
+}
+
 export type ResearchEntry =
   | { kind: "workspace"; ticker: ResearchTicker | null; question: string }
   | { kind: "redirect"; location: string };

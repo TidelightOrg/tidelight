@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { resolveResearchEntry, scopeResearchQuestion } from "../lib/research-entry.ts";
+import { initialResearchCompany, researchCompaniesMentioned, researchQuestionCompanyIssue, resolveResearchEntry, scopeResearchQuestion } from "../lib/research-entry.ts";
 
 test("the research entry opens the existing simple research workspace", async () => {
   const page = await readFile(new URL("../app/research/page.tsx", import.meta.url), "utf8");
@@ -17,7 +17,31 @@ test("the Simple research button names the source-selection step and is translat
   const translations = JSON.parse(await readFile(new URL("../app/i18n/zh-CN.json", import.meta.url), "utf8"));
 
   assert.match(workspace, /mode === "mini" \? "Choose a source to read" : "Analyze"/);
+  assert.match(workspace, /researchQuestionCompanyIssue\(cleaned, company\)/);
   assert.equal(typeof translations["Choose a source to read"], "string");
+  assert.equal(typeof translations["Simple research covers one company at a time. Choose one company above or switch to Full view to compare companies."], "string");
+  assert.equal(typeof translations["Your question mentions {mentioned} ({mentionedTicker}), but {selected} ({selectedTicker}) is selected. Choose the matching company above or edit your question."], "string");
+});
+
+test("research questions detect supported company names and whole tickers", () => {
+  assert.deepEqual(researchCompaniesMentioned("What did Apple announce after NVIDIA earnings?"), ["AAPL", "NVDA"]);
+  assert.deepEqual(researchCompaniesMentioned("What changed for msft?"), ["MSFT"]);
+  assert.deepEqual(researchCompaniesMentioned("Do pineapples affect Amazon's sales?"), ["AMZN"]);
+  assert.deepEqual(researchCompaniesMentioned("How are market conditions changing?"), []);
+});
+
+test("the initial Simple company follows one unambiguous company mention", () => {
+  assert.equal(initialResearchCompany("What changed for Apple?"), "AAPL");
+  assert.equal(initialResearchCompany("What changed for TSLA?"), "TSLA");
+  assert.equal(initialResearchCompany("Compare Apple and Tesla"), "NVDA");
+  assert.equal(initialResearchCompany("What changed for Apple?", "MSFT"), "MSFT");
+});
+
+test("Simple research flags company mismatches and multi-company questions before scoping", () => {
+  assert.deepEqual(researchQuestionCompanyIssue("What did Apple announce?", "NVDA"), { kind: "mismatch", ticker: "AAPL" });
+  assert.deepEqual(researchQuestionCompanyIssue("Compare Tesla and NVIDIA", "TSLA"), { kind: "multiple", tickers: ["NVDA", "TSLA"] });
+  assert.equal(researchQuestionCompanyIssue("What changed for NVIDIA?", "NVDA"), null);
+  assert.equal(researchQuestionCompanyIssue("What changed recently?", "NVDA"), null);
 });
 
 test("supported company links preselect the company and keep a plain question", () => {

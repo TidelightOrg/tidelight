@@ -9,7 +9,7 @@ import { useLanguage } from "@/app/ui/language-provider";
 import { addResearchSourceStarter, getResearchSourceStarters } from "@/lib/source-starters";
 import { validatePublicSourceUrl } from "@/lib/public-source-policy";
 import { simpleResearchClaimLabel, simpleResearchEvidenceNote } from "@/lib/research-simple-copy";
-import { researchCompanies, scopeResearchQuestion, type ResearchTicker } from "@/lib/research-entry";
+import { initialResearchCompany, researchCompanies, researchQuestionCompanyIssue, scopeResearchQuestion, type ResearchTicker } from "@/lib/research-entry";
 import { createResearchDraft, parseResearchDraft, RESEARCH_DRAFT_STORAGE_KEY, researchResumePath } from "@/lib/research-draft";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
 import ResearchReplayShare from "@/app/ui/research-replay-share";
@@ -70,7 +70,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const { mode } = useExperience();
   const { translate } = useLanguage();
   const [question, setQuestion] = useState(initialQuestion);
-  const [company, setCompany] = useState(() => initialCompany ?? initialQuestion.match(/\b(NVDA|TSLA|MSFT|AMZN|AAPL)\b/)?.[1] as ResearchTicker ?? "NVDA");
+  const [company, setCompany] = useState<ResearchTicker>(() => initialResearchCompany(initialQuestion, initialCompany));
   const [briefQuestion, setBriefQuestion] = useState("");
   const [resumedDraft, setResumedDraft] = useState(false);
   const [draftSaveFailed, setDraftSaveFailed] = useState(false);
@@ -121,6 +121,18 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
     if (!cleaned) {
       setError("Add a question or choose a research prompt to begin.");
       return;
+    }
+    if (mode === "mini") {
+      const companyIssue = researchQuestionCompanyIssue(cleaned, company);
+      if (companyIssue?.kind === "multiple") {
+        setError(translate("Simple research covers one company at a time. Choose one company above or switch to Full view to compare companies."));
+        return;
+      }
+      if (companyIssue?.kind === "mismatch") {
+        const mentioned = companyIssue.ticker;
+        setError(translate(`Your question mentions ${researchCompanies[mentioned]} (${mentioned}), but ${researchCompanies[company]} (${company}) is selected. Choose the matching company above or edit your question.`));
+        return;
+      }
     }
     const scopedQuestion = companyContext ? scopeResearchQuestion(cleaned, company) : cleaned;
     if (!scopedQuestion) {
