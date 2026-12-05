@@ -425,6 +425,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/cron-run-events-prerequisites.sql
       - name: Apply private cron event migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205221521_cron_run_events.sql
+      - name: Extend receipts for community media retention
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205231423_cron_run_events_community_media.sql
       - name: Verify append-only event storage and access boundaries
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/cron-run-events.sql
 

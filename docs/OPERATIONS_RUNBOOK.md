@@ -6,13 +6,17 @@
 - `GET /api/system/health` returns a request ID, deploy SHA, response time, Bitget snapshot age and coverage, and provider configuration flags. “Configured” does not claim an upstream health probe, cron execution, or SLA.
 - Bitget market endpoints show stale or unavailable states rather than replacing failed live data with sample values.
 - Vercel runtime logs should be searched by route and time. Correlate a user-visible research or strategy artifact with its returned run ID; Nightwatch persists the run ID on every decision.
-- **Operator → Provider health** shows the latest 20 count-only receipts for the terms capture and earnings worker. “No finish receipt” means a start was recorded without a matching completion/failure record; it does not by itself identify why the worker stopped. The page is operator-only and never displays provider payloads, filings, subscriber IDs, or secrets.
+- **Operator → Provider health** shows the latest 20 count-only receipts for scheduled workers, including terms capture, earnings checks, and community media cleanup. “No finish receipt” means a start was recorded without a matching completion/failure record; it does not by itself identify why the worker stopped. The page is operator-only and never displays provider payloads, filings, file paths, subscriber IDs, or secrets.
 
 ## Strategy Lab term observations
 
 `/api/cron/strategy-terms-capture` runs once daily at 12:45 UTC using the existing production `CRON_SECRET`. It reads Bitget's public contract-specification and position-tier endpoints for all 34 supported US-stock perpetuals. It saves an immutable, service-role-only daily batch only when every symbol has fresh, valid data; a partial or stale provider response saves nothing. A repeated run that day cannot overwrite an existing symbol snapshot.
 
 Use **Operator → Provider health → Scheduled worker history** to inspect the run ID, completion state, duration, and count-only metrics. On success, the terms receipt reports `symbols_observed: 34`; confirm the expected daily row count separately when validating data capture. Each row contains separate provider and receipt timestamps and SHA-256 fingerprints. Those times record when the API was observed; they do not establish when the terms became effective. The snapshots are not currently used by Alpha Factory, and they do not change existing v1–v4 replay behavior. If the daily capture fails, inspect only route status, failure count, migration state, and provider freshness; never copy authorization headers or service keys into logs or notes.
+
+## Community media retention
+
+`/api/cron/community-media-retention` runs once daily at 10:00 UTC and deletes community-media objects older than seven days, in batches of up to 1,000 with a maximum of 5,000 per run. On Vercel Hobby, its invocation can begin any time from 10:00 through 10:59 UTC. **Operator → Provider health → Scheduled worker history** records the random run ID, duration, number of files removed, and a bounded failure category. It never records object paths or user identities. The receipt supplements storage/provider logs; a missing finish receipt alone does not establish whether any earlier batch completed. Do not manually invoke this production route as a smoke test because it removes real expired files.
 
 ## Nightwatch scheduled paper checks
 

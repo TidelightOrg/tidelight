@@ -1,9 +1,15 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 5 December 2026 at 22:30 UTC
+**Continuation refreshed:** 5 December 2026 at 23:19 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
+
+## Current verified continuation point · 5 December 2026 at 23:19 UTC
+
+**Production run receipt and operator history · PRs #705–#706.** Production is on commit `1ac27a172160`, the merge of PR #706. `/api/system/health` returned HTTP 200 at 23:12 UTC and reported 3,581/3,581 fresh spot quotes and 34/34 fresh US-stock perpetual quotes. The first natural `/api/cron/watchlist-earnings` execution after the receipt deployment ran at 23:16 UTC: matching `started` and `completed` records, 980 ms duration, 5 companies checked, 15 filings verified, zero unavailable companies, and zero new alerts. This verifies one successful worker execution, not notification delivery or long-term reliability. The receipts contain counts and bounded categories only; the operator-only Provider health page shows the latest 20 runs.
+
+**Remaining scheduled-worker coverage.** The cron inventory identified the 10:00 UTC `/api/cron/community-media-retention` schedule as the only scheduled route outside the original receipt set. The implementation extends the same private history with a count of removed files and a bounded object-storage failure category. Its additive migration keeps service-role-only append/read access. The production route must not be invoked manually because it deletes expired user media; verify the first receipt after its natural schedule instead. On Vercel Hobby the job can start as late as 10:59 UTC.
 
 ## Current verified continuation point · 5 December 2026 at 22:30 UTC
 
@@ -13,7 +19,7 @@
 
 **Dependency security update · PR #702 merged.** The root lockfile now resolves `minimatch` 11.0.10 instead of 11.0.9. PR checks passed, and the resulting main commit is the version currently reported by production health.
 
-**Durable scheduled-worker receipts · PR #705 merged.** `cron_run_events` now records start, completion, and bounded failure receipts for the existing terms capture and watchlist earnings workers. PR #705 merged as `a3e9c1660e52`. The production migration was applied as `20261205222629`; catalog checks confirm RLS is enabled, `anon` and `authenticated` cannot read, and `service_role` has SELECT/INSERT but not UPDATE/DELETE. The Postgres 17 CI isolation job passed. On production at 22:27 UTC, `/` and `/api/system/health` returned HTTP 200, health reported the new deployment SHA, 3,581/3,581 fresh spot quotes and 34/34 fresh stock-perpetual quotes, and both cron routes returned 401 without authorization. The event table was empty then, before the next earnings schedule at 23:00 UTC; no scheduled receipt has been observed yet. A read-only history panel in the existing operator Provider health page is in progress so operators can inspect the newest runs without querying the database directly.
+**Durable scheduled-worker receipts · PR #705 merged.** `cron_run_events` now records start, completion, and bounded failure receipts for the existing terms capture and watchlist earnings workers. PR #705 merged as `a3e9c1660e52`. The production migration was applied as `20261205222629`; catalog checks confirm RLS is enabled, `anon` and `authenticated` cannot read, and `service_role` has SELECT/INSERT but not UPDATE/DELETE. The Postgres 17 CI isolation job passed. On production at 22:27 UTC, `/` and `/api/system/health` returned HTTP 200, health reported the new deployment SHA, 3,581/3,581 fresh spot quotes and 34/34 fresh stock-perpetual quotes, and both cron routes returned 401 without authorization. PR #706 then added the read-only latest-20 history panel to the operator Provider health page. The first natural earnings receipt was observed at 23:16 UTC; see the current checkpoint above.
 
 **Current operations and security follow-up.** Production `earnings_filings` has 15 rows and `earnings_alerts` has zero. The current Supabase security check still reports leaked-password protection disabled and `pg_net` in `public`. The linked organization is on the Free plan; Supabase's current documentation says leaked-password protection requires Pro or above. `pg_net` remains non-relocatable and is used by scheduled workers; do not drop/recreate it or claim the warning is resolved. The root repository has no open PRs; old public-mirror sync PRs remain open and stale, including conflicting API and TypeScript branches, so do not merge them as a batch.
 

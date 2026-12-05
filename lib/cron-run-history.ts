@@ -9,27 +9,28 @@ export type CronRunEventRecord = {
 };
 
 export type CronRunSummary = {
-  jobName: "strategy-terms-capture" | "watchlist-earnings";
+  jobName: "strategy-terms-capture" | "watchlist-earnings" | "community-media-retention";
   runId: string;
   startedAt: string | null;
   finishedAt: string | null;
   outcome: "running" | "completed" | "failed";
   durationMs: number | null;
   metrics: Record<string, number>;
-  failureCode: "provider_incomplete" | "database_unavailable" | "internal_failure" | null;
+  failureCode: "provider_incomplete" | "database_unavailable" | "storage_unavailable" | "internal_failure" | null;
 };
 
-const jobNames = new Set(["strategy-terms-capture", "watchlist-earnings"]);
+const jobNames = new Set(["strategy-terms-capture", "watchlist-earnings", "community-media-retention"]);
 const metricNames = new Set([
   "companies_checked",
   "failed_symbols",
+  "files_removed",
   "new_alerts",
   "symbols_observed",
   "supported_symbols",
   "unavailable_companies",
   "verified_filings",
 ]);
-const failureCodes = new Set(["provider_incomplete", "database_unavailable", "internal_failure"]);
+const failureCodes = new Set(["provider_incomplete", "database_unavailable", "storage_unavailable", "internal_failure"]);
 
 function safeMetrics(value: unknown): Record<string, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};

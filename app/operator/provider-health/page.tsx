@@ -44,11 +44,13 @@ function utcTime(value: string | null) {
 const cronJobLabels: Record<CronRunEventRecord["job_name"], string> = {
   "strategy-terms-capture": "Bitget contract terms",
   "watchlist-earnings": "Watchlist earnings check",
+  "community-media-retention": "Community media cleanup",
 };
 
 const cronMetricLabels: Record<string, string> = {
   companies_checked: "Companies checked",
   failed_symbols: "Symbols that failed",
+  files_removed: "Files removed",
   new_alerts: "New alerts",
   symbols_observed: "Symbols captured",
   supported_symbols: "Supported symbols",
@@ -59,6 +61,7 @@ const cronMetricLabels: Record<string, string> = {
 const cronFailureLabels: Record<string, string> = {
   provider_incomplete: "Some provider data was unavailable",
   database_unavailable: "Storage was unavailable",
+  storage_unavailable: "File storage was unavailable",
   internal_failure: "The worker did not complete",
 };
 
@@ -106,7 +109,7 @@ export default async function ProviderHealthPage() {
     <section className="settings-card" aria-labelledby="cron-run-history-heading" style={{ marginTop: 18 }}>
       <div className="eyebrow small-eyebrow">SCHEDULED WORKERS · LATEST 20 RUNS</div>
       <h2 id="cron-run-history-heading">Scheduled worker history</h2>
-      <p>Count-only receipts from the terms capture and earnings check. A started run without a finish receipt is shown as incomplete.</p>
+      <p>Count-only receipts from scheduled workers. A started run without a finish receipt is shown as incomplete.</p>
       {cronError ? <div className="settings-empty"><p>Worker history is temporarily unavailable. Confirm the run history migration and database connection.</p></div>
         : cronRuns.length ? <div className="coverage-table provider-health-table cron-run-history-table" role="table" aria-label="Scheduled worker run history" tabIndex={0}>
           <div className="coverage-table-head provider-health-table-head cron-run-history-head" role="row"><span role="columnheader">Worker</span><span role="columnheader">Result</span><span role="columnheader">Started (UTC)</span><span role="columnheader">Duration</span></div>
