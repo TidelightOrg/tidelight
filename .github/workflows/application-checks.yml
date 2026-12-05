@@ -395,3 +395,37 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205011153_strategy_contract_term_observations.sql
       - name: Verify service-only insert/select and immutable snapshots
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/backtest-terms-observation.sql
+
+  watchlist-earnings-database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tidelight_earnings_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tidelight_earnings_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: tidelight_earnings_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare isolated auth and watchlist tables
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/watchlist-earnings-prerequisites.sql
+      - name: Apply earnings filing and alert migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203054228_watchlist_earnings_alerts.sql
+      - name: Apply earnings-alert foreign key index
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205012739_earnings_alerts_accession_ticker_index.sql
+      - name: Test filing ingestion, alert isolation, and FK index
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/watchlist-earnings.sql

@@ -1,4 +1,15 @@
 begin;
+do $$
+begin
+  if to_regclass('public.earnings_alerts_accession_ticker_idx') is null then
+    raise exception 'earnings-alert foreign key index is missing';
+  end if;
+  if pg_get_indexdef('public.earnings_alerts_accession_ticker_idx'::regclass) not like '%(accession, ticker)%' then
+    raise exception 'earnings-alert foreign key index does not cover accession and ticker in order';
+  end if;
+end
+$$;
+
 insert into auth.users(id) values
   ('10000000-0000-4000-8000-000000000001'),
   ('10000000-0000-4000-8000-000000000002'),
