@@ -21,6 +21,9 @@ test("provider health storage contains only bounded operational metadata", async
   assert.doesNotMatch(page, /from\(["']research_runs["']\)/i);
   assert.match(page, /isTidelightOperator\(user\)/);
   assert.match(page, /get_research_provider_health/);
+  assert.ok(page.indexOf("isTidelightOperator(user)") < page.indexOf('from("cron_run_events")'), "cron history must be queried after the operator check");
+  assert.match(page, /job_name,run_id,event_type,recorded_at,duration_ms,metrics,failure_code/);
+  assert.doesNotMatch(page, /from\(["']cron_run_events["']\)[\s\S]{0,300}user_id/i);
 });
 
 test("provider health migration exposes only a service-role aggregate RPC", async () => {
