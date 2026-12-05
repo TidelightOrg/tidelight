@@ -5,6 +5,10 @@
       "schedule": "0 10 * * *"
     },
     {
+      "path": "/api/cron/strategy-terms-capture",
+      "schedule": "45 12 * * *"
+    },
+    {
       "path": "/api/cron/watchlist-earnings",
       "schedule": "0 23 * * *"
     }

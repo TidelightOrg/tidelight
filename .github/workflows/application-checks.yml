@@ -363,3 +363,35 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261018153535_developer_support_message_author_index.sql
       - name: Verify private storage, valid tickets, and service access
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/developer-support.sql
+
+  strategy-terms-observations-database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tidelight_terms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tidelight_terms_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: tidelight_terms_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare isolated API roles
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/backtest-terms-prerequisites.sql
+      - name: Apply terms observation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205011153_strategy_contract_term_observations.sql
+      - name: Verify service-only insert/select and immutable snapshots
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/backtest-terms-observation.sql
