@@ -1,17 +1,19 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 5 December 2026 at 01:17 UTC
+**Continuation refreshed:** 5 December 2026 at 01:29 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 5 December 2026 at 01:06 UTC
+## Current verified continuation point · 5 December 2026 at 01:29 UTC
 
-**Versioned Bitget terms observation capture · review pending.** Branch `codex/bitget-terms-observation-capture` adds `bitget-terms-observation-v1`: a daily, `CRON_SECRET`-protected capture of contract specifications and position tiers for all 34 supported US-stock perpetuals. It validates freshness and complete symbol coverage before saving any rows, records provider and local receipt timestamps, and fingerprints the captures. The service-role-only table is keyed by symbol, UTC capture date, and capture version; a retry cannot overwrite an existing version's first observation, while a later schema version can coexist for the same day. These timestamps mean “observed,” not “effective.” Existing Alpha Factory v1–v4 calculations are unchanged, and the new snapshots are not yet read by backtests. Nine targeted unit/route tests, typecheck, focused lint, production build, and a local Postgres migration/permissions/idempotency check passed. PR review, deployment, and the first scheduled production capture remain pending.
+**Versioned Bitget terms observation capture · PR #701 merged.** The daily `bitget-terms-observation-v1` capture reads current contract specifications and position tiers for all 34 supported US-stock perpetuals, validates freshness and full coverage, and writes one private versioned daily batch. The service-role-only table is keyed by symbol, UTC capture date, and capture version; a retry cannot overwrite that version's first observation. Separate provider and receipt timestamps and SHA-256 fingerprints preserve the evidence. They mean “observed,” not “effective,” and Alpha Factory v1–v4 still do not consume these snapshots. PR #701 (`5cbf553`) merged as `f47a8c6`; production deployment `dpl_DF2GnLoAtiR15Caa3Fjur7pt1QY7` is READY with `tidelight.app` aliased. The migration is applied and production permissions were verified: RLS enabled, no `anon`/`authenticated` read grant, and `service_role` has SELECT/INSERT without UPDATE/DELETE/TRUNCATE. The unauthenticated cron endpoint returned the expected HTTP 401. At 01:29 UTC there were still zero observation rows; the first daily capture is scheduled for 12:45 UTC and remains unobserved.
+
+**Earnings-alert foreign-key index · implementation on `codex/earnings-alerts-fk-index`.** Supabase Performance Advisor reported one unindexed foreign key on `public.earnings_alerts(accession, ticker)`. A production catalog query confirmed the table had no matching index and zero rows; its existing indexes covered the primary key and user/creation-time access only. The CLI-generated additive migration adds the composite index, and the previously unconnected PostgreSQL earnings-alert test now runs in CI. The expanded local Postgres 17 fixture passed; no production change has been made for this follow-up yet.
 
 **Historical tier-source research · 5 December 2026.** Bitget's public Futures product-update archive includes event notices with effective timestamps and before/after tier tables for selected stock perpetuals, including a 14 September 2026 notice for TSLA, NVDA, META, GOOGL, AMZN, and AAPL: [official notice](https://www.bitget.com/support/articles/12560603895169). This is evidence for specific change events, not a complete per-symbol archive or a historical source for all contract specifications and fees. Continue to treat v4's current term snapshots as current observations applied across the historical candle window until a complete, reviewed effective-time schedule is available.
 
-**Timestamped checkpoint.** This continuation was picked up at 2026-12-05 00:51:53 UTC and locally verified at 01:17 UTC. Preserve untracked `work/` and `sdk/typescript/node_modules/`.
+**Timestamped checkpoint.** This continuation was picked up at 2026-12-05 00:51:53 UTC; PR #701 was merged and production-checked by 01:29 UTC. Preserve untracked `work/` and `sdk/typescript/node_modules/`.
 
 ## Previous continuation point · 4 December 2026 at 17:00 UTC
 
