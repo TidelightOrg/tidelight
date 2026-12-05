@@ -7,6 +7,12 @@
 - Bitget market endpoints show stale or unavailable states rather than replacing failed live data with sample values.
 - Vercel runtime logs should be searched by route and time. Correlate a user-visible research or strategy artifact with its returned run ID; Nightwatch persists the run ID on every decision.
 
+## Strategy Lab term observations
+
+`/api/cron/strategy-terms-capture` runs once daily at 12:45 UTC using the existing production `CRON_SECRET`. It reads Bitget's public contract-specification and position-tier endpoints for all 34 supported US-stock perpetuals. It saves an immutable, service-role-only daily batch only when every symbol has fresh, valid data; a partial or stale provider response saves nothing. A repeated run that day cannot overwrite an existing symbol snapshot.
+
+Check the Vercel function result for `captureVersion: bitget-terms-observation-v1` and `symbolsObserved: 34`, then use a service-role database query to confirm the expected daily row count. The row contains separate provider and receipt timestamps and SHA-256 fingerprints. Those times record when the API was observed; they do not establish when the terms became effective. The snapshots are not currently used by Alpha Factory, and they do not change existing v1–v4 replay behavior. If the daily capture fails, inspect only route status, failure count, migration state, and provider freshness; never copy authorization headers or service keys into logs or notes.
+
 ## Nightwatch scheduled paper checks
 
 The scheduled path is configured for 09:00 UTC once daily and is opt-in per signed-in account and one Reality pair. Hobby timing precision is per-hour, so the invocation may begin from 09:00 through 09:59 UTC. Every run fetches the latest completed four-hour Bitget candle, then Postgres rechecks the current opt-in, selected symbol, pause state, owner link, duplicate key, feed freshness, loss cap, position cap, and daily fill limit. It uses the existing paper ledger. No exchange order API is called.
