@@ -29,6 +29,17 @@ test("an unfinished start is visible without inventing a failure", () => {
   assert.equal(run.failureCode, null);
 });
 
+test("community media cleanup retains the aggregate count and storage failure category", () => {
+  const [run] = groupCronRunEvents([
+    { job_name: "community-media-retention", run_id: "run-6", event_type: "started", recorded_at: "2026-12-06T10:00:00Z", duration_ms: null, metrics: {}, failure_code: null },
+    { job_name: "community-media-retention", run_id: "run-6", event_type: "failed", recorded_at: "2026-12-06T10:00:04Z", duration_ms: 4000, metrics: { files_removed: 5, path: "private/name" }, failure_code: "storage_unavailable" },
+  ]);
+  assert.equal(run.jobName, "community-media-retention");
+  assert.equal(run.outcome, "failed");
+  assert.equal(run.failureCode, "storage_unavailable");
+  assert.deepEqual(run.metrics, { files_removed: 5 });
+});
+
 test("cron history rejects malformed and unsupported event fields", () => {
   const [run] = groupCronRunEvents([
     { job_name: "watchlist-earnings", run_id: "run-3", event_type: "failed", recorded_at: "2026-12-05T23:00:04Z", duration_ms: -1, metrics: { verified_filings: 2, user_id: 7, unavailable_companies: -1 }, failure_code: "raw_database_error" },

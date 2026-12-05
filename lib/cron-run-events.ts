@@ -1,7 +1,7 @@
 import type { createAdminClient } from "@/lib/supabase/admin";
 
-export type CronJobName = "strategy-terms-capture" | "watchlist-earnings";
-export type CronRunFailureCode = "provider_incomplete" | "database_unavailable" | "internal_failure";
+export type CronJobName = "strategy-terms-capture" | "watchlist-earnings" | "community-media-retention";
+export type CronRunFailureCode = "provider_incomplete" | "database_unavailable" | "storage_unavailable" | "internal_failure";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -17,6 +17,7 @@ type CronRunEvent = {
 const metricNames = new Set([
   "companies_checked",
   "failed_symbols",
+  "files_removed",
   "new_alerts",
   "symbols_observed",
   "supported_symbols",
