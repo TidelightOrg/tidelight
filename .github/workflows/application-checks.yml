@@ -396,6 +396,38 @@ jobs:
       - name: Verify service-only insert/select and immutable snapshots
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/backtest-terms-observation.sql
 
+  cron-run-events-database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tidelight_cron_events_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tidelight_cron_events_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: tidelight_cron_events_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare broad default grants
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/cron-run-events-prerequisites.sql
+      - name: Apply private cron event migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205221521_cron_run_events.sql
+      - name: Verify append-only event storage and access boundaries
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/cron-run-events.sql
+
   watchlist-earnings-database:
     runs-on: ubuntu-latest
     services:
