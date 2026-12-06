@@ -67,3 +67,14 @@
 @media(max-width:560px){.install code{font-size:10px}.code{min-height:310px;padding:21px 17px;font-size:11.5px;line-height:1.95}}
 .showcase { scroll-margin-top: 100px; }
 :global(:root[data-theme="white"]) .secondaryCard { opacity: 1; }
+
+.keyNote { font-size: 11px; }
+.frameworkLabel { font-size: 12px; }
+.install { color: var(--muted); font-size: 10px; line-height: 1.5; }
+.install code { font-size: 11px; }
+.codeFoot { color: var(--muted); font-size: 10px; line-height: 1.5; }
+.codeHeading > button { min-height: 40px; font-size: 11px; }
+
+@media (max-width: 560px) {
+  .frameworkLabel { font-size: 11px; }
+}
