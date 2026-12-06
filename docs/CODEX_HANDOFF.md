@@ -1,11 +1,21 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 6 December 2026 at 02:09 UTC
+**Continuation refreshed:** 6 December 2026 at 17:33 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Current verified continuation point · 6 December 2026 at 02:09 UTC
+## Previous continuation point · 6 December 2026 at 02:09 UTC
+
+## Current verified continuation point · 6 December 2026 at 17:33 UTC
+
+**Landing supporting-text readability · PR #709.** Production is on `8650c543cf8be563ad09495d87523984355478f2`. The landing page's mobile signal note and integration setup/guide labels now use more readable sizes and the theme's muted text color; the existing copy action has a 40px target. Production `/` and `/api/system/health` returned HTTP 200, and health reported the deployed commit. The compiled production stylesheet contained the expected rules.
+
+**Community media retention receipt.** The natural scheduled run completed at `2026-12-06 10:14:30 UTC`: run `8ee011bc-88e5-44c1-a23a-f53b1964eae6`, 771 ms, `files_removed: 0`, no failure code. No cleanup route was invoked manually.
+
+**Developer package readability · branch `codex/package-workbench-readability`.** The package clarity layer established a 12px metadata floor, but workbench view controls and live registry/receipt labels retained 7–9px overrides. This pass raises the segmented controls to 42px targets, status and receipt labels to 12px, and install commands to 14px on desktop / 13px on narrow screens. Typecheck, the full test suite, and production build pass. Repository-wide lint still reports 24 errors in files outside this CSS-only change. When this checkpoint was written, PR review and production rollout had not yet been verified.
+
+## Previous continuation point · 6 December 2026 at 02:09 UTC
 
 **Simple research entry readability · PR #708.** The first-use question field now uses 16px text and active theme colors; its submit action uses 14px text and a 44px minimum target, with a full-width action row on screens at or below 560px. Full view keeps its existing compact sizing. The shared field and placeholder colors now follow the active theme, including white mode. PR #708 merged as `69d5b224aa44f42c4ed7dbe1a4dd71caa4b74723`; Vercel production deployment `dpl_9YAVGtUZEdWfJ5fJTywmgpebAT8C` is READY for that commit. At 02:05 UTC, `/research?symbol=NVDA` and `/api/system/health` both returned HTTP 200; health reports deployment `69d5b224aa44`. No screenshot-level browser review was possible because the connected browser failed before capture.
 
