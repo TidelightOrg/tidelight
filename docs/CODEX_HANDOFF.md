@@ -1,19 +1,23 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 6 December 2026 at 17:33 UTC
+**Continuation refreshed:** 6 December 2026 at 17:51 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
-## Previous continuation point · 6 December 2026 at 02:09 UTC
-
-## Current verified continuation point · 6 December 2026 at 17:33 UTC
+## Previous continuation point · 6 December 2026 at 17:33 UTC
 
 **Landing supporting-text readability · PR #709.** Production is on `8650c543cf8be563ad09495d87523984355478f2`. The landing page's mobile signal note and integration setup/guide labels now use more readable sizes and the theme's muted text color; the existing copy action has a 40px target. Production `/` and `/api/system/health` returned HTTP 200, and health reported the deployed commit. The compiled production stylesheet contained the expected rules.
 
 **Community media retention receipt.** The natural scheduled run completed at `2026-12-06 10:14:30 UTC`: run `8ee011bc-88e5-44c1-a23a-f53b1964eae6`, 771 ms, `files_removed: 0`, no failure code. No cleanup route was invoked manually.
 
 **Developer package readability · branch `codex/package-workbench-readability`.** The package clarity layer established a 12px metadata floor, but workbench view controls and live registry/receipt labels retained 7–9px overrides. This pass raises the segmented controls to 42px targets, status and receipt labels to 12px, and install commands to 14px on desktop / 13px on narrow screens. Typecheck, the full test suite, and production build pass. Repository-wide lint still reports 24 errors in files outside this CSS-only change. When this checkpoint was written, PR review and production rollout had not yet been verified.
+
+## Current verified continuation point · 6 December 2026 at 17:51 UTC
+
+**Package developer readability · PR #710.** Merged as `646e97b67bb9029023f88fe071bac1a6806161bc`; Vercel production deployment `dpl_23XDJdfJneZPGVfgocKAW2AfYojr` is READY. `/api/system/health` returned HTTP 200 and reported deployment `646e97b67bb9`, with 3,581/3,581 spot quotes and 34/34 stock-perpetual quotes fresh. `tidelight.app/developers/packages/dashboard`, `package.tidelight.app/`, and `package.tidelight.app/dashboard` returned HTTP 200. The live CSS asset includes the 42px workbench-control rule, 12px status and receipt labels, and 14px desktop / 13px mobile install commands. Application checks, mirror validation, and the preview deployment passed. Codex review reported no findings and no inline threads were present. CodeRabbit's one manual review was still processing at merge and then reported failure because the PR had closed; it posted no code finding.
+
+**Developer-console usage controls · branch `codex/console-usage-control-targets`.** The 7/30/90-day usage buttons were 10px and had no minimum height. They now use 12px text, a 44px minimum height, and 64px minimum width while retaining the existing `aria-pressed` group behavior. The focused theme test, typecheck, and production build pass. PR and deployment checks remain pending.
 
 ## Previous continuation point · 6 December 2026 at 02:09 UTC
 

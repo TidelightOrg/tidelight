@@ -43,3 +43,8 @@ test("package secondary actions retain readable contrast in White theme", async 
   assert.match(css, /color: #17221e !important;/);
   assert.match(css, /border-color: #dfe5e2 !important;/);
 });
+
+test("developer usage period buttons remain readable and touch-sized", async () => {
+  const css = await readFile(new URL("../app/developers/console/console-premium.css", import.meta.url), "utf8");
+  assert.match(css, /\.tic-usage-range button\{[^}]*min-width:64px[^}]*min-height:44px[^}]*font:12px var\(--font\)/);
+});
