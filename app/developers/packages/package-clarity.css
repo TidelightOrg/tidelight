@@ -333,3 +333,41 @@
   outline: 2px solid var(--tic-accent);
   outline-offset: 2px;
 }
+
+.tic-packages-page .tic-package-preview-topline [aria-pressed],
+.tic-packages-page .tic-package-lifecycle-code-head .tic-package-copy {
+  min-height: 42px;
+  font-size: 12px;
+}
+
+.tic-packages-page :is(.tic-package-workbench-status, .tic-package-workbench-type,
+  .tic-package-workbench-state span, .tic-package-workbench-note,
+  .tic-package-compatibility > span, .tic-package-compatibility > div > span,
+  .tic-package-preview-footer, .tic-package-response-receipt-head span,
+  .tic-package-response-receipt-head em, .tic-package-response-receipt-rows span,
+  .tic-package-response-receipt-rows b, .tic-package-response-receipt-foot span,
+  .tic-package-response-receipt-foot code, .tic-package-receipt header small,
+  .tic-package-receipt-status, .tic-package-receipt footer > span,
+  .tic-registry-facts.is-compact .tic-registry-actions,
+  .tic-registry-facts.is-compact .tic-registry-install-row > span,
+  .tic-registry-facts .tic-registry-install-row > span, .tic-package-ghcr-link) {
+  font-size: max(var(--tic-meta), .75rem);
+}
+
+.tic-packages-page .tic-package-workbench-note {
+  line-height: 1.6;
+}
+
+.tic-packages-page :is(.tic-registry-install, .tic-package-card-install) {
+  font-size: 14px;
+}
+
+.tic-packages-page .tic-package-response-receipt-head {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .tic-packages-page :is(.tic-registry-install, .tic-package-card-install) {
+    font-size: 13px;
+  }
+}
