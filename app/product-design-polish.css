@@ -215,6 +215,50 @@
   color: #526158;
 }
 
+@media (min-width: 781px) {
+  .app-shell .universe-search {
+    height: 44px;
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+
+  .app-shell .universe-search input {
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+
+  .app-shell .universe-filters {
+    align-items: center;
+    gap: 6px;
+  }
+
+  .app-shell .universe-filters button {
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 781px) and (max-width: 929px) {
+  .app-shell .universe-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .app-shell .universe-search,
+  .app-shell .universe-filters {
+    width: 100%;
+    max-width: none;
+  }
+
+  .app-shell .universe-filters {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
+
 :root[data-theme="white"] .markets-hero h1 span,
 :root[data-theme="white"] .subtle-link {
   color: var(--accent-readable);
