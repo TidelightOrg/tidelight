@@ -84,70 +84,75 @@
 @media (max-width: 780px) {
   .app-shell .main-area > .topbar .mobile-utility > b {
     flex: 0 1 auto;
-    max-width: clamp(42px, 20vw, 120px);
+    max-width: clamp(42px, 18vw, 120px);
     color: var(--text-secondary);
-    font-size: 9px !important;
-    letter-spacing: 0.04em !important;
+    font-size: 10px !important;
+    letter-spacing: 0 !important;
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls {
-    gap: 4px;
+    flex: 0 0 auto !important;
+    gap: 3px !important;
+    max-width: none !important;
+    min-width: max-content !important;
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls .experience-switch,
   .app-shell .main-area > .topbar .mobile-utility-controls .theme-quick-switch {
     flex: none;
-    margin-inline: 0 !important;
     transform: none !important;
+    margin: 0 !important;
+  }
+
+  .app-shell .main-area > .topbar .mobile-menu-toggle {
+    width: 36px !important;
+    height: 36px !important;
+    flex-basis: 36px !important;
+  }
+
+  .app-shell .main-area > .topbar .mobile-utility-controls .experience-switch {
+    gap: 1px !important;
+    padding: 2px !important;
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls .experience-switch button {
-    min-width: 40px;
-    min-height: 26px;
-    padding: 5px 6px;
-    font-size: 8px !important;
-    letter-spacing: 0.03em;
+    min-width: 44px !important;
+    min-height: 36px !important;
+    padding: 0 3px !important;
+    font-size: 10px !important;
+    letter-spacing: 0 !important;
     white-space: nowrap;
   }
 
+  .app-shell .main-area > .topbar .mobile-utility-controls .theme-quick-switch {
+    gap: 1px !important;
+    padding: 2px !important;
+  }
+
   .app-shell .main-area > .topbar .mobile-utility-controls .theme-quick-option {
-    width: 23px;
-    height: 23px;
+    width: 26px !important;
+    height: 26px !important;
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls .theme-quick-icon {
-    width: 13px;
-    height: 13px;
+    width: 14px !important;
+    height: 14px !important;
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls .top-signin {
-    min-height: 26px;
+    min-height: 36px !important;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0 7px !important;
-    font-size: 8px !important;
-    letter-spacing: 0.03em;
+    padding: 0 4px !important;
+    font-size: 10px !important;
+    letter-spacing: 0 !important;
   }
 }
 
-@media (max-width: 380px) {
-  .app-shell .main-area > .topbar .mobile-utility-controls {
-    gap: 3px;
-  }
-
-  .app-shell .main-area > .topbar .mobile-utility-controls .theme-quick-option {
-    width: 22px;
-    height: 22px;
-  }
-
-  .app-shell .main-area > .topbar .mobile-utility-controls .experience-switch button {
-    min-width: 40px;
-    padding-inline: 5px;
-  }
-
-  .app-shell .main-area > .topbar .mobile-utility-controls .top-signin {
-    padding-inline: 5px !important;
+@media (max-width: 385px) {
+  .app-shell .main-area > .topbar .mobile-utility > b {
+    display: none !important;
   }
 }
 
