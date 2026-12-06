@@ -70,3 +70,42 @@
 }
 
 .sec-filing-cutoff{margin:10px 0;padding:9px 11px;border-left:2px solid var(--brand-teal);border-radius:4px;background:var(--panel);color:var(--muted);font-size:9px;line-height:1.55}
+
+/* Keep the market detail's supporting data readable without changing its compact layout. */
+.stock-workspace .stock-hero .asset-profile-heading p{font-size:10px}
+.stock-workspace .stock-hero .asset-profile-price>span{font-size:9px}
+.stock-workspace .stock-hero .asset-profile-price small{max-width:180px;font-size:9px;line-height:1.4}
+.stock-workspace .stock-issuer-chip{font-size:9px}
+.stock-workspace .stock-market-state b{font-size:10px}
+.stock-workspace .stock-market-state small{font-size:9px}
+.stock-workspace .stock-market-state button{min-height:40px;padding:7px 10px;font-size:10px}
+.stock-workspace .stock-stat span{font-size:9px}
+.stock-workspace .stock-tabs button{min-height:40px;font-size:11px}
+.stock-workspace .asset-intervals button{min-width:40px;min-height:40px;padding:0 8px;font-size:11px}
+.stock-workspace .asset-chart-foot{font-size:9px}
+.stock-workspace .stock-indicator-legend{font-size:9px}
+.stock-workspace .financial-period-toggle button{min-height:40px;font-size:11px}
+.stock-workspace .session-sheet>p{font-size:12px}
+.stock-workspace .session-reference-meta{font-size:10px}
+.stock-workspace .session-schedule-row small,.stock-workspace .session-schedule-row strong{font-size:9px}
+.stock-workspace .session-limits b{font-size:9px}
+.stock-workspace .session-limits span{font-size:10px}
+.stock-workspace .session-sheet-head>button{width:44px;height:44px}
+@media(max-width:780px){
+  .stock-workspace .stock-hero .asset-profile-price small{max-width:100%;text-align:left}
+  .stock-workspace .stock-tabs button{min-height:44px;padding:12px 15px;font-size:12px}
+  .stock-workspace .asset-intervals button{min-width:44px;min-height:44px;padding:0 8px;font-size:12px}
+  .stock-workspace .stock-market-state button{min-height:44px}
+  .stock-workspace .financial-period-toggle button{min-height:44px;font-size:12px}
+}
+@media(max-width:360px){
+  .stock-workspace .stock-tabs button{padding-inline:11px}
+  .stock-workspace .stock-issuer-chip{white-space:nowrap}
+  .stock-workspace .stock-market-state{flex-direction:column;align-items:stretch}
+  .stock-workspace .stock-market-state>details{width:100%;min-width:0}
+  .stock-workspace .stock-market-state>details>summary{width:100%;max-width:none}
+  .stock-workspace .stock-market-state>button{width:100%}
+}
+@media(max-width:560px){
+  .stock-workspace .stock-chart-panel .asset-chart-actions{width:100%;justify-content:flex-end}
+}
