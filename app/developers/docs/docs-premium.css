@@ -29,3 +29,17 @@
   .tic-doc-layout aside .tic-eyebrow{font-size:11px}
   .tic-doc-layout aside a{font-size:13px;line-height:1.45;padding:9px 8px}
 }
+
+.tic-docs .tic-code-toolbar{min-height:44px}
+.tic-docs .tic-code-copy{min-height:44px;font-size:12px}
+.tic-docs .tic-doc-layout table{font-size:13px}
+.tic-docs .tic-doc-layout table th{font-size:12px}
+
+@media(max-width:800px){
+  .tic-docs .tic-doc-layout aside a{min-height:44px;font-size:13px}
+}
+
+@media(max-width:600px){
+  .tic-docs .tic-doc-layout article>p{font-size:15px}
+  .tic-docs .tic-code-card pre{font-size:12px}
+}

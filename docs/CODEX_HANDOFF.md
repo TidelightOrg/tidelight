@@ -1,7 +1,7 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 6 December 2026 at 18:00 UTC
+**Continuation refreshed:** 6 December 2026 at 18:08 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
@@ -13,13 +13,15 @@
 
 **Developer package readability · branch `codex/package-workbench-readability`.** The package clarity layer established a 12px metadata floor, but workbench view controls and live registry/receipt labels retained 7–9px overrides. This pass raises the segmented controls to 42px targets, status and receipt labels to 12px, and install commands to 14px on desktop / 13px on narrow screens. Typecheck, the full test suite, and production build pass. Repository-wide lint still reports 24 errors in files outside this CSS-only change. When this checkpoint was written, PR review and production rollout had not yet been verified.
 
-## Current verified continuation point · 6 December 2026 at 18:00 UTC
+## Current verified continuation point · 6 December 2026 at 18:08 UTC
 
 **Package developer readability · PR #710.** Merged as `646e97b67bb9029023f88fe071bac1a6806161bc`; Vercel production deployment `dpl_23XDJdfJneZPGVfgocKAW2AfYojr` is READY. `/api/system/health` returned HTTP 200 and reported deployment `646e97b67bb9`, with 3,581/3,581 spot quotes and 34/34 stock-perpetual quotes fresh. `tidelight.app/developers/packages/dashboard`, `package.tidelight.app/`, and `package.tidelight.app/dashboard` returned HTTP 200. The live CSS asset includes the 42px workbench-control rule, 12px status and receipt labels, and 14px desktop / 13px mobile install commands. Application checks, mirror validation, and the preview deployment passed. Codex review reported no findings and no inline threads were present. CodeRabbit's one manual review was still processing at merge and then reported failure because the PR had closed; it posted no code finding.
 
 **Developer-console usage controls · PR #711.** Merged as `ff681202e4c90d0d5a133e86c22d45fc3268e4a4`; production deployment `dpl_9shsZKkYEtPavmBv5K37q4RknDTq` is READY. `/developers/console` and `/api/system/health` returned HTTP 200, and health reported the merged commit with 3,581/3,581 fresh spot quotes and 34/34 fresh stock-perpetual quotes. The live console CSS has the 64px width, 44px height, and 12px label rule. All 13 application workflow jobs passed. Codex review reported no findings and there were no formal GitHub review submissions or inline threads. CodeRabbit posted only its automatic-review skip notice because the repository has fewer than 10 stars; no manual review was triggered.
 
-**Package lifecycle walkthrough readability · branch `codex/package-lifecycle-readability`.** Source inspection found 36px Previous/Next buttons, 8–9px step metadata, and a 9px mobile code sample in the existing package walkthrough. The scoped package clarity layer raises the controls to 44px, explanatory copy to 15px, metadata to 12px, and code to 12px. The focused theme test (6 tests), typecheck, and production build pass. The cloud browser could not start, so this change has not had screenshot-level visual verification; PR and deployment checks remain pending.
+**Package lifecycle walkthrough readability · PR #712.** Merged as `272fe8ca702a253446e214a3c291720473e5992b`; production deployment `dpl_DLHqNmSJBJeKJb5MHLaXGRGo8mWf` is READY. The package home and five detail routes (`sdk`, `mcp`, `python`, `react`, `cli`) returned HTTP 200, and each detail route rendered the walkthrough. The live stylesheet contains the 44px Previous/Next controls and 12px code rule. Production health reported commit `272fe8ca702a` with 3,581/3,581 fresh spot quotes and 34/34 fresh stock-perpetual quotes. All 13 application workflow jobs and public-mirror validation passed; Codex review found no issues or unresolved threads. CodeRabbit posted only its automatic-review skip notice; no manual rerun was triggered.
+
+**Developer documentation readability · branch `codex/developer-docs-mobile-controls`.** Source inspection found 30px code-copy buttons, 38px mobile section links, 10px mobile code, 13px mobile body text, and 11px API-table text. The scoped docs stylesheet raises copy/navigation targets to 44px, mobile code to 12px, body text to 15px, and table text to 13px. Focused theme and docs UI tests (7 tests), typecheck, and production build pass. The cloud browser could not start, so this change has not had screenshot-level visual verification; PR and deployment checks remain pending.
 
 ## Previous continuation point · 6 December 2026 at 02:09 UTC
 
