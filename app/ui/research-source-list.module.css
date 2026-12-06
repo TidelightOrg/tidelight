@@ -3,6 +3,8 @@
 }
 
 .panel > summary {
+  box-sizing: border-box;
+  min-height: 2.75rem;
   padding-block: 0.55rem;
   color: var(--mint);
   font: 600 0.8125rem/1.5 var(--font);
@@ -43,19 +45,20 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.375rem;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   color: var(--muted);
   font: 0.75rem/1.5 var(--font);
 }
 
 .status button {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding-inline: 0.375rem;
   border: 0;
   background: transparent;
   color: var(--mint);
   text-decoration: underline;
   text-underline-offset: 0.2em;
+  font: inherit;
   cursor: pointer;
 }
 
@@ -84,7 +87,7 @@
   align-items: baseline;
   gap: 0.25rem 0.625rem;
   color: var(--muted);
-  font: 0.6875rem/1.5 var(--font);
+  font: 0.75rem/1.5 var(--font);
 }
 
 .byline strong {
@@ -132,13 +135,13 @@
 
 .review dt {
   color: var(--muted);
-  font: 500 0.625rem/1.4 var(--font);
+  font: 500 0.75rem/1.4 var(--font);
 }
 
 .review dd {
   margin: 0.125rem 0 0;
   color: var(--text);
-  font: 400 0.6875rem/1.5 var(--font);
+  font: 400 0.75rem/1.5 var(--font);
   overflow-wrap: anywhere;
 }
 
@@ -151,9 +154,12 @@
 }
 
 .excerpt > summary {
+  box-sizing: border-box;
+  min-height: 2.75rem;
   width: fit-content;
+  padding-block: 0.625rem;
   color: var(--mint);
-  font: 600 0.6875rem/1.5 var(--font);
+  font: 600 0.75rem/1.5 var(--font);
   cursor: pointer;
 }
 
@@ -168,7 +174,7 @@
 .excerptNote {
   display: block;
   color: var(--muted);
-  font: 400 0.6875rem/1.5 var(--font);
+  font: 400 0.75rem/1.5 var(--font);
 }
 
 .panel .empty {
