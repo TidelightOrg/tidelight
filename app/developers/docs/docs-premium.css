@@ -41,5 +41,5 @@
 
 @media(max-width:600px){
   .tic-docs .tic-doc-layout article>p{font-size:15px}
-  .tic-docs .tic-code-card pre{font-size:12px}
+  .tic-docs .tic-code-card pre{font-size:12px!important}
 }
