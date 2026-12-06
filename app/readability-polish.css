@@ -196,6 +196,40 @@ body {
   line-height: 1.6;
 }
 
+.mini-research-hero .research-form {
+  height: auto;
+  min-height: 56px;
+  padding: 5px 6px 5px 13px;
+}
+
+.mini-research-hero .research-form input {
+  min-height: 44px;
+  color: var(--text);
+  font: 16px/1.4 var(--font);
+}
+
+.mini-research-hero .research-form input::placeholder {
+  color: var(--muted);
+  font-size: 14px;
+  opacity: 1;
+}
+
+.mini-research-hero .research-form button[type="submit"] {
+  flex: none;
+  height: auto;
+  min-height: 44px;
+  padding-inline: 14px;
+  gap: 9px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.mini-research-hero .research-form .research-clear {
+  min-width: 40px;
+  min-height: 40px;
+  height: 40px;
+}
+
 .mini-research-hero .mini-company-select {
   gap: 7px;
   color: var(--muted);
@@ -406,6 +440,28 @@ body {
 
   .mini-research-dialog .brief-bottom button {
     flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .mini-research-hero .research-form {
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 7px;
+  }
+
+  .mini-research-hero .research-form input {
+    flex: 1 1 130px;
+  }
+
+  .mini-research-hero .research-form .research-clear {
+    flex: 0 0 40px;
+    padding-inline: 0;
+  }
+
+  .mini-research-hero .research-form button[type="submit"] {
+    flex: 1 0 100%;
+    justify-content: center;
   }
 }
 
