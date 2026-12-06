@@ -1,9 +1,15 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 5 December 2026 at 23:19 UTC
+**Continuation refreshed:** 6 December 2026 at 02:00 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
+
+## Current verified continuation point · 6 December 2026 at 02:00 UTC
+
+**Simple research entry readability · PR #708.** The first-use question field now uses 16px text and active theme colors; its submit action uses 14px text and a 44px minimum target, with a full-width action row on screens at or below 560px. Full view keeps its existing compact sizing. The shared field and placeholder colors now follow the active theme, including white mode. The change adds scoped CSS regression checks. Local verification: 832 tests passed, typecheck, focused ESLint, production build, and a built `/research?symbol=NVDA` HTTP 200 smoke with compiled CSS assertions. Vercel reported the PR preview deployment completed. The connected browser failed before screenshot capture, so this update does not claim visual-browser verification or production validation.
+
+**Community media retention observation.** No manual production invocation was completed: the connected Vercel tooling exposes `CRON_SECRET` only as a sensitive variable and the workspace has no authenticated Vercel CLI. The production inventory at 23:48 UTC on 5 December showed zero files past the seven-day cutoff and zero retention receipts; a natural scheduled run still needs a receipt.
 
 ## Current verified continuation point · 5 December 2026 at 23:19 UTC
 
