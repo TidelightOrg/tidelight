@@ -439,8 +439,8 @@
 .agent-flow-page .flow-work-thread .flow-stage-summary{grid-template-columns:24px minmax(0,1fr) 12px;min-height:52px;padding:7px 4px 7px 0;border-radius:0;background:transparent}
 .agent-flow-page .flow-work-thread .flow-stage-summary:hover{background:color-mix(in srgb,var(--flow-glow) 4%,transparent)}
 .agent-flow-page .flow-work-thread .flow-stage-title{font-size:11px;font-weight:550}
-.agent-flow-page .flow-work-thread .flow-stage-meta{font-size:7px}
-.agent-flow-page .flow-work-thread .flow-stage-detail{max-width:68ch;margin:0;padding:0 20px 12px 24px;color:var(--muted);font:11px/1.6 var(--font)}
+.agent-flow-page .flow-work-thread .flow-stage-meta{font-size:9px}
+.agent-flow-page .flow-work-thread .flow-stage-detail{max-width:68ch;margin:0;padding:0 20px 12px 24px;color:var(--muted);font:12px/1.6 var(--font)}
 .agent-flow-page .flow-work-thread .flow-stage-running .flow-stage-summary{background:linear-gradient(90deg,color-mix(in srgb,var(--flow-glow) 6%,transparent),transparent 82%)}
 .agent-flow-page .flow-method-pill{color:var(--mint)}
 @media(max-width:700px){.agent-flow-page .flow-work-thread{padding:0 7px 16px}.agent-flow-page .flow-work-thread .flow-trace{margin-left:10px;padding-left:11px}.agent-flow-page .flow-work-thread .flow-stage-detail{padding-left:20px}}
@@ -513,6 +513,8 @@
   .agent-flow-page .flow-hero-active .flow-form-row{align-items:center}
   .agent-flow-page .flow-hero-active .flow-form textarea{min-height:46px}
   .agent-flow-page .flow-hero-active .flow-form-row>button{min-width:104px;padding:9px 10px}
+  .agent-flow-page .flow-work-thread .flow-stage-meta{font-size:9px}
+  .agent-flow-page .flow-work-thread .flow-stage-meta time{font-size:9px}
 }
 @media(max-width:380px){.agent-flow-page .flow-active-intro{grid-template-columns:minmax(0,1fr) 88px;gap:6px}.agent-flow-page .flow-active-overline{font-size:9px;letter-spacing:.1em}.agent-flow-page .flow-active-graphic{width:88px}}
 @media(prefers-reduced-motion:reduce){.agent-flow-page .flow-work-thread .flow-state-live:before{animation:none}}
