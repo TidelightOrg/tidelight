@@ -1,7 +1,7 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 6 December 2026 at 18:46 UTC
+**Continuation refreshed:** 6 December 2026 at 18:53 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
@@ -23,7 +23,7 @@
 
 **Developer documentation readability · branch `codex/developer-docs-mobile-controls`.** Source inspection found 30px code-copy buttons, 38px mobile section links, 10px mobile code, 13px mobile body text, and 11px API-table text. The scoped docs stylesheet raises copy/navigation targets to 44px, mobile code to 12px, body text to 15px, and table text to 13px. Focused theme and docs UI tests (7 tests), typecheck, and production build pass. The cloud browser could not start, so this change has not had screenshot-level visual verification; PR and deployment checks remain pending.
 
-## Current verified continuation point · 6 December 2026 at 18:46 UTC
+## Current verified continuation point · 6 December 2026 at 18:53 UTC
 
 **Developer documentation mobile readability · PR #713.** Merged as `aec998fb923b292023ee6c032b45b1573585f3ae`. The 12px mobile code rule now overrides the imported 10px `!important` platform rule. The single Codex review finding was fixed and its inline thread resolved before merge; application workflow 1930 and the Vercel preview passed. Production deployment `dpl_EJUhPudKuQFPNuCKFe89vxM4i6nY` is READY. `/developers/docs` and `/api/system/health` returned HTTP 200; health reports `aec998fb923b`. The production stylesheet contains the mobile override, and headless Chromium reports a computed 12px code font at 390px, 768px, and 1280px. The cloud browser could not start, so this was a computed-style check rather than a screenshot-level visual review.
 
@@ -31,7 +31,9 @@
 
 **Agent Flow research progress readability · PR #715.** Merged as `5dbfd792355df1874475b711cbaeec266af83c47`; production deployment `dpl_HCrgDHfYgpxFGed29d2coKzWqzgB` is READY. Production `/flow` and `/api/system/health` returned HTTP 200; health reports `5dbfd792355d` and 3,581/3,581 fresh spot quotes plus 34/34 fresh stock-perpetual quotes. All 13 application/database jobs passed on both PR and post-merge runs. The first Codex review completed without findings, and no inline threads remained; CodeRabbit posted its automatic-review skip notice, with no manual trigger. Headless Chromium loaded `/flow` in Full view and rendered a progress-strip QA fixture with production CSS: phase text computed to 12px, no horizontal overflow at 320px, 360px, 390px, 768px, or 1280px, and the current-step marker was present. No research request was sent for this UI check. The strip is an ordered list below the intro/illustration and uses `aria-current="step"` on the active phase.
 
-**Research source-list metadata readability · in progress on `codex/research-source-metadata-readable`.** The byline, source-review labels/values, and excerpt caveat now use 12px text; the source disclosure, excerpt disclosure, and Reset filters action have 44px targets. Existing source content and filter behavior are unchanged. All 838 application tests, typecheck, changed-file ESLint, and production build pass. Chromium computed the intended sizes at 320px, 390px, 768px, and 1280px with no horizontal overflow; visual inspection at 390px passed. PR, preview, and production checks are pending.
+**Research source-list metadata readability · PR #716.** Merged as `34a8d9674c6ecb75b0eaca73bfaa330bffe4b3e4`; production deployment `dpl_H7faCXiwmHDuzQgdGbnLza9cFm39` is READY. `/flow` returned HTTP 200 and `/api/system/health` reported `34a8d9674c6e` with fresh 3,581/3,581 spot and 34/34 stock-perpetual quotes. All 13 application/database jobs passed on PR and post-merge runs. Codex review found no issues or inline threads; CodeRabbit posted its automatic-review skip notice. Headless Chromium inspected the compiled production CSS at 320px, 390px, 768px, and 1280px: byline/review/excerpt-note text is 12px, disclosure/reset controls are 44px tall, and there is no horizontal overflow. That production check exposed a global `.flow-sources summary` rule that still kept the two disclosure labels at 11px despite the module's 12px/13px declarations.
+
+**Research source-list summary cascade · in progress on `codex/research-source-summary-cascade`.** More-specific CSS Module selectors now override the global Flow summary rule. The compiled production build fixture computes the source disclosure to 13px and excerpt disclosure to 12px, with both at 44px; byline/review values/note stay at 12px and no overflow occurs at 320px, 390px, 768px, or 1280px. Focused source-list tests, typecheck, changed-file ESLint, and production build pass. PR review, preview, and production verification are pending.
 
 ## Previous continuation point · 6 December 2026 at 02:09 UTC
 
