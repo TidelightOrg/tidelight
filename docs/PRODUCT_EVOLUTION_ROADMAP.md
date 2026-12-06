@@ -1,6 +1,6 @@
 # Tidelight product evolution roadmap
 
-**Canonical roadmap · inventory inspected 28 October 2026 · continuation note 6 December 2026 at 02:09 UTC**
+**Canonical roadmap · inventory inspected 28 October 2026 · continuation note 6 December 2026 at 17:51 UTC**
 
 **Repository baseline for the inventory below:** `TidelightOrg/tidelight` main, commit `35a4dba61cef97fa81a13eaab13b165d6d021006` (PR #437). That inventory was not re-audited line by line on 10 November 2026.
 **Docs reconciliation baseline:** `main` commit `6051157` (merge of PR #535, 17 November 2026). Continuation detail is in [`docs/CODEX_HANDOFF.md`](CODEX_HANDOFF.md).
@@ -11,6 +11,8 @@
 **Simple research entry readability · PR #708 · 6 December 2026.** The Simple research question field now uses 16px text and a 44px minimum control height; its primary action becomes a full-width row on narrow screens. Shared question text and placeholder colors follow the active light or dark theme. Full view keeps its existing compact sizing. PR #708 merged as `69d5b224aa44f42c4ed7dbe1a4dd71caa4b74723`; Vercel production deployment `dpl_9YAVGtUZEdWfJ5fJTywmgpebAT8C` is READY. At 02:05 UTC, `/research?symbol=NVDA` and `/api/system/health` returned HTTP 200, and health reports the deployed commit. Screenshot-level visual review was unavailable because the connected browser failed before capture.
 
 **Landing supporting-text readability · 6 December 2026.** Source inspection found the mobile signal note at 7px and integration setup/guide labels at 8–10px in a low-emphasis theme color. A scoped CSS pass raises the supporting text to 10–12px, uses the theme's muted token, and gives the copy control a 40px minimum target without changing the layout or code examples. `npm run typecheck` and `npm run build` pass. Screenshot-level visual review has not been performed.
+
+**Developer package readability · PR #710 · 6 December 2026.** The package workbench view controls now use 42px minimum targets and 12px labels; registry state, sample receipts, and install guidance use the shared metadata floor or a larger code size. PR #710 merged as `646e97b67bb9029023f88fe071bac1a6806161bc` and is live. Production health and the package dashboard routes returned HTTP 200, and the compiled stylesheet contained the updated rules. CI and Vercel checks passed; the review state is documented in [`CODEX_HANDOFF.md`](CODEX_HANDOFF.md).
 
 **Scheduled-worker receipts and first natural earnings run · PRs #705–#706 · 5 December 2026.** PR #705 merged as `a3e9c1660e52` and added the append-only, service-role-only `cron_run_events` table. PR #706 merged as `1ac27a172160` and added a read-only latest-20 history to the operator Provider health page. Production health returned HTTP 200 at 23:12 UTC with 3,581/3,581 fresh spot quotes and 34/34 fresh US-stock perpetual quotes. The first natural earnings execution at 23:16 UTC recorded matching start/completion events in 980 ms: 5 companies checked, 15 filings verified, no unavailable companies, and zero new alerts. This is one successful worker run, not evidence of notification delivery or long-term reliability. A follow-up extends receipts to the remaining 10:00 UTC community-media retention schedule without storing paths or identities; its production run must be observed naturally because it deletes expired media.
 
