@@ -1,7 +1,7 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 6 December 2026 at 19:39 UTC
+**Continuation refreshed:** 6 December 2026 at 19:50 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
@@ -23,7 +23,7 @@
 
 **Developer documentation readability · branch `codex/developer-docs-mobile-controls`.** Source inspection found 30px code-copy buttons, 38px mobile section links, 10px mobile code, 13px mobile body text, and 11px API-table text. The scoped docs stylesheet raises copy/navigation targets to 44px, mobile code to 12px, body text to 15px, and table text to 13px. Focused theme and docs UI tests (7 tests), typecheck, and production build pass. The cloud browser could not start, so this change has not had screenshot-level visual verification; PR and deployment checks remain pending.
 
-## Current verified continuation point · 6 December 2026 at 19:39 UTC
+## Current verified continuation point · 6 December 2026 at 19:50 UTC
 
 **Developer documentation mobile readability · PR #713.** Merged as `aec998fb923b292023ee6c032b45b1573585f3ae`. The 12px mobile code rule now overrides the imported 10px `!important` platform rule. The single Codex review finding was fixed and its inline thread resolved before merge; application workflow 1930 and the Vercel preview passed. Production deployment `dpl_EJUhPudKuQFPNuCKFe89vxM4i6nY` is READY. `/developers/docs` and `/api/system/health` returned HTTP 200; health reports `aec998fb923b`. The production stylesheet contains the mobile override, and headless Chromium reports a computed 12px code font at 390px, 768px, and 1280px. The cloud browser could not start, so this was a computed-style check rather than a screenshot-level visual review.
 
@@ -39,7 +39,9 @@
 
 **Mobile workspace control readability · PR #719.** Merged as `1a23869e6f8c36a9aa67075ec0f868fe6278b49b`; Vercel production deployment `dpl_CQAGAu8mpRH6uPoD1cKaT5w7vSG6` is READY. Production `/markets` and `/api/system/health` returned HTTP 200; health reported commit `1a23869e6f8c`, with all 3,581/3,581 spot quotes and 34/34 stock-perpetual quotes fresh. Post-merge workflow 47691563525 passed all 13 application/database jobs. Before merge, all 840 application tests, typecheck, changed-file ESLint, and production build passed; the first Codex review had no findings or inline threads. Headless Chromium checked the compiled rules on production `/markets` at 320–430px in dark and white themes: no page/topbar overflow, 36px menu/view/sign-in targets, 26px theme targets, and a route label that fits when shown. The change was production-deployed; no signed-in journey was part of this UI check.
 
-**Market quote metadata readability · in progress on `codex/market-feed-metadata-readability`.** Production `/markets` showed receipt text at 6.7px, coverage labels at 7–8px, and card freshness/volume at 5px. The mobile styles now raise quote, range, status, and token context to 10–12px, raise card names to 12px, and use one card per row through 560px. The focused CSS regression test, all 841 application tests, typecheck, changed-file ESLint, and production build pass. Headless Chromium applied the compiled local stylesheet to production `/markets` at 320, 360, 375, 390, 430, 480, 481, 520, 560, 561, and 768px in both themes: no horizontal overflow, single-column cards through 560px, and readable quote/context metadata. The 390px dark and white screenshots plus 481px and 561px breakpoint screenshots were visually inspected. This local CSS check is not yet a deployed result and did not exercise a signed-in workflow.
+**Market quote metadata readability · PR #720.** Merged as `7190757d9610b4bd08348ea2637713b33c0d8a7a`; production deployment `dpl_F6VSjKKf1j2eRhFwtRU4HauFa4pt` is READY. Production `/markets` and `/api/system/health` returned HTTP 200; health reported commit `7190757d9610`, with 3,581/3,581 spot quotes and 34/34 stock-perpetual quotes fresh. Post-merge workflow 47693085094 passed all 13 application/database jobs. The first Codex review had no findings or inline threads; CodeRabbit posted its repository-level skip notice. Before merge, all 841 application tests, typecheck, changed-file ESLint, and production build passed. Headless Chromium on live `/markets` at 390px in dark and white themes verified a single card column, 13px asset names, 11px quote/ticker metadata, and 12px token context with no page overflow. The Vercel preview was SSO-protected; no signed-in journey was part of this UI check.
+
+**Market search and filter controls · in progress on `codex/market-search-filter-touch-targets`.** Production `/markets` at 390px showed a 26px search field, 10px input text, and 29px filter buttons with 8px labels. The scoped mobile pass raises the search target to 44px and input to 16px, sets all four filter controls to 44px/12px, and wraps them when the row is too narrow. The focused CSS tests, all 842 application tests, typecheck, changed-file ESLint, and production build pass. Headless Chromium applied the compiled local stylesheet to production `/markets` at 320, 360, 390, 430, 480, 560, 561, and 768px in both themes: 44px search/filter targets, 16px input, 12px filter labels, all four filters visible without horizontal scrolling, and no page overflow. It also verified the 320px Crypto button remains visible and toggles `aria-pressed` when tapped. Screenshots at 320px dark, 390px dark/white, and 561px dark were reviewed. The CSS is not deployed and did not exercise a signed-in journey.
 
 ## Previous continuation point · 6 December 2026 at 02:09 UTC
 
