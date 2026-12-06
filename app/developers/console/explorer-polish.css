@@ -1,0 +1,5 @@
+.tic-console .tic-code-tabs{align-items:center;flex-wrap:wrap;gap:8px}
+.tic-console .tic-code-tabs button{min-width:72px;min-height:44px;padding:10px 12px;font-size:12px}
+.tic-console .tic-code-example .tic-panel-head button,.tic-console .tic-history-clear,.tic-console .tic-explorer-history-list button{min-height:44px;padding:10px 12px;font-size:12px;line-height:1.25}
+.tic-console .tic-explorer-output pre,.tic-console .tic-code-example pre{font-size:12px}
+.tic-console .tic-explorer-route small,.tic-console .tic-explorer-output .tic-panel-head>span,.tic-console .tic-response-meta,.tic-console .tic-response-empty p,.tic-console .tic-response-state p,.tic-console .tic-code-example>p,.tic-console .tic-explorer-history-list b,.tic-console .tic-explorer-history-list small,.tic-console .tic-history-note,.tic-console .tic-explorer-reference .tic-panel-head>code,.tic-console .tic-reference-intro,.tic-console .tic-explorer-reference dt,.tic-console .tic-explorer-reference dd{font-size:12px}

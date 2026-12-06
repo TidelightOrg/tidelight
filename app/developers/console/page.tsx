@@ -7,6 +7,7 @@ import { EcosystemSwitcher } from "../ecosystem-switcher";
 import "../tidelight-developers.css";
 import "../platform-polish.css";
 import "./console-premium.css";
+import "./explorer-polish.css";
 import { getServerUser } from "@/lib/supabase/auth-user";
 
 export const metadata: Metadata = {
