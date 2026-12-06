@@ -967,3 +967,16 @@
 }
 
 .landing-page #handbook { scroll-margin-top: 100px; }
+
+@media (max-width: 560px) {
+  .landing-page .landing-signal-note {
+    font-size: 10px;
+    line-height: 1.5;
+    letter-spacing: 0.03em;
+  }
+
+  .landing-page .landing-signal-note > small {
+    font-size: 10px;
+    line-height: 1.5;
+  }
+}
