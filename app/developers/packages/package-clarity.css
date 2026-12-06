@@ -366,6 +366,26 @@
   flex-wrap: wrap;
 }
 
+.tic-packages-page .tic-package-lifecycle-copy > p,
+.tic-packages-page .tic-package-lifecycle-note {
+  font-size: var(--tic-secondary);
+  line-height: 1.7;
+}
+
+.tic-packages-page :is(.tic-package-lifecycle-count, .tic-package-lifecycle-code > span,
+  .tic-package-lifecycle-fields > span, .tic-package-lifecycle-controls > span) {
+  font-size: max(var(--tic-meta), .75rem);
+}
+
+.tic-packages-page .tic-package-lifecycle-code pre {
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.tic-packages-page .tic-package-lifecycle-controls button {
+  min-height: 44px;
+}
+
 @media (max-width: 600px) {
   .tic-packages-page :is(.tic-registry-install, .tic-package-card-install) {
     font-size: 13px;

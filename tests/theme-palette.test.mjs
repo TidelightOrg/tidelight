@@ -44,6 +44,19 @@ test("package secondary actions retain readable contrast in White theme", async 
   assert.match(css, /border-color: #dfe5e2 !important;/);
 });
 
+test("package lifecycle walkthrough stays readable and touch-sized", async () => {
+  const css = await readFile(new URL("../app/developers/packages/package-clarity.css", import.meta.url), "utf8");
+  const controls = css.match(/\.tic-packages-page \.tic-package-lifecycle-controls button\s*\{([^}]*)\}/s);
+  const code = css.match(/\.tic-packages-page \.tic-package-lifecycle-code pre\s*\{([^}]*)\}/s);
+  assert.ok(controls);
+  assert.match(controls[1], /min-height:\s*44px/);
+  assert.ok(code);
+  assert.match(code[1], /font-size:\s*12px/);
+  assert.match(code[1], /line-height:\s*1\.7/);
+  assert.match(css, /\.tic-package-lifecycle-fields > span, \.tic-package-lifecycle-controls > span\) \{\s*font-size: max\(var\(--tic-meta\), \.75rem\);/);
+  assert.match(css, /\.tic-package-lifecycle-copy > p,\s*\.tic-packages-page \.tic-package-lifecycle-note \{\s*font-size: var\(--tic-secondary\);/);
+});
+
 test("developer usage period buttons remain readable and touch-sized", async () => {
   const css = await readFile(new URL("../app/developers/console/console-premium.css", import.meta.url), "utf8");
   assert.match(css, /\.tic-usage-range button\{[^}]*min-width:64px[^}]*min-height:44px[^}]*font:12px var\(--font\)/);
