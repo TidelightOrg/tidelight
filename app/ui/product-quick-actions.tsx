@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
+import { isDenseWorkspacePath } from "@/lib/dense-workspace-paths.mjs";
 
 const QUICK_ACTIONS_POSITION_KEY = "tidelight-quick-actions-position-v1";
 
@@ -21,7 +22,7 @@ export default function ProductQuickActions() {
   const suppressClick = useRef(false);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const [footerVisible, setFooterVisible] = useState(false);
-  const denseWorkspace = pathname === "/futures" || pathname === "/trading" || pathname === "/flow" || pathname === "/markets" || pathname === "/strategies" || pathname === "/nightwatch";
+  const denseWorkspace = isDenseWorkspacePath(pathname);
   const publicCapsule = pathname.startsWith("/capsule/public/");
   const requestId = useRef(crypto.randomUUID());
   useModalKeyboard({ open, dialogRef, initialFocusRef: messageRef, returnFocusRef: triggerRef, onEscape: () => setOpen(false), closeOnEscape: !busy });

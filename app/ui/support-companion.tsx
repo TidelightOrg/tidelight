@@ -7,6 +7,7 @@ import { useIntelligence } from "@/app/ui/intelligence-provider";
 import { useExperience } from "@/app/ui/theme-provider";
 import { composeIntelligenceBlocks } from "@/lib/intelligence-ui";
 import { normalizeGuideMessages, normalizeGuideResources } from "@/lib/tide-guide-links.mjs";
+import { isDenseWorkspacePath } from "@/lib/dense-workspace-paths.mjs";
 import { RegistryBlock } from "@/app/ui/intelligence-results";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
 
@@ -86,7 +87,7 @@ export default function SupportCompanion() {
   const draggedRef = useRef(false);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
   const [footerVisible, setFooterVisible] = useState(false);
-  const denseWorkspace = pathname === "/futures" || pathname === "/trading" || pathname === "/flow" || pathname === "/markets" || pathname === "/strategies" || pathname === "/nightwatch";
+  const denseWorkspace = isDenseWorkspacePath(pathname);
   const viewportBounds = useCallback(() => {
     const viewport = window.visualViewport;
     const width = Math.max(1, Math.floor(viewport?.width || document.documentElement.clientWidth || window.innerWidth));
