@@ -110,3 +110,12 @@
 @media(max-width:560px){
   .stock-workspace .stock-chart-panel .asset-chart-actions{width:100%;justify-content:flex-end}
 }
+@media(max-width:560px){
+  .stock-workspace .stock-detail-grid .asset-facts>div{grid-template-columns:minmax(88px,.8fr) minmax(0,1.2fr);gap:12px;padding:11px 0}
+  .stock-workspace .stock-detail-grid .asset-facts dt{color:var(--muted);font-size:11px;line-height:1.4}
+  .stock-workspace .stock-detail-grid .asset-facts dd{color:var(--text);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+}
+@media(max-width:360px){
+  .stock-workspace .stock-detail-grid .asset-facts>div{grid-template-columns:minmax(0,1fr);gap:4px;padding:10px 0}
+  .stock-workspace .stock-detail-grid .asset-facts dd{text-align:left}
+}
