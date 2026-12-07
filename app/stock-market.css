@@ -97,13 +97,15 @@
   .stock-workspace .stock-market-state button{min-height:44px}
   .stock-workspace .financial-period-toggle button{min-height:44px;font-size:12px}
 }
-@media(max-width:360px){
-  .stock-workspace .stock-tabs button{padding-inline:11px}
-  .stock-workspace .stock-issuer-chip{white-space:nowrap}
+@media(max-width:430px){
   .stock-workspace .stock-market-state{flex-direction:column;align-items:stretch}
   .stock-workspace .stock-market-state>details{width:100%;min-width:0}
   .stock-workspace .stock-market-state>details>summary{width:100%;max-width:none}
   .stock-workspace .stock-market-state>button{width:100%}
+}
+@media(max-width:360px){
+  .stock-workspace .stock-tabs button{padding-inline:11px}
+  .stock-workspace .stock-issuer-chip{white-space:nowrap}
 }
 @media(max-width:560px){
   .stock-workspace .stock-chart-panel .asset-chart-actions{width:100%;justify-content:flex-end}

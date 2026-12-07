@@ -1,7 +1,7 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 6 December 2026 at 23:47 UTC
+**Continuation refreshed:** 7 December 2026 at 00:12 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
 
@@ -23,7 +23,7 @@
 
 **Developer documentation readability · branch `codex/developer-docs-mobile-controls`.** Source inspection found 30px code-copy buttons, 38px mobile section links, 10px mobile code, 13px mobile body text, and 11px API-table text. The scoped docs stylesheet raises copy/navigation targets to 44px, mobile code to 12px, body text to 15px, and table text to 13px. Focused theme and docs UI tests (7 tests), typecheck, and production build pass. The cloud browser could not start, so this change has not had screenshot-level visual verification; PR and deployment checks remain pending.
 
-## Current verified continuation point · 6 December 2026 at 23:47 UTC
+## Current verified continuation point · 7 December 2026 at 00:12 UTC
 
 **Developer documentation mobile readability · PR #713.** Merged as `aec998fb923b292023ee6c032b45b1573585f3ae`. The 12px mobile code rule now overrides the imported 10px `!important` platform rule. The single Codex review finding was fixed and its inline thread resolved before merge; application workflow 1930 and the Vercel preview passed. Production deployment `dpl_EJUhPudKuQFPNuCKFe89vxM4i6nY` is READY. `/developers/docs` and `/api/system/health` returned HTTP 200; health reports `aec998fb923b`. The production stylesheet contains the mobile override, and headless Chromium reports a computed 12px code font at 390px, 768px, and 1280px. The cloud browser could not start, so this was a computed-style check rather than a screenshot-level visual review.
 
@@ -45,7 +45,8 @@
 
 **Desktop market search and filter readability · PR #722.** Merged as `d696b04183e78eb608ef18fac221fa307b384818`. Vercel production deployment `dpl_HQHGPNxfNwWpknygh9DFt9CFssbs` is READY. Production `/markets` and `/api/system/health` returned HTTP 200; health reported 3,581/3,581 fresh spot quotes and 34/34 fresh stock-perpetual quotes. Post-merge workflow `47695399994` passed all 13 jobs. The first Codex review reported no findings and no inline threads were open; CodeRabbit posted only its automatic repository-level skip notice. Live Chromium checked 781, 900, 929, 930, 960, and 1280px in both themes plus 390px dark and white: the search prompt and all filters fit, and the page has no horizontal overflow. Screenshots at 900px white and 1280px dark were reviewed.
 
-**Stock-market detail readability · branch `codex/stock-market-detail-controls`.** The scoped CSS raises key quote and session metadata to 9px, chart intervals and tabs to 44px on phones (40px at desktop), and chart sharing and session-dialog close controls to 44px. At 320px, the session summary and “Trading hours” action stack to prevent countdown clipping; chart actions align right so the floating help/feedback controls do not cover the interval buttons. All 844 application tests, typecheck, focused ESLint, and production build pass. Compiled candidate CSS applied to production `/markets/RSOXLUSDT` returned HTTP 200 and passed Chromium at 320, 390, 430, 560, 780, 781, 930, and 1280px in both themes: no page overflow, readable metadata, and correctly sized controls. Company/Financials/Chart tabs responded; the trading-hours dialog had a 44px close target and 12px explanatory text. The 320px and 1280px screenshots in both themes were reviewed. The PR/review and rollout are pending.
+**Stock-market detail readability · PR #723.** Merged as `cc2ff4b96317c3036171601ffcf75e93c7213465`; Vercel production deployment `dpl_EJyZvXE2DtWVuxAcVKuZVr5AXXoQ` is READY. Post-merge Application checks workflow `47718994172` passed all 13 jobs. Production `/markets/RSOXLUSDT` and `/api/health` returned HTTP 200. The live page title is “RSOXLUSDT Stock Research · Tidelight”; all six linked production stylesheets returned HTTP 200 and contain the readable metadata, 44px controls, narrow-phone session stacking, and chart-action clearance rules. Codex review completed on the corrected commit with no findings or unresolved threads; CodeRabbit posted only its automatic-review skip notice.
+**Market-session subtitle clarity · branch `codex/market-session-summary-mobile`.** A fresh production screenshot at 390 × 844 showed the session summary shortened to “Overnight open…” beside the Trading hours action. This follow-up stacks the session summary and action at widths up to 430px. The focused readability test, full lint/comment-baseline check, typecheck, and local production build pass; PR, review, and production rollout are pending. The same screenshot also shows the fixed feedback/help controls and Tide launcher overlapping the chart plot; keep that as a separate chart-focus follow-up.
 
 ## Previous continuation point · 6 December 2026 at 02:09 UTC
 

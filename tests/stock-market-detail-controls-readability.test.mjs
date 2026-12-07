@@ -17,7 +17,7 @@ test("stock detail controls and supporting market data remain readable on phones
   assert.match(css, /@media\(max-width:780px\)\{[\s\S]*?\.stock-workspace \.stock-tabs button\{min-height:44px/);
   assert.match(css, /\.stock-workspace \.asset-intervals button\{min-width:40px;min-height:40px/);
   assert.match(css, /@media\(max-width:780px\)\{[\s\S]*?\.stock-workspace \.asset-intervals button\{min-width:44px;min-height:44px/);
-  assert.match(css, /@media\(max-width:360px\)\{[\s\S]*?\.stock-workspace \.stock-market-state\{flex-direction:column/);
+  assert.match(css, /@media\(max-width:430px\)\{[\s\S]*?\.stock-workspace \.stock-market-state\{flex-direction:column/);
   assert.match(css, /@media\(max-width:360px\)\{[\s\S]*?\.stock-workspace \.stock-tabs button\{padding-inline:11px\}/);
   assert.match(css, /\.stock-workspace \.stock-issuer-chip\{white-space:nowrap\}/);
   assert.match(css, /@media\(max-width:560px\)\{[\s\S]*?\.stock-workspace \.stock-chart-panel \.asset-chart-actions\{width:100%;justify-content:flex-end\}/);
