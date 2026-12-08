@@ -17,8 +17,13 @@ test("landing use-case directory keeps its four research disciplines and direct 
 
 test("landing labels sample questions clearly and links them to the dedicated directory", async () => {
   const menu = await read("../app/ui/landing-use-case-menu-links.tsx");
-  const page = await read("../app/ui/landing-page.tsx");
-  assert.match(page, /title: "Example questions", description: "See common research workflows", href: "\/use-cases"/);
+  const lead = await read("../app/ui/landing-lead.tsx");
+  const workflows = await read("../app/ui/landing-workflows.tsx");
+  assert.match(lead, /href="\/use-cases">\{translate\("See example questions"\)\}/);
+  assert.match(workflows, /href: "\/research"/);
+  assert.match(workflows, /href: "\/markets"/);
+  assert.match(workflows, /href: "\/strategies"/);
+  assert.match(workflows, /Explore Tidelight's main tools/);
   assert.match(menu, /useLanguage\(\)/);
   assert.ok(menu.includes("const targetId = `use-case-group-${index}`;"));
   assert.match(menu, /tidelight:reveal-use-case-category/);
