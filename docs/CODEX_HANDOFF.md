@@ -1,9 +1,17 @@
 # Tidelight Codex handoff
 
 **Prepared:** 26 October 2026
-**Continuation refreshed:** 7 December 2026 at 00:37 UTC
+**Continuation refreshed:** 8 December 2026 at 15:51 UTC
 **Repository:** [`TidelightOrg/tidelight`](https://github.com/TidelightOrg/tidelight)
 **Purpose:** let a fresh session continue from current verified state without repeating completed work.
+
+## Current verified continuation point · 8 December 2026 at 15:51 UTC
+
+**Market-specification phone readability · PR #726 · 7 December 2026.** PR #726 merged as `021ae3aca911d6aa62880191f47e7e27aa185423`; Vercel production deployment `dpl_5jXVBe3dhtFYQfwU2rvPLthFJtC9` is READY. Production `/markets/RSOXLUSDT` and `/api/health` returned HTTP 200. All six linked stylesheets loaded; production CSS includes 11px fact labels and 12px values through 560px, with stacked rows through 360px. Captures verified the 390px dark two-column and 320px white stacked layouts. All 13 post-merge application checks passed.
+
+**Landing editorial and evidence blend · branch `codex/landing-editorial-evidence-blend`.** The owner selected a blend of the first two visual concepts. The landing hero now pairs an editorial page shell with a separate dark evidence preview clearly marked illustrative and not live data. It keeps the existing prefilled NVIDIA research question and direct use-case link, promotes Company research, Markets, and Strategy Lab as the three main starting points, and preserves the live market links, research walkthrough, developer examples, and deeper navigation. New visible copy and starting-point labels have Simplified Chinese translations. The preview chart is a compressed raster asset without prices or dates.
+
+**Landing local verification.** `npm test` passes 846/846; `npm run typecheck`, focused ESLint, `npm run build`, and `git diff --check` pass. Local production-build Chromium captures at 1440px in Dark and White, 390px in White, and 320px in White show no horizontal overflow; the preview image loads, the existing research question remains encoded in the primary link, and the Chinese headline/body/entry-point labels translate. Browser page errors: none. Production deployment verification remains pending the PR review and merge.
 
 ## Previous continuation point · 6 December 2026 at 17:33 UTC
 
@@ -50,7 +58,7 @@
 
 **Market chart overlay clearance · PR #725.** Merged as `0dd7d6cf176768d85a8ca3b5240660d69ac497e2`; production deployment `dpl_CfnYwk5sYpveZdPDcP5hUPfhbnve` is READY. Post-merge Application checks workflow `47722424634` passed all 13 jobs. The production market detail and health routes return HTTP 200, all six linked stylesheets load, and a 390px capture confirms the feedback and Tide Guide controls no longer cover the chart.
 
-**Market-specification phone readability · branch `codex/market-specifications-mobile-readability`.** A fresh full-page production capture at 390px showed the instrument facts labels and values rendered at 8px. The scoped change raises labels to 11px and values to 12px, stacks them on screens up to 360px, and uses theme-aware colors. The focused readability test and typecheck pass; full build, review, and production rollout are pending.
+**Market-specification phone readability · PR #726 merged · 7 December 2026.** A fresh 390px production capture exposed 8px instrument-fact labels and values. PR #726 raises labels to 11px and values to 12px through 560px, stacks the rows through 360px, and uses theme-aware colors. It merged as `021ae3aca911d6aa62880191f47e7e27aa185423`; the READY Vercel deployment serves `/markets/RSOXLUSDT` and `/api/health` successfully. Six production stylesheets loaded with the new rules, 390px dark and 320px white captures were checked, and all 13 post-merge application checks passed.
 
 ## Previous continuation point · 6 December 2026 at 02:09 UTC
 
