@@ -131,4 +131,12 @@ test("SEC issuer resolution requires one exact ticker row and matching registran
     throw new Error(`unexpected fetch ${url}`);
   };
   await assert.rejects(getSecCompanyResearch("FIX", null, { includeAnalystTargets: false }), /did not resolve to one issuer/);
+
+  globalThis.fetch = async url => {
+    if (String(url).includes("company_tickers.json")) return Response.json({ first: { cik_str: 1, ticker: "FIX", title: "Fixture Corp" } });
+    if (String(url).includes("/submissions/")) return Response.json({ cik: "0000000001", name: "Fixture Corp", exchanges: ["Nasdaq"] });
+    if (String(url).includes("/companyfacts/")) return Response.json({ cik: 2, entityName: "Other Fixture Corp", facts: {} });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  await assert.rejects(getSecCompanyResearch("FIX", null, { includeAnalystTargets: false }), /did not resolve to one issuer/);
 });
