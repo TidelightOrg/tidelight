@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
+import { verifyFuturesPaperMarketEvidence } from "../lib/futures-paper-market-evidence.ts";
 
 const researchId = "d475bd46-5035-4ae5-9f19-e2959a4f0734";
 const user = { id: "synthetic-test-user" };
@@ -92,6 +93,7 @@ const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === "@/lib/request-correlation") return { url: new URL("../lib/request-correlation.ts", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/evidence-graph") return { url: new URL("../lib/evidence-graph.ts", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/backtest-manifest") return { url: new URL("../lib/backtest-manifest.ts", import.meta.url).href, shortCircuit: true };
+  if (specifier === "@/lib/futures-paper-market-evidence") return { url: new URL("../lib/futures-paper-market-evidence.ts", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/market-quote-freshness") return { url: new URL("../lib/market-quote-freshness.ts", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/nightwatch-exit-quote") return { url: new URL("../lib/nightwatch-exit-quote.ts", import.meta.url).href, shortCircuit: true };
   return nextResolve(specifier, context);
@@ -240,6 +242,11 @@ test("synthetic positive handoff preserves lineage through Research → paper St
   assert.equal(strategyCommit.args.p_snapshot.marketObservation.interval, "4H");
   assert.equal(strategyCommit.args.p_snapshot.marketObservation.candleFinality, "closed_by_interval_at_capture");
   assert.match(strategyCommit.args.p_snapshot.marketObservationDigest, /^[a-f0-9]{64}$/);
+  assert.equal(strategyCommit.args.p_snapshot.marketEvidence.provider, "Bitget");
+  assert.equal(strategyCommit.args.p_snapshot.marketEvidence.marketCategory, "USDT-FUTURES");
+  assert.equal(strategyCommit.args.p_snapshot.marketEvidence.interval, "4H");
+  assert.equal(strategyCommit.args.p_snapshot.marketEvidence.candles.length, 90);
+  assert.equal(verifyFuturesPaperMarketEvidence(strategyCommit.args.p_snapshot.marketEvidence, strategyCommit.args.p_snapshot.marketEvidenceDigest), true);
   assert.deepEqual(captures.orders, ["hold"]);
 
   const nightwatchResponse = await nightwatchRoute.POST(new Request("https://tidelight.app/api/nightwatch/tick", {
