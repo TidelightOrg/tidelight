@@ -50,71 +50,31 @@ export type VenueSessionEvaluation = {
   reason?: "unsupported-venue" | "outside-effective-dates" | "hours-unverified";
 };
 
-const NYSE_HOLIDAYS_2026: Readonly<Record<string, Holiday>> = {
-  "2026-01-01": { name: "New Year's Day" },
-  "2026-01-19": { name: "Martin Luther King, Jr. Day" },
-  "2026-02-16": { name: "Washington's Birthday" },
-  "2026-04-03": { name: "Good Friday" },
-  "2026-05-25": { name: "Memorial Day" },
-  "2026-06-19": { name: "Juneteenth National Independence Day" },
-  "2026-07-03": { name: "Independence Day observed" },
-  "2026-09-07": { name: "Labor Day" },
-  "2026-11-26": { name: "Thanksgiving Day" },
+const NYSE_ARCA_POSTLAUNCH_HOLIDAYS: Readonly<Record<string, Holiday>> = {
   "2026-12-25": { name: "Christmas Day" },
-};
-
-const NASDAQ_HOLIDAYS_2026: Readonly<Record<string, Holiday>> = {
-  "2026-01-01": { name: "New Year's Day" },
-  "2026-01-19": { name: "Martin Luther King, Jr. Day" },
-  "2026-02-16": { name: "Presidents Day" },
-  "2026-04-03": { name: "Good Friday" },
-  "2026-05-25": { name: "Memorial Day" },
-  "2026-06-19": { name: "Juneteenth" },
-  "2026-07-03": { name: "Independence Day observed" },
-  "2026-09-07": { name: "Labor Day" },
-  "2026-11-26": { name: "Thanksgiving Day" },
-  "2026-12-25": { name: "Christmas Day" },
-};
-
-const NYSE_ARCA_PRELAUNCH_EARLY_CLOSES: Readonly<Record<string, EarlyClose>> = {
-  "2026-11-27": { startBySessionId: { "late": "13:00" }, endBySessionId: { "core": "13:00", "late": "17:00" } },
 };
 
 const NYSE_ARCA_POSTLAUNCH_EARLY_CLOSES: Readonly<Record<string, EarlyClose>> = {
   "2026-12-24": { startBySessionId: { "late": "13:00" }, endBySessionId: { "core": "13:00", "late": "17:00" } },
 };
 
-const NASDAQ_2026_EARLY_CLOSES: Readonly<Record<string, EarlyClose>> = {
-  "2026-11-27": { endBySessionId: { "us-trading": "13:00" }, unknownRemainderFrom: "13:00" },
+const NASDAQ_POSTLAUNCH_HOLIDAYS: Readonly<Record<string, Holiday>> = {
+  "2026-12-25": { name: "Christmas Day" },
+};
+
+const NASDAQ_POSTLAUNCH_EARLY_CLOSES: Readonly<Record<string, EarlyClose>> = {
   "2026-12-24": { endBySessionId: { "us-trading": "13:00" }, unknownRemainderFrom: "13:00" },
 };
 
 const NYSE_ARCA_SOURCE = "https://www.nyse.com/trade/hours-calendars";
+const NYSE_ARCA_LAUNCH_SOURCE = "https://www.nyse.com/trade/equities/extended-hours-trading";
 const NYSE_ARCA_EXTENDED_HOURS_FAQ = "https://www.nyse.com/publicdocs/nyse/NYSE_Extended_Hours_Trading_FAQ.pdf";
 const NYSE_ARCA_REGULATORY_MEMO = "https://www.nyse.com/publicdocs/nyse/markets/nyse-arca/rule-interpretations/2026/Extended_Hours_Trading_(Arca_Equities)_(11.10.2026).pdf";
 const NASDAQ_SOURCE = "https://www.nasdaq.com/market-activity/stock-market-holiday-schedule";
 const NASDAQ_HOLIDAY_ALERT_SOURCE = "https://www.nasdaq.com/holiday-trading-hours";
+const NASDAQ_LAUNCH_SOURCE = "https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-77";
 
 export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCalendar[] = [
-  {
-    calendarId: "nyse-arca-equities-us-2026-pre-overnight",
-    venueId: "ARCX",
-    name: "NYSE Arca Equities",
-    timeZone: "America/New_York",
-    effectiveFrom: "2026-01-01",
-    effectiveThrough: "2026-12-05",
-    evidenceObservedOn: "2026-12-11",
-    sourceUrls: [NYSE_ARCA_SOURCE, NYSE_ARCA_EXTENDED_HOURS_FAQ],
-    weeklySessions: [
-      { id: "early", label: "Early trading", kind: "extended", start: "04:00", end: "09:30", startDays: [1, 2, 3, 4, 5] },
-      { id: "core", label: "Core trading", kind: "regular", start: "09:30", end: "16:00", startDays: [1, 2, 3, 4, 5] },
-      { id: "late", label: "Late trading", kind: "extended", start: "16:00", end: "20:00", startDays: [1, 2, 3, 4, 5] },
-    ],
-    holidays: NYSE_HOLIDAYS_2026,
-    earlyCloses: NYSE_ARCA_PRELAUNCH_EARLY_CLOSES,
-    overnightEndingOnHoliday: "closed",
-    sessionOnHoliday: { regular: "closed", extended: "closed", overnight: "closed", maintenance: "closed" },
-  },
   {
     calendarId: "nyse-arca-equities-us-2026-overnight-launch",
     venueId: "ARCX",
@@ -123,7 +83,7 @@ export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCale
     effectiveFrom: "2026-12-06",
     effectiveThrough: "2026-12-31",
     evidenceObservedOn: "2026-12-11",
-    sourceUrls: [NYSE_ARCA_SOURCE, NYSE_ARCA_EXTENDED_HOURS_FAQ, NYSE_ARCA_REGULATORY_MEMO],
+    sourceUrls: [NYSE_ARCA_SOURCE, NYSE_ARCA_LAUNCH_SOURCE, NYSE_ARCA_EXTENDED_HOURS_FAQ, NYSE_ARCA_REGULATORY_MEMO],
     weeklySessions: [
       { id: "overnight", label: "Overnight", kind: "overnight", start: "21:00", end: "04:00", startDays: [0, 1, 2, 3, 4] },
       { id: "early", label: "Early trading", kind: "extended", start: "04:00", end: "09:30", startDays: [1, 2, 3, 4, 5] },
@@ -131,27 +91,27 @@ export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCale
       { id: "late", label: "Late trading", kind: "extended", start: "16:00", end: "20:00", startDays: [1, 2, 3, 4, 5] },
       { id: "system-maintenance", label: "System maintenance", kind: "maintenance", start: "20:00", end: "21:00", startDays: [1, 2, 3, 4] },
     ],
-    holidays: NYSE_HOLIDAYS_2026,
+    holidays: NYSE_ARCA_POSTLAUNCH_HOLIDAYS,
     earlyCloses: NYSE_ARCA_POSTLAUNCH_EARLY_CLOSES,
     overnightEndingOnHoliday: "closed",
     sessionOnHoliday: { regular: "closed", extended: "closed", overnight: "open", maintenance: "closed" },
   },
   {
-    calendarId: "nasdaq-stock-market-us-2026",
+    calendarId: "nasdaq-stock-market-us-2026-overnight-launch",
     venueId: "XNAS",
     name: "Nasdaq Stock Market",
     timeZone: "America/New_York",
-    effectiveFrom: "2026-01-01",
+    effectiveFrom: "2026-12-06",
     effectiveThrough: "2026-12-31",
     evidenceObservedOn: "2026-12-11",
-    sourceUrls: [NASDAQ_SOURCE, NASDAQ_HOLIDAY_ALERT_SOURCE],
+    sourceUrls: [NASDAQ_SOURCE, NASDAQ_HOLIDAY_ALERT_SOURCE, NASDAQ_LAUNCH_SOURCE],
     weeklySessions: [
       { id: "global-overnight", label: "Global trading session", kind: "overnight", start: "21:00", end: "09:30", startDays: [0, 1, 2, 3, 4] },
       { id: "us-trading", label: "U.S. trading session", kind: "regular", start: "09:30", end: "16:00", startDays: [1, 2, 3, 4, 5] },
       { id: "global-evening", label: "Global trading session", kind: "extended", start: "16:00", end: "20:00", startDays: [1, 2, 3, 4, 5] },
     ],
-    holidays: NASDAQ_HOLIDAYS_2026,
-    earlyCloses: NASDAQ_2026_EARLY_CLOSES,
+    holidays: NASDAQ_POSTLAUNCH_HOLIDAYS,
+    earlyCloses: NASDAQ_POSTLAUNCH_EARLY_CLOSES,
     overnightEndingOnHoliday: "unknown",
     sessionOnHoliday: { regular: "closed", extended: "unknown", overnight: "unknown", maintenance: "unknown" },
   },
