@@ -21,17 +21,23 @@ test("unsupported venue labels and dates beyond verified coverage remain unknown
 });
 
 test("the 2026 venue holiday and early-close fixtures match the cited calendars", () => {
-  const arcx = getVenueMarketSessionCalendar("ARCX");
+  const arcxPrelaunch = getVenueMarketSessionCalendar("ARCX", at("2026-11-27T17:00:00.000Z"));
+  const arcxPostlaunch = getVenueMarketSessionCalendar("ARCX", at("2026-12-24T17:00:00.000Z"));
   const xnas = getVenueMarketSessionCalendar("XNAS");
-  assert.ok(arcx);
+  assert.ok(arcxPrelaunch);
+  assert.ok(arcxPostlaunch);
   assert.ok(xnas);
   const nyseDates = ["2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25"];
   const nasdaqDates = ["2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25"];
   const earlyCloseDates = ["2026-11-27", "2026-12-24"];
-  assert.deepEqual(Object.keys(arcx.holidays), nyseDates);
+  assert.deepEqual(Object.keys(arcxPrelaunch.holidays), nyseDates);
+  assert.deepEqual(Object.keys(arcxPostlaunch.holidays), nyseDates);
   assert.deepEqual(Object.keys(xnas.holidays), nasdaqDates);
-  assert.deepEqual(Object.keys(arcx.earlyCloses), earlyCloseDates);
+  assert.deepEqual(Object.keys(arcxPrelaunch.earlyCloses), ["2026-11-27"]);
+  assert.deepEqual(Object.keys(arcxPostlaunch.earlyCloses), ["2026-12-24"]);
   assert.deepEqual(Object.keys(xnas.earlyCloses), earlyCloseDates);
+  assert.equal(arcxPrelaunch.effectiveThrough, "2026-12-05");
+  assert.equal(arcxPostlaunch.effectiveFrom, "2026-12-06");
 });
 
 test("the live Bitget Reality snapshot is retained as provider data, not assigned a venue calendar", async () => {
@@ -52,7 +58,10 @@ test("NYSE Arca opens at the published local time on both sides of DST", () => {
   assert.equal(autumn.status, "open");
   assert.equal(autumn.session?.id, "core");
   assert.equal(spring.timeZone, "America/New_York");
-  assert.deepEqual(spring.sourceUrls, ["https://www.nyse.com/trade/hours-calendars"]);
+  assert.deepEqual(spring.sourceUrls, [
+    "https://www.nyse.com/trade/hours-calendars",
+    "https://www.nyse.com/publicdocs/nyse/NYSE_Extended_Hours_Trading_FAQ.pdf",
+  ]);
 });
 
 test("Nasdaq GTS uses its published local time through both DST changes", () => {
@@ -80,25 +89,52 @@ test("NYSE Arca models its overnight, early, core, late, and daily closed window
   assert.equal(fridayNight.status, "closed");
 });
 
-test("NYSE Arca closes the overnight that ends on a holiday and resumes on the holiday evening", () => {
+test("NYSE Arca applies its overnight schedule only from its December 6, 2026 launch", () => {
+  const beforeLaunch = evaluateVenueMarketSession("ARCX", at("2026-11-16T02:00:00.000Z"));
+  const firstOvernight = evaluateVenueMarketSession("ARCX", at("2026-12-07T02:00:00.000Z"));
+  const independentNasdaq = evaluateVenueMarketSession("XNAS", at("2026-11-16T02:00:00.000Z"));
+  assert.equal(beforeLaunch.status, "closed");
+  assert.equal(beforeLaunch.calendarId, "nyse-arca-equities-us-2026-pre-overnight");
+  assert.equal(firstOvernight.status, "open");
+  assert.equal(firstOvernight.calendarId, "nyse-arca-equities-us-2026-overnight-launch");
+  assert.equal(firstOvernight.session?.startsOn, "2026-12-06");
+  assert.equal(independentNasdaq.status, "open");
+  assert.equal(independentNasdaq.calendarId, "nasdaq-stock-market-us-2026");
+  assert.equal(independentNasdaq.session?.id, "global-overnight");
+});
+
+test("NYSE Arca closes a holiday-ending overnight session and follows the next published restart", () => {
   const holidayEve = evaluateVenueMarketSession("ARCX", at("2026-01-19T02:00:00.000Z"));
   const holidayCore = evaluateVenueMarketSession("ARCX", at("2026-01-19T16:00:00.000Z"));
-  const holidayEvening = evaluateVenueMarketSession("ARCX", at("2026-01-20T02:00:00.000Z"));
+  const postlaunchHolidayEve = evaluateVenueMarketSession("ARCX", at("2026-12-25T02:00:00.000Z"));
+  const resumedSunday = evaluateVenueMarketSession("ARCX", at("2026-12-28T02:00:00.000Z"));
   assert.equal(holidayEve.status, "closed");
   assert.equal(holidayCore.status, "closed");
-  assert.equal(holidayEvening.status, "open");
-  assert.equal(holidayEvening.session?.kind, "overnight");
+  assert.equal(postlaunchHolidayEve.status, "closed");
+  assert.equal(resumedSunday.status, "open");
+  assert.equal(resumedSunday.session?.kind, "overnight");
 });
 
 test("NYSE Arca applies only verified 2026 early-close session boundaries", () => {
   const coreBefore = evaluateVenueMarketSession("ARCX", at("2026-11-27T17:59:00.000Z"));
-  const afterCore = evaluateVenueMarketSession("ARCX", at("2026-11-27T18:00:00.000Z"));
+  const lateAtStart = evaluateVenueMarketSession("ARCX", at("2026-11-27T18:00:00.000Z"));
+  const lateBeforeNormalStart = evaluateVenueMarketSession("ARCX", at("2026-11-27T20:00:00.000Z"));
   const late = evaluateVenueMarketSession("ARCX", at("2026-11-27T21:00:00.000Z"));
   const afterLate = evaluateVenueMarketSession("ARCX", at("2026-11-27T22:00:00.000Z"));
+  const christmasEveLate = evaluateVenueMarketSession("ARCX", at("2026-12-24T19:00:00.000Z"));
+  const afterChristmasEveLate = evaluateVenueMarketSession("ARCX", at("2026-12-24T22:00:00.000Z"));
+  const nasdaqChristmasEve = evaluateVenueMarketSession("XNAS", at("2026-12-24T19:00:00.000Z"));
   assert.equal(coreBefore.session?.id, "core");
-  assert.equal(afterCore.status, "closed");
+  assert.equal(lateAtStart.session?.id, "late");
+  assert.equal(lateBeforeNormalStart.session?.id, "late");
   assert.equal(late.session?.id, "late");
   assert.equal(afterLate.status, "closed");
+  assert.equal(christmasEveLate.status, "open");
+  assert.equal(christmasEveLate.session?.id, "late");
+  assert.equal(christmasEveLate.session?.kind, "extended");
+  assert.equal(afterChristmasEveLate.status, "closed");
+  assert.equal(nasdaqChristmasEve.status, "unknown");
+  assert.equal(nasdaqChristmasEve.reason, "hours-unverified");
 });
 
 test("Nasdaq GTS has its own overnight and evening transitions, with a daily closed gap", () => {
@@ -136,7 +172,7 @@ test("Nasdaq keeps holiday extended hours and early-close system hours unknown",
 });
 
 test("maintenance windows are first-class when a venue publishes one", () => {
-  const calendar = getVenueMarketSessionCalendar("ARCX");
+  const calendar = getVenueMarketSessionCalendar("ARCX", at("2026-12-08T01:30:00.000Z"));
   assert.ok(calendar);
   const fixture = {
     ...calendar,
@@ -145,7 +181,14 @@ test("maintenance windows are first-class when a venue publishes one", () => {
     holidays: {},
     earlyCloses: {},
   };
-  const result = evaluateCalendarSession(fixture, at("2026-11-16T17:02:00.000Z"));
+  const result = evaluateCalendarSession(fixture, at("2026-12-07T17:02:00.000Z"));
   assert.equal(result.status, "maintenance");
   assert.equal(result.session?.kind, "maintenance");
+  const scheduledPause = evaluateVenueMarketSession("ARCX", at("2026-12-08T01:30:00.000Z"));
+  const overnightRestart = evaluateVenueMarketSession("ARCX", at("2026-12-08T02:00:00.000Z"));
+  const sundayBeforeLaunchTime = evaluateVenueMarketSession("ARCX", at("2026-12-07T01:30:00.000Z"));
+  assert.equal(scheduledPause.status, "maintenance");
+  assert.equal(scheduledPause.session?.id, "system-maintenance");
+  assert.equal(overnightRestart.session?.kind, "overnight");
+  assert.equal(sundayBeforeLaunchTime.status, "closed");
 });

@@ -12,6 +12,7 @@ type WeeklySession = {
 
 type Holiday = { name: string };
 type EarlyClose = {
+  startBySessionId?: Readonly<Record<string, string>>;
   endBySessionId: Readonly<Record<string, string>>;
   unknownRemainderFrom?: string;
 };
@@ -75,9 +76,12 @@ const NASDAQ_HOLIDAYS_2026: Readonly<Record<string, Holiday>> = {
   "2026-12-25": { name: "Christmas Day" },
 };
 
-const NYSE_ARCA_2026_EARLY_CLOSES: Readonly<Record<string, EarlyClose>> = {
-  "2026-11-27": { endBySessionId: { "core": "13:00", "late": "17:00" } },
-  "2026-12-24": { endBySessionId: { "core": "13:00", "late": "17:00" } },
+const NYSE_ARCA_PRELAUNCH_EARLY_CLOSES: Readonly<Record<string, EarlyClose>> = {
+  "2026-11-27": { startBySessionId: { "late": "13:00" }, endBySessionId: { "core": "13:00", "late": "17:00" } },
+};
+
+const NYSE_ARCA_POSTLAUNCH_EARLY_CLOSES: Readonly<Record<string, EarlyClose>> = {
+  "2026-12-24": { startBySessionId: { "late": "13:00" }, endBySessionId: { "core": "13:00", "late": "17:00" } },
 };
 
 const NASDAQ_2026_EARLY_CLOSES: Readonly<Record<string, EarlyClose>> = {
@@ -86,27 +90,49 @@ const NASDAQ_2026_EARLY_CLOSES: Readonly<Record<string, EarlyClose>> = {
 };
 
 const NYSE_ARCA_SOURCE = "https://www.nyse.com/trade/hours-calendars";
+const NYSE_ARCA_EXTENDED_HOURS_FAQ = "https://www.nyse.com/publicdocs/nyse/NYSE_Extended_Hours_Trading_FAQ.pdf";
+const NYSE_ARCA_REGULATORY_MEMO = "https://www.nyse.com/publicdocs/nyse/markets/nyse-arca/rule-interpretations/2026/Extended_Hours_Trading_(Arca_Equities)_(11.10.2026).pdf";
 const NASDAQ_SOURCE = "https://www.nasdaq.com/market-activity/stock-market-holiday-schedule";
 const NASDAQ_HOLIDAY_ALERT_SOURCE = "https://www.nasdaq.com/holiday-trading-hours";
 
 export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCalendar[] = [
   {
-    calendarId: "nyse-arca-equities-us-2026",
+    calendarId: "nyse-arca-equities-us-2026-pre-overnight",
     venueId: "ARCX",
     name: "NYSE Arca Equities",
     timeZone: "America/New_York",
     effectiveFrom: "2026-01-01",
-    effectiveThrough: "2026-12-31",
+    effectiveThrough: "2026-12-05",
     evidenceObservedOn: "2026-12-11",
-    sourceUrls: [NYSE_ARCA_SOURCE],
+    sourceUrls: [NYSE_ARCA_SOURCE, NYSE_ARCA_EXTENDED_HOURS_FAQ],
     weeklySessions: [
-      { id: "overnight", label: "Overnight", kind: "overnight", start: "21:00", end: "04:00", startDays: [0, 1, 2, 3, 4] },
       { id: "early", label: "Early trading", kind: "extended", start: "04:00", end: "09:30", startDays: [1, 2, 3, 4, 5] },
       { id: "core", label: "Core trading", kind: "regular", start: "09:30", end: "16:00", startDays: [1, 2, 3, 4, 5] },
       { id: "late", label: "Late trading", kind: "extended", start: "16:00", end: "20:00", startDays: [1, 2, 3, 4, 5] },
     ],
     holidays: NYSE_HOLIDAYS_2026,
-    earlyCloses: NYSE_ARCA_2026_EARLY_CLOSES,
+    earlyCloses: NYSE_ARCA_PRELAUNCH_EARLY_CLOSES,
+    overnightEndingOnHoliday: "closed",
+    sessionOnHoliday: { regular: "closed", extended: "closed", overnight: "closed", maintenance: "closed" },
+  },
+  {
+    calendarId: "nyse-arca-equities-us-2026-overnight-launch",
+    venueId: "ARCX",
+    name: "NYSE Arca Equities",
+    timeZone: "America/New_York",
+    effectiveFrom: "2026-12-06",
+    effectiveThrough: "2026-12-31",
+    evidenceObservedOn: "2026-12-11",
+    sourceUrls: [NYSE_ARCA_SOURCE, NYSE_ARCA_EXTENDED_HOURS_FAQ, NYSE_ARCA_REGULATORY_MEMO],
+    weeklySessions: [
+      { id: "overnight", label: "Overnight", kind: "overnight", start: "21:00", end: "04:00", startDays: [0, 1, 2, 3, 4] },
+      { id: "early", label: "Early trading", kind: "extended", start: "04:00", end: "09:30", startDays: [1, 2, 3, 4, 5] },
+      { id: "core", label: "Core trading", kind: "regular", start: "09:30", end: "16:00", startDays: [1, 2, 3, 4, 5] },
+      { id: "late", label: "Late trading", kind: "extended", start: "16:00", end: "20:00", startDays: [1, 2, 3, 4, 5] },
+      { id: "system-maintenance", label: "System maintenance", kind: "maintenance", start: "20:00", end: "21:00", startDays: [1, 2, 3, 4] },
+    ],
+    holidays: NYSE_HOLIDAYS_2026,
+    earlyCloses: NYSE_ARCA_POSTLAUNCH_EARLY_CLOSES,
     overnightEndingOnHoliday: "closed",
     sessionOnHoliday: { regular: "closed", extended: "closed", overnight: "open", maintenance: "closed" },
   },
@@ -131,7 +157,11 @@ export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCale
   },
 ];
 
-const calendarByVenue = new Map(SUPPORTED_MARKET_SESSION_CALENDARS.map(calendar => [calendar.venueId, calendar]));
+const calendarsByVenue = SUPPORTED_MARKET_SESSION_CALENDARS.reduce((calendars, calendar) => {
+  const venueCalendars = calendars.get(calendar.venueId) ?? [];
+  calendars.set(calendar.venueId, [...venueCalendars, calendar]);
+  return calendars;
+}, new Map<string, VenueMarketSessionCalendar[]>());
 const partsFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function localParts(at: Date, timeZone: string) {
@@ -191,17 +221,31 @@ function weekdayForDate(date: string): number {
   return new Date(Date.UTC(year, month - 1, day, 12)).getUTCDay();
 }
 
-function sessionMatches(session: WeeklySession, date: string, minute: number) {
-  const start = minuteOfDay(session.start), end = minuteOfDay(session.end);
-  if (start === end) throw new Error(`Market session ${session.id} has a zero-length window.`);
-  const overnight = end < start;
-  const startsOn = overnight && minute < end ? addCalendarDays(date, -1) : date;
+function sessionMatches(calendar: VenueMarketSessionCalendar, session: WeeklySession, date: string, minute: number) {
+  const scheduledStart = minuteOfDay(session.start), scheduledEnd = minuteOfDay(session.end);
+  if (scheduledStart === scheduledEnd) throw new Error(`Market session ${session.id} has a zero-length window.`);
+  const overnight = scheduledEnd < scheduledStart;
+  const startsOn = overnight && minute < scheduledEnd ? addCalendarDays(date, -1) : date;
   const weekday = weekdayForDate(startsOn);
   if (!session.startDays.includes(weekday)) return null;
-  if (overnight ? minute < end || minute >= start : minute >= start && minute < end) {
+  const earlyClose = calendar.earlyCloses[startsOn];
+  const start = earlyClose?.startBySessionId?.[session.id]
+    ? minuteOfDay(earlyClose.startBySessionId[session.id])
+    : scheduledStart;
+  const end = earlyClose?.endBySessionId[session.id]
+    ? minuteOfDay(earlyClose.endBySessionId[session.id])
+    : scheduledEnd;
+  if (end < start ? minute < end || minute >= start : minute >= start && minute < end) {
     return { startsOn, endsOn: overnight ? addCalendarDays(startsOn, 1) : startsOn };
   }
   return null;
+}
+
+function calendarForVenueDate(venueId: string, date: string): VenueMarketSessionCalendar | null {
+  const calendars = calendarsByVenue.get(venueId);
+  if (!calendars?.length) return null;
+  return calendars.find(calendar => withinEffectiveDates(calendar, date))
+    ?? (date < calendars[0].effectiveFrom ? calendars[0] : calendars[calendars.length - 1]);
 }
 
 function statusForHoliday(calendar: VenueMarketSessionCalendar, kind: VenueSessionKind): VenueSessionStatus {
@@ -216,7 +260,7 @@ export function evaluateCalendarSession(calendar: VenueMarketSessionCalendar, at
   if (!withinEffectiveDates(calendar, local.date)) return { ...base, reason: "outside-effective-dates" };
 
   for (const session of calendar.weeklySessions) {
-    const range = sessionMatches(session, local.date, local.minute);
+    const range = sessionMatches(calendar, session, local.date, local.minute);
     if (!range) continue;
     if (!withinEffectiveDates(calendar, range.startsOn) || !withinEffectiveDates(calendar, range.endsOn)) {
       return { ...base, reason: "outside-effective-dates" };
@@ -230,20 +274,11 @@ export function evaluateCalendarSession(calendar: VenueMarketSessionCalendar, at
     else if (startHoliday) specialStatus = statusForHoliday(calendar, session.kind);
 
     const earlyClose = calendar.earlyCloses[range.startsOn];
-    const endMinute = earlyClose?.endBySessionId[session.id]
-      ? minuteOfDay(earlyClose.endBySessionId[session.id])
-      : minuteOfDay(session.end);
-    const startMinute = minuteOfDay(session.start);
-    const activeByEarlyClose = startMinute < endMinute
-      ? local.minute >= startMinute && local.minute < endMinute
-      : local.minute >= startMinute || local.minute < endMinute;
-
     if (specialStatus === "closed") continue;
     if (specialStatus === "unknown") return { ...base, reason: "hours-unverified" };
     if (earlyClose?.unknownRemainderFrom && local.minute >= minuteOfDay(earlyClose.unknownRemainderFrom) && session.kind !== "regular") {
       return { ...base, reason: "hours-unverified" };
     }
-    if (!activeByEarlyClose) continue;
 
     return {
       ...base,
@@ -272,11 +307,19 @@ export function evaluateCalendarSession(calendar: VenueMarketSessionCalendar, at
 }
 
 export function evaluateVenueMarketSession(venueId: string, at: Date): VenueSessionEvaluation {
-  const calendar = calendarByVenue.get(venueId) ?? null;
+  const calendars = calendarsByVenue.get(venueId);
+  const calendar = calendars?.at(-1) ?? null;
   if (!calendar) return { ...resultBase(null, at), reason: "unsupported-venue" };
-  return evaluateCalendarSession(calendar, at);
+  if (!Number.isFinite(at.getTime())) return evaluateCalendarSession(calendar, at);
+  const local = localParts(at, calendar.timeZone);
+  const effectiveCalendar = calendarForVenueDate(venueId, local.date) ?? calendar;
+  return evaluateCalendarSession(effectiveCalendar, at);
 }
 
-export function getVenueMarketSessionCalendar(venueId: string): VenueMarketSessionCalendar | null {
-  return calendarByVenue.get(venueId) ?? null;
+export function getVenueMarketSessionCalendar(venueId: string, at?: Date): VenueMarketSessionCalendar | null {
+  const calendars = calendarsByVenue.get(venueId);
+  if (!calendars?.length) return null;
+  if (!at || !Number.isFinite(at.getTime())) return calendars.at(-1) ?? null;
+  const local = localParts(at, calendars[0].timeZone);
+  return calendarForVenueDate(venueId, local.date);
 }
