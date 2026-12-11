@@ -76,7 +76,7 @@ test("SEC period and instant facts select the latest values filed by the as-of d
   };
   globalThis.fetch = async url => {
     if (String(url).includes("company_tickers.json")) return Response.json({ row: { cik_str: 1, ticker: "FIX", title: "Fixture Corp" } });
-    if (String(url).includes("/submissions/")) return Response.json({ name: "Fixture Corp" });
+    if (String(url).includes("/submissions/")) return Response.json({ cik: "0000000001", name: "Fixture Corp", exchanges: ["Nasdaq"] });
     if (String(url).includes("/companyfacts/")) return Response.json(companyfacts);
     throw new Error(`unexpected fetch ${url}`);
   };
@@ -92,6 +92,12 @@ test("SEC period and instant facts select the latest values filed by the as-of d
   assert.equal(result.asOf, "2025-06-01T12:00:00.000Z");
   assert.deepEqual(result.limitations, ["For historical as-of research, SEC facts filed on the as-of date are excluded because filing times are unavailable."]);
   assert.notEqual(result.retrievedAt, result.asOf, "retrieval provenance records actual response processing time");
+  assert.equal(result.exchange, "Nasdaq");
+  assert.equal(result.cik, "0000000001", "SEC comparisons accept zero-padded registrant CIK values");
+  assert.equal(result.exchangeRecordCount, 1);
+  assert.equal(result.issuerRecordMatchCount, 1);
+  assert.equal(result.issuerIdentityVerified, true);
+  assert.equal(result.exchangeEffectiveAt, null, "the SEC exchange field has no separately sourced effective date");
 
   companyfacts.facts["us-gaap"].RevenueFromContractWithCustomerExcludingAssessedTax.units.USD.push(
     { val: 999, start: "2025-01-01", end: "2025-03-31", filed: "2025-06-01", form: "10-Q" },
@@ -106,4 +112,31 @@ test("SEC period and instant facts select the latest values filed by the as-of d
   const revisedAnnual = comparative.financials.annual.find(period => period.periodEnd === "2024-09-30");
   assert.equal(revisedAnnual?.revenue, 450, "as-of value uses the latest comparative fact available by the requested date");
   assert.equal(revisedAnnual?.period, "FY 2025", "fiscal identity remains tied to the earliest eligible filing for the reported interval");
+});
+
+test("SEC issuer resolution requires one exact ticker row and matching registrant CIKs", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  globalThis.fetch = async url => {
+    if (String(url).includes("company_tickers.json")) return Response.json({ first: { cik_str: 1, ticker: "FIX", title: "Fixture Corp" }, second: { cik_str: 2, ticker: "FIX", title: "Other Fixture Corp" } });
+    throw new Error(`unexpected fetch before duplicate ticker rejection: ${url}`);
+  };
+  await assert.rejects(getSecCompanyResearch("FIX", null, { includeAnalystTargets: false }), /registrant records.*ambiguous/);
+
+  globalThis.fetch = async url => {
+    if (String(url).includes("company_tickers.json")) return Response.json({ first: { cik_str: 1, ticker: "FIX", title: "Fixture Corp" } });
+    if (String(url).includes("/submissions/")) return Response.json({ cik: "0000000002", name: "Other Fixture Corp", exchanges: ["Nasdaq"] });
+    if (String(url).includes("/companyfacts/")) return Response.json({ cik: 1, entityName: "Fixture Corp", facts: {} });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  await assert.rejects(getSecCompanyResearch("FIX", null, { includeAnalystTargets: false }), /did not resolve to one issuer/);
+
+  globalThis.fetch = async url => {
+    if (String(url).includes("company_tickers.json")) return Response.json({ first: { cik_str: 1, ticker: "FIX", title: "Fixture Corp" } });
+    if (String(url).includes("/submissions/")) return Response.json({ cik: "0000000001", name: "Fixture Corp", exchanges: ["Nasdaq"] });
+    if (String(url).includes("/companyfacts/")) return Response.json({ cik: 2, entityName: "Other Fixture Corp", facts: {} });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  await assert.rejects(getSecCompanyResearch("FIX", null, { includeAnalystTargets: false }), /did not resolve to one issuer/);
 });
