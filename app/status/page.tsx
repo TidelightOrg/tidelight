@@ -34,6 +34,16 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
     const state = samples.some(snapshot => snapshot.overall === "degraded") ? "degraded" : samples.length ? "operational" : "unknown";
     return { key, state, count: samples.length };
   });
+  const recordedDays = days.filter(day => day.count > 0);
+  const formatHistoryDate = (key: string) => new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${key}T00:00:00.000Z`));
+  const historyRange = recordedDays.length
+    ? `${formatHistoryDate(recordedDays[0].key)}–${formatHistoryDate(recordedDays[recordedDays.length - 1].key)}`
+    : null;
+  const historyLabel = !status.history.available
+    ? "90-day history is unavailable"
+    : recordedDays.length
+      ? `Daily status across 90 UTC dates; saved checks appear on ${recordedDays.length} dates${historyRange ? `, from ${historyRange}` : ""}.`
+      : "90-day history has no saved checks";
   const serviceChecks = new Map<string, { total: number; operational: number; days: Map<string, { count: number; degraded: boolean }> }>();
   for (const snapshot of status.history.snapshots) {
     const key = snapshot.sampledAt.slice(0, 10);
@@ -93,11 +103,16 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
       </div>
       <section className="tic-status-history" aria-labelledby="history-title">
         <div className="tic-status-history-heading"><div><p className="tic-status-eyebrow">RECORDED CHECKS</p><h2 id="history-title">90-day status history</h2></div><Link href={incidentsPath}>Incident history ↗</Link></div>
-        <div className="tic-status-history-bars" role="img" aria-label={status.history.available ? "Daily status from scheduled checks over the last 90 days" : "90-day history is unavailable"}>
+        <div className="tic-status-history-bars" role="img" aria-label={historyLabel}>
           {days.map(day => <span key={day.key} className={day.state} title={day.key + ": " + (day.count ? day.count + " recorded checks, " + day.state : "no recorded checks")} />)}
         </div>
-        <div className="tic-status-history-legend"><span><i className="operational" />Operational</span><span><i className="degraded" />Degraded</span><span><i className="unknown" />No data</span><span>90 days</span></div>
-        <p>{status.history.available ? status.history.snapshots.length ? "Each mark summarizes scheduled checks recorded for that UTC day. Missing marks mean no check was recorded." : "Scheduled history has not started recording yet. The timeline will fill as checks are saved every 15 minutes." : "The scheduled history store is currently unavailable. Live checks above are unaffected."}</p>
+        <div className="tic-status-history-axis" aria-hidden="true"><span>{formatHistoryDate(days[0].key)} UTC</span><span>Today · {formatHistoryDate(days[days.length - 1].key)} UTC</span></div>
+        <div className="tic-status-history-legend"><span><i className="operational" />Operational</span><span><i className="degraded" />Degraded</span><span><i className="unknown" />No data</span><span>90-day window</span></div>
+        <p>{status.history.available
+          ? recordedDays.length
+            ? `Saved checks appear on ${recordedDays.length} of 90 dates (${historyRange} UTC). Dates marked “No data” have no saved checks.`
+            : "No scheduled checks are saved in this 90-day window yet. The timeline will fill as checks are recorded."
+          : "Scheduled history is temporarily unavailable. Live checks above are unaffected."}</p>
       </section>
       <div className="tic-status-groups" aria-label="Tidelight services">
         {status.groups.map(group => {
