@@ -47,11 +47,6 @@ function hasDocumentedPayload(endpoint: StockOptionsEndpoint, data: unknown): "e
   return "present";
 }
 
-/**
- * Classifies only whether a documented read-only Stock+ response is safe to
- * review. It never returns provider rows or enables display; product mapping,
- * entitlement, data rights, and live payload shape still require verification.
- */
 export function assessStockOptionsResponse(
   endpoint: StockOptionsEndpoint,
   envelope: unknown,
