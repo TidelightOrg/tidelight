@@ -1,0 +1,16 @@
+{
+  "endpoint": "https://api.bitget.com/api/v3/reality/market/states",
+  "code": "00000",
+  "msg": "success",
+  "requestTime": 1796986206060,
+  "data": {
+    "market": "US",
+    "daylightType": "standard",
+    "stateList": [
+      { "state": "pre_market", "timeZone": "ET", "startTime": "04:00", "endTime": "09:30" },
+      { "state": "regular", "timeZone": "ET", "startTime": "09:30", "endTime": "16:00" },
+      { "state": "after_hours", "timeZone": "ET", "startTime": "16:00", "endTime": "20:00" },
+      { "state": "overnight", "timeZone": "ET", "startTime": "20:00", "endTime": "04:00" }
+    ]
+  }
+}
