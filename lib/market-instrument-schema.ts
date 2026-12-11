@@ -86,7 +86,25 @@ function cleanIdentityPart(value: string | null): string {
   return value?.trim() ?? "";
 }
 
+function isWellFormedUnicode(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const codeUnit = value.charCodeAt(index);
+    if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
+      const nextCodeUnit = value.charCodeAt(index + 1);
+      if (!(nextCodeUnit >= 0xdc00 && nextCodeUnit <= 0xdfff)) return false;
+      index += 1;
+    } else if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function buildMarketInstrumentId(parts: MarketInstrumentIdentityParts): string {
+  const identityParts = [parts.providerId, parts.venueId ?? "", parts.venueProductId ?? "", parts.nativeInstrumentId];
+  if (identityParts.some((part) => !isWellFormedUnicode(part))) {
+    throw new Error("Market instrument identity fields must contain well-formed Unicode.");
+  }
   const providerId = cleanIdentityPart(parts.providerId).toLowerCase();
   const nativeInstrumentId = cleanIdentityPart(parts.nativeInstrumentId);
   if (!providerId || !nativeInstrumentId) throw new Error("A market instrument needs a provider and native instrument ID.");
@@ -146,6 +164,7 @@ export function isMarketInstrumentDescriptorV1(value: unknown): value is MarketI
   if (typeof candidate.providerId !== "string" || !candidate.providerId.trim()) return false;
   if (!isNullableNonEmptyString(candidate.venueId) || !isNullableNonEmptyString(candidate.venueProductId)) return false;
   if (typeof candidate.nativeInstrumentId !== "string" || !candidate.nativeInstrumentId.trim()) return false;
+  if (![candidate.providerId, candidate.venueId ?? "", candidate.venueProductId ?? "", candidate.nativeInstrumentId].every(isWellFormedUnicode)) return false;
   if (candidate.id !== buildMarketInstrumentId({
     providerId: candidate.providerId,
     venueId: candidate.venueId,
@@ -188,6 +207,6 @@ export function isMarketInstrumentDescriptorV1(value: unknown): value is MarketI
       && (item.effectiveAt === null || isTimestamp(item.effectiveAt))
       && (item.publisher === undefined || item.publisher === null || typeof item.publisher === "string")
       && (item.recordId === undefined || item.recordId === null || typeof item.recordId === "string")
-      && (item.contentDigest === undefined || item.contentDigest === null || /^[a-f0-9]{64}$/i.test(item.contentDigest));
+      && (item.contentDigest === undefined || item.contentDigest === null || (typeof item.contentDigest === "string" && /^[a-f0-9]{64}$/i.test(item.contentDigest)));
   });
 }

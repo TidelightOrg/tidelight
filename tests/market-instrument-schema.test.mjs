@@ -85,6 +85,26 @@ test("source clocks stay distinct and effective times are never invented", () =>
   assert.equal(isMarketInstrumentDescriptorV1(descriptor({ evidence: [{ ...evidence, sourceUrl: "http://example.test" }] })), false);
 });
 
+test("evidence digests must be strings with 64 hexadecimal characters", () => {
+  assert.equal(isMarketInstrumentDescriptorV1(descriptor({ evidence: [{ ...evidence, contentDigest: "b".repeat(64) }] })), true);
+  assert.equal(isMarketInstrumentDescriptorV1(descriptor({ evidence: [{ ...evidence, contentDigest: ["a".repeat(64)] }] })), false);
+  assert.equal(isMarketInstrumentDescriptorV1(descriptor({ evidence: [{ ...evidence, contentDigest: { toString: () => "a".repeat(64) } }] })), false);
+});
+
+test("malformed UTF-16 identities fail closed without throwing during validation", () => {
+  assert.throws(
+    () => buildMarketInstrumentId({ providerId: "provider", venueId: null, venueProductId: null, nativeInstrumentId: "NVDA\ud800" }),
+    /well-formed Unicode/,
+  );
+  assert.throws(
+    () => buildMarketInstrumentId({ providerId: "provider\udc00", venueId: null, venueProductId: null, nativeInstrumentId: "NVDA" }),
+    /well-formed Unicode/,
+  );
+  const malformedDescriptor = { ...descriptor(), nativeInstrumentId: "NVDA\ud800" };
+  assert.doesNotThrow(() => isMarketInstrumentDescriptorV1(malformedDescriptor));
+  assert.equal(isMarketInstrumentDescriptorV1(malformedDescriptor), false);
+});
+
 test("unknown contract details remain explicit and risk flags are constrained", () => {
   assert.equal(isMarketInstrumentDescriptorV1(descriptor({ contract: { multiplier: null, settlementType: "unknown", expiryDate: null, strikePrice: null, optionType: null, maxLeverage: null, isInverse: null } })), true);
   assert.equal(isMarketInstrumentDescriptorV1(descriptor({ contract: { multiplier: null, settlementType: "unknown", expiryDate: "2026-02-31", strikePrice: null, optionType: null, maxLeverage: null, isInverse: null } })), false);
