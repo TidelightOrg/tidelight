@@ -24,6 +24,21 @@ test("fixture-only venue liquidity comparison calculates spread, banded depth, a
   assert.equal(result.left.metrics.bidLevelsUsed, 2);
 });
 
+test("fractional book levels that sum to the target quantity remain fully fillable", () => {
+  const fractionalBook = {
+    ...syntheticBookA,
+    bids: Array.from({ length: 10 }, (_, index) => ({ price: 99.9 - index * 0.01, quantity: 0.1 })),
+    asks: Array.from({ length: 10 }, (_, index) => ({ price: 100.1 + index * 0.01, quantity: 0.1 })),
+  };
+  const result = compareVenueLiquidity({ ...common, targetBaseQuantity: 1, left: fractionalBook, right: syntheticBookB });
+  assert.equal(result.status, "available");
+  if (result.status !== "available") return;
+  assert.ok(Number.isFinite(result.left.metrics.buySlippageBps));
+  assert.ok(Number.isFinite(result.left.metrics.sellSlippageBps));
+  assert.equal(result.left.metrics.askLevelsUsed, 10);
+  assert.equal(result.left.metrics.bidLevelsUsed, 10);
+});
+
 test("unavailable liquidity comparisons name the blocker instead of manufacturing metrics", () => {
   const unapproved = compareVenueLiquidity({
     ...common,

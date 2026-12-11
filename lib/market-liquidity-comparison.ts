@@ -43,6 +43,7 @@ export type VenueLiquidityComparison =
     };
 
 export const MAX_ORDER_BOOK_LEVELS = 100;
+const SLIPPAGE_FILL_RELATIVE_TOLERANCE = 1e-12;
 
 export function compareVenueLiquidity(input: {
   left: VenueOrderBookObservation;
@@ -139,13 +140,18 @@ function estimateSlippage(levels: OrderBookLevel[], side: "buy" | "sell", target
   let totalQuote = 0;
   let filledBase = 0;
   let levelsUsed = 0;
+  const fillTolerance = targetBaseQuantity * SLIPPAGE_FILL_RELATIVE_TOLERANCE;
   for (const level of levels) {
-    if (remaining <= 0) break;
+    if (remaining <= fillTolerance) break;
     const quantity = Math.min(remaining, level.quantity);
     totalQuote += quantity * level.price;
     filledBase += quantity;
     remaining -= quantity;
     levelsUsed += 1;
+  }
+  if (remaining <= fillTolerance && filledBase > 0) {
+    remaining = 0;
+    filledBase = targetBaseQuantity;
   }
   if (remaining > 0 || filledBase <= 0) return { slippageBps: null, levelsUsed };
   const vwap = totalQuote / filledBase;
