@@ -1,0 +1,470 @@
+import {
+  buildMarketInstrumentId,
+  isMarketInstrumentDescriptorV1,
+  type MarketAssetClass,
+  type MarketInstrumentDescriptorV1,
+  type MarketInstrumentRiskFlag,
+} from "./market-instrument-schema.ts";
+
+const API = "https://api.bitget.com/api/v3";
+const API_DOCS = "https://www.bitget.com/docs/catalog/market/market-data";
+const REALITY_DOCS = "https://www.bitget.com/docs/catalog/reality/market-data";
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
+const MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+const FUTURE_SKEW_MS = 5 * 60 * 1000;
+
+type InstrumentType = MarketInstrumentDescriptorV1["instrumentType"];
+type AssetClass = MarketAssetClass;
+type RiskFlag = MarketInstrumentRiskFlag;
+
+export type BitgetCatalogDescriptor = MarketInstrumentDescriptorV1;
+
+export type BitgetCatalogSourceRecord = {
+  category: string;
+  symbol: string;
+  baseCoin: string;
+  quoteCoin: string;
+  fullName: string | null;
+  instrumentType: string | null;
+  symbolType: string | null;
+  marketRegion: string | null;
+  isin: string | null;
+  isReality: string | null;
+  isRwa: string | null;
+  status: string | null;
+  type: string | null;
+  minLeverage: string | null;
+  maxLeverage: string | null;
+  launchTime: string | null;
+  underlyingCode: string | null;
+  underlyingExposure: { dailyTarget: string; direction: "long" | "inverse"; sourceUrl: string; publisher: string } | null;
+  rawProviderRecord: Record<string, unknown>;
+};
+
+export type BitgetCatalogFeedStatus = "available" | "stale" | "empty" | "rate_limited" | "unavailable";
+
+export type BitgetInstrumentCatalog = {
+  provider: "Bitget";
+  status: "available" | "partial" | "stale" | "empty" | "unavailable";
+  observedAt: string;
+  providerTimestamp: string | null;
+  staleAfterMs: number;
+  sourceStatus: { spot: BitgetCatalogFeedStatus; usdtFutures: BitgetCatalogFeedStatus; reality: BitgetCatalogFeedStatus };
+  sourceUrls: { instruments: string; realityStockInfo: string; docs: string; realityDocs: string };
+  coverage: {
+    total: number;
+    realityTokens: number;
+    stockTokens: number;
+    stockPerpetuals: number;
+    etfPerpetuals: number;
+    online: number;
+    leveraged: number;
+    inverse: number;
+  unclassified: number;
+    underlyingUnverified: number;
+    sectorUnavailable: number;
+  };
+  instruments: Array<{ instrument: BitgetCatalogDescriptor; sourceRecord: BitgetCatalogSourceRecord }>;
+  warnings: string[];
+};
+
+type BitgetApiEnvelope<T> = { code: string; msg?: string; requestTime?: number | string; data: T };
+type InstrumentRow = {
+  [key: string]: unknown;
+  category?: unknown;
+  symbol?: unknown;
+  baseCoin?: unknown;
+  quoteCoin?: unknown;
+  fullName?: unknown;
+  instrumentType?: unknown;
+  symbolType?: unknown;
+  marketRegion?: unknown;
+  isin?: unknown;
+  isReality?: unknown;
+  isRwa?: unknown;
+  status?: unknown;
+  type?: unknown;
+  minLeverage?: unknown;
+  maxLeverage?: unknown;
+  launchTime?: unknown;
+};
+type RealityStockInfo = { symbol?: unknown; code?: unknown };
+type FeedValue<T> = { rows: T[]; providerTimestamp: number | null; observedAt: number };
+type CacheState = { spot?: FeedValue<InstrumentRow>; futures?: FeedValue<InstrumentRow>; reality?: FeedValue<RealityStockInfo> };
+
+const lastGood: CacheState = {};
+let moduleCache: { value: BitgetInstrumentCatalog; expiresAt: number } | null = null;
+
+const verifiedEtfExposureByIsin: Record<string, { dailyTarget: string; direction: "long" | "inverse"; sourceUrl: string; publisher: string }> = {
+  "US38747R8271": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://graniteshares.com/etfs/nvdl/", publisher: "GraniteShares" },
+  "US25460G2865": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/product/daily-tsla-bull-and-bear-leveraged-single-stock-etfs", publisher: "Direxion" },
+  "US25461A8412": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/product/daily-googl-bull-and-bear-leveraged-single-stock-etfs", publisher: "Direxion" },
+  "US25461A8586": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
+  "US25461A8099": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
+  "US25461A8743": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
+  "US25461A8669": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
+  "US25461H3259": { dailyTarget: "3x daily", direction: "inverse", sourceUrl: "https://www.direxion.com/product/daily-small-cap-bull-bear-3x-etfs", publisher: "Direxion" },
+};
+
+export function resetBitgetInstrumentCatalogCache(): void {
+  delete lastGood.spot;
+  delete lastGood.futures;
+  delete lastGood.reality;
+  moduleCache = null;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+
+function upper(value: unknown): string | null {
+  return text(value)?.toUpperCase() ?? null;
+}
+
+function parseTimestamp(value: unknown): number | null {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const numeric = Number(value);
+  return Number.isSafeInteger(numeric) && numeric > 0 && Number.isFinite(new Date(numeric).getTime()) ? numeric : null;
+}
+
+function iso(value: number | null): string | null {
+  return value === null ? null : new Date(value).toISOString();
+}
+
+function validIsin(value: unknown): string | null {
+  const isin = upper(value);
+  return isin && /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin) ? isin : null;
+}
+
+class BitgetCatalogError extends Error {
+  readonly feedStatus: BitgetCatalogFeedStatus;
+
+  constructor(message: string, feedStatus: BitgetCatalogFeedStatus) {
+    super(message);
+    this.feedStatus = feedStatus;
+  }
+}
+
+async function fetchEnvelope<T>(path: string, fetcher: typeof fetch): Promise<BitgetApiEnvelope<T>> {
+  let response: Response;
+  try {
+    response = await fetcher(`${API}${path}`, {
+      headers: { Accept: "application/json" },
+      next: { revalidate: CACHE_TTL_MS / 1000 },
+      signal: AbortSignal.timeout(12_000),
+    });
+  } catch {
+    throw new BitgetCatalogError("Bitget catalog request failed before a response was received.", "unavailable");
+  }
+  if (response.status === 429) throw new BitgetCatalogError("Bitget catalog endpoint rate limited the request.", "rate_limited");
+  if (!response.ok) throw new BitgetCatalogError(`Bitget catalog endpoint returned HTTP ${response.status}.`, "unavailable");
+  let body: BitgetApiEnvelope<T>;
+  try {
+    body = await response.json() as BitgetApiEnvelope<T>;
+  } catch {
+    throw new BitgetCatalogError("Bitget catalog endpoint returned invalid JSON.", "unavailable");
+  }
+  if (!body || body.code !== "00000" || !Array.isArray(body.data)) {
+    const code = text(body?.code) ?? "invalid";
+    const status = code === "429" || code === "30005" ? "rate_limited" : "unavailable";
+    throw new BitgetCatalogError(`Bitget catalog response ${code} was not a successful data array.`, status);
+  }
+  return body;
+}
+
+async function loadFeed<T>(path: string, fetcher: typeof fetch, now: number): Promise<FeedValue<T>> {
+  const body = await fetchEnvelope<T[]>(path, fetcher);
+  const providerTimestamp = parseTimestamp(body.requestTime);
+  return { rows: body.data, providerTimestamp, observedAt: now };
+}
+
+function feedAgeStatus<T>(value: FeedValue<T> | undefined, now: number): BitgetCatalogFeedStatus {
+  if (!value) return "unavailable";
+  if (!value.rows.length) return "empty";
+  if (value.providerTimestamp === null || value.providerTimestamp > now + FUTURE_SKEW_MS || now - value.providerTimestamp > STALE_AFTER_MS) return "stale";
+  return "available";
+}
+
+function withinStaleLimit<T>(value: FeedValue<T>, now: number): boolean {
+  const timestamp = value.providerTimestamp ?? value.observedAt;
+  return timestamp <= now + FUTURE_SKEW_MS && now - timestamp <= MAX_STALE_MS;
+}
+
+function preserveOrLoad<T>(fresh: FeedValue<T> | null, cached: FeedValue<T> | undefined, now: number, error: unknown): { value?: FeedValue<T>; status: BitgetCatalogFeedStatus; warning?: string } {
+  if (fresh && fresh.rows.length > 0) {
+    const status = feedAgeStatus(fresh, now);
+    if (status === "available") return { value: fresh, status };
+    if (!withinStaleLimit(fresh, now)) {
+      if (cached && withinStaleLimit(cached, now)) return { value: cached, status: "stale", warning: "Bitget returned a catalog older than seven days; the newest prior observation is retained." };
+      return { status: "unavailable", warning: "Bitget returned a catalog older than seven days; no stale instruments are shown." };
+    }
+    if (!cached || !withinStaleLimit(cached, now)) return { value: fresh, status, warning: "Bitget catalog response is older than the six-hour freshness window." };
+    if (cached.providerTimestamp !== null && (fresh.providerTimestamp === null || cached.providerTimestamp > fresh.providerTimestamp)) return { value: cached, status: "stale", warning: "Bitget returned an older catalog snapshot; the newest prior observation is retained." };
+    return { value: fresh, status: "stale", warning: "Bitget catalog response is older than the six-hour freshness window." };
+  }
+  if (fresh && !fresh.rows.length) {
+    if (cached && withinStaleLimit(cached, now)) return { value: cached, status: "stale", warning: "Bitget returned an empty catalog; the prior non-empty observation is retained." };
+    return { status: "empty", warning: "Bitget returned an empty catalog feed." };
+  }
+  const feedStatus = error instanceof BitgetCatalogError ? error.feedStatus : "unavailable";
+  const message = error instanceof Error ? error.message : "Bitget catalog request failed.";
+  if (cached && withinStaleLimit(cached, now)) return { value: cached, status: "stale", warning: `${message} The prior catalog observation is retained.` };
+  return { status: feedStatus, warning: message };
+}
+
+function stockInfoMap(rows: RealityStockInfo[]): Map<string, RealityStockInfo> {
+  const map = new Map<string, RealityStockInfo>();
+  for (const row of rows) {
+    const symbol = upper(row?.symbol);
+    if (symbol) map.set(symbol, row);
+  }
+  return map;
+}
+
+function typeFor(row: InstrumentRow): InstrumentType {
+  const category = upper(row.category);
+  const instrumentType = text(row.instrumentType)?.toLowerCase();
+  const reality = text(row.isReality)?.toLowerCase();
+  const region = upper(row.marketRegion);
+  if (category === "SPOT" && instrumentType === "crypto") return "crypto_spot";
+  if (category === "USDT-FUTURES" && instrumentType === "crypto") return "crypto_perpetual";
+  if (category === "SPOT" && (instrumentType === "stock" || instrumentType === "etf") && reality === "yes") return "reality_token";
+  if (category === "SPOT" && (instrumentType === "stock" || instrumentType === "etf") && reality === "no") return "stock_token";
+  if (category === "USDT-FUTURES" && instrumentType === "stock" && region === "US" && text(row.type)?.toLowerCase() === "perpetual") return "us_stock_perpetual";
+  if (category === "USDT-FUTURES" && instrumentType === "etf" && region === "US" && text(row.type)?.toLowerCase() === "perpetual") return "us_etf_perpetual";
+  return "unknown";
+}
+
+function riskFlagsFor(instrumentType: InstrumentType, underlyingVerified: boolean, underlyingExposure: BitgetCatalogSourceRecord["underlyingExposure"], isPerpetual: boolean): RiskFlag[] {
+  const flags: RiskFlag[] = ["eligibility_unverified"];
+  if (instrumentType === "reality_token" || instrumentType === "stock_token") flags.push("tokenized");
+  if (isPerpetual || (underlyingExposure && underlyingExposure.dailyTarget !== "1x daily")) flags.push("leveraged");
+  if (underlyingExposure?.direction === "inverse") flags.push("inverse");
+  if (!underlyingVerified) flags.push("underlying_unverified");
+  return flags;
+}
+
+function evidenceUrl(category: string, symbol: string): string {
+  return `${API}/market/instruments?${new URLSearchParams({ category, symbol }).toString()}`;
+}
+
+function mapInstrument(row: InstrumentRow, info: RealityStockInfo | undefined, observedAt: number, providerTimestamp: number | null, realityObservedAt: number | null, realityProviderTimestamp: number | null): { instrument: BitgetCatalogDescriptor; sourceRecord: BitgetCatalogSourceRecord } | null {
+  const category = upper(row.category);
+  const symbol = text(row.symbol);
+  const baseCoin = text(row.baseCoin);
+  const quoteCoin = text(row.quoteCoin);
+  if (!category || !symbol || !baseCoin || !quoteCoin) return null;
+  const instrumentType = typeFor(row);
+  const rawInstrumentType = text(row.instrumentType)?.toLowerCase();
+  const stockOrEtf = rawInstrumentType === "stock" || rawInstrumentType === "etf";
+  const recognizedProduct = (category === "SPOT" && stockOrEtf)
+    || (category === "USDT-FUTURES" && stockOrEtf && text(row.type)?.toLowerCase() === "perpetual");
+  if (!recognizedProduct) return null;
+
+  const isin = validIsin(row.isin);
+  const realityBacked = instrumentType === "reality_token";
+  const realityCode = realityBacked ? text(info?.code)?.toUpperCase() ?? null : null;
+  const isPerpetual = category === "USDT-FUTURES" && text(row.type)?.toLowerCase() === "perpetual";
+  const underlyingSymbol = realityBacked ? realityCode : isPerpetual ? upper(baseCoin) : null;
+  const underlyingClass: AssetClass = rawInstrumentType === "etf" ? "etf" : "equity";
+  const underlying = isin && underlyingSymbol
+    ? { assetId: `isin:${isin}`, symbol: underlyingSymbol, assetClass: underlyingClass }
+    : null;
+  const underlierVerified = underlying !== null;
+  const providerTimestampIso = iso(providerTimestamp);
+  const observedAtIso = new Date(observedAt).toISOString();
+  const rawStatus = text(row.status);
+  const rawLeverage = text(row.maxLeverage);
+  const maxLeverage = rawLeverage && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(rawLeverage) ? rawLeverage : null;
+  const launchTime = parseTimestamp(row.launchTime);
+  const underlyingExposure = rawInstrumentType === "etf" && isPerpetual && isin ? verifiedEtfExposureByIsin[isin] ?? null : null;
+  const identity = { providerId: "bitget", venueId: "bitget", venueProductId: category, nativeInstrumentId: symbol };
+  let id: string;
+  try {
+    id = buildMarketInstrumentId(identity);
+  } catch {
+    return null;
+  }
+  const descriptor: BitgetCatalogDescriptor = {
+    schemaVersion: "tidelight.market-instrument/v1",
+    id,
+    instrumentType,
+    providerId: "bitget",
+    venueId: "bitget",
+    venueProductId: category,
+    nativeInstrumentId: symbol,
+    underlying,
+    quoteCurrency: quoteCoin,
+    settlementCurrency: category === "USDT-FUTURES" ? quoteCoin : null,
+    venueStatus: rawStatus,
+    contract: category === "USDT-FUTURES" ? {
+      multiplier: null,
+      settlementType: "cash",
+      expiryDate: null,
+      strikePrice: null,
+      optionType: null,
+      maxLeverage,
+      isInverse: null,
+    } : null,
+    riskFlags: riskFlagsFor(instrumentType, underlierVerified, underlyingExposure, isPerpetual),
+    sector: null,
+    evidence: [
+      {
+        kind: "catalog",
+        sourceUrl: evidenceUrl(category, symbol),
+        observedAt: observedAtIso,
+        providerTimestamp: providerTimestampIso,
+        effectiveAt: iso(launchTime),
+        publisher: "Bitget",
+        recordId: `${category}:${symbol}`,
+      },
+      ...(realityBacked && info ? [{
+        kind: "reference" as const,
+        sourceUrl: `${API}/reality/market/stock-info?${new URLSearchParams({ symbol }).toString()}`,
+        observedAt: realityObservedAt === null ? observedAtIso : new Date(realityObservedAt).toISOString(),
+        providerTimestamp: iso(realityProviderTimestamp),
+        effectiveAt: null,
+        publisher: "Bitget",
+        recordId: `reality-stock-info:${symbol}`,
+      }] : []),
+      ...(underlyingExposure ? [{
+        kind: "reference" as const,
+        sourceUrl: underlyingExposure.sourceUrl,
+        observedAt: observedAtIso,
+        providerTimestamp: null,
+        effectiveAt: null,
+        publisher: underlyingExposure.publisher,
+        recordId: `issuer-etf-risk:${isin}`,
+      }] : []),
+    ],
+  };
+  const sourceRecord: BitgetCatalogSourceRecord = {
+    category,
+    symbol,
+    baseCoin,
+    quoteCoin,
+    fullName: text(row.fullName),
+    instrumentType: text(row.instrumentType),
+    symbolType: text(row.symbolType),
+    marketRegion: text(row.marketRegion),
+    isin,
+    isReality: text(row.isReality),
+    isRwa: text(row.isRwa),
+    status: rawStatus,
+    type: text(row.type),
+    minLeverage: text(row.minLeverage),
+    maxLeverage: rawLeverage,
+    launchTime: text(row.launchTime),
+    underlyingCode: realityCode,
+    underlyingExposure,
+    rawProviderRecord: { ...row },
+  };
+  if (!isMarketInstrumentDescriptorV1(descriptor)) return null;
+  return { instrument: descriptor, sourceRecord };
+}
+
+function asFeedValue<T>(resolved: { value?: FeedValue<T>; status: BitgetCatalogFeedStatus; warning?: string }): FeedValue<T> | undefined {
+  return resolved.value;
+}
+
+function combineStatus(statuses: BitgetCatalogFeedStatus[], instrumentCount: number): BitgetInstrumentCatalog["status"] {
+  const instrumentStatuses = statuses.slice(0, 2);
+  if (instrumentCount === 0 && instrumentStatuses.every(status => status === "empty")) return "empty";
+  if (instrumentCount === 0 && instrumentStatuses.every(status => status === "unavailable" || status === "rate_limited" || status === "empty") && instrumentStatuses.some(status => status === "unavailable" || status === "rate_limited")) return "unavailable";
+  if (statuses.every(status => status === "available")) return "available";
+  if (statuses.every(status => status === "stale" || status === "empty")) return "stale";
+  return "partial";
+}
+
+export async function getBitgetInstrumentCatalog(options: { fetcher?: typeof fetch; now?: () => number; forceRefresh?: boolean } = {}): Promise<BitgetInstrumentCatalog> {
+  const fetcher = options.fetcher ?? fetch;
+  const now = options.now?.() ?? Date.now();
+  if (!options.forceRefresh && moduleCache && now < moduleCache.expiresAt) return moduleCache.value;
+
+  const spotPath = "/market/instruments?category=SPOT";
+  const futuresPath = "/market/instruments?category=USDT-FUTURES";
+  const realityPath = "/reality/market/stock-info";
+  const [spotResult, futuresResult, realityResult] = await Promise.allSettled([
+    loadFeed<InstrumentRow>(spotPath, fetcher, now),
+    loadFeed<InstrumentRow>(futuresPath, fetcher, now),
+    loadFeed<RealityStockInfo>(realityPath, fetcher, now),
+  ]);
+  const spotFresh = spotResult.status === "fulfilled" ? spotResult.value : null;
+  const futuresFresh = futuresResult.status === "fulfilled" ? futuresResult.value : null;
+  const realityFresh = realityResult.status === "fulfilled" ? realityResult.value : null;
+  const spot = preserveOrLoad(spotFresh, lastGood.spot, now, spotResult.status === "rejected" ? spotResult.reason : null);
+  const futures = preserveOrLoad(futuresFresh, lastGood.futures, now, futuresResult.status === "rejected" ? futuresResult.reason : null);
+  const reality = preserveOrLoad(realityFresh, lastGood.reality, now, realityResult.status === "rejected" ? realityResult.reason : null);
+
+  if (spot.value && (!lastGood.spot || spot.value.observedAt >= lastGood.spot.observedAt)) lastGood.spot = spot.value;
+  if (futures.value && (!lastGood.futures || futures.value.observedAt >= lastGood.futures.observedAt)) lastGood.futures = futures.value;
+  if (reality.value && (!lastGood.reality || reality.value.observedAt >= lastGood.reality.observedAt)) lastGood.reality = reality.value;
+  const spotValue = asFeedValue(spot);
+  const futuresValue = asFeedValue(futures);
+  const realityValue = asFeedValue(reality);
+  const stockInfoBySymbol = stockInfoMap(realityValue?.rows ?? []);
+  const sourceRecords = [
+    ...(spotValue?.rows ?? []),
+    ...(futuresValue?.rows ?? []),
+  ].filter((row): row is InstrumentRow => Boolean(row) && typeof row === "object");
+  const providerTimestamp = [spotValue?.providerTimestamp, futuresValue?.providerTimestamp, realityValue?.providerTimestamp]
+    .filter((value): value is number => value !== null && value !== undefined)
+    .sort((left, right) => right - left)[0] ?? null;
+  const instruments = sourceRecords
+    .map(row => {
+      const symbol = upper(row?.symbol);
+      const info = symbol ? stockInfoBySymbol.get(symbol) : undefined;
+      return mapInstrument(
+        row,
+        info,
+        upper(row.category) === "SPOT" ? spotValue?.observedAt ?? now : futuresValue?.observedAt ?? now,
+        upper(row.category) === "SPOT" ? spotValue?.providerTimestamp ?? null : futuresValue?.providerTimestamp ?? null,
+        realityValue?.observedAt ?? null,
+        realityValue?.providerTimestamp ?? null,
+      );
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((left, right) => {
+      const order = (type: InstrumentType) => type === "reality_token" ? 0 : type === "stock_token" ? 1 : type === "us_stock_perpetual" ? 2 : type === "us_etf_perpetual" ? 3 : 4;
+      return order(left.instrument.instrumentType) - order(right.instrument.instrumentType) || left.instrument.nativeInstrumentId.localeCompare(right.instrument.nativeInstrumentId);
+    });
+  const feedStatuses = [spot.status, futures.status, reality.status];
+  const warnings = [...new Set([spot.warning, futures.warning, reality.warning].filter((item): item is string => Boolean(item)))];
+  if (reality.status === "empty" || reality.status === "unavailable" || reality.status === "rate_limited") warnings.push("Reality identity lookup is unavailable; affected token underlyings remain unverified.");
+  const coverage = {
+    total: instruments.length,
+    realityTokens: instruments.filter(item => item.instrument.instrumentType === "reality_token").length,
+    stockTokens: instruments.filter(item => item.instrument.instrumentType === "stock_token").length,
+    stockPerpetuals: instruments.filter(item => item.instrument.instrumentType === "us_stock_perpetual").length,
+    etfPerpetuals: instruments.filter(item => item.instrument.instrumentType === "us_etf_perpetual").length,
+    online: instruments.filter(item => item.instrument.venueStatus?.toLowerCase() === "online").length,
+    leveraged: instruments.filter(item => item.instrument.riskFlags.includes("leveraged")).length,
+    inverse: instruments.filter(item => item.instrument.riskFlags.includes("inverse")).length,
+    unclassified: instruments.filter(item => item.instrument.instrumentType === "unknown").length,
+    underlyingUnverified: instruments.filter(item => item.instrument.underlying === null).length,
+    sectorUnavailable: instruments.filter(item => item.instrument.sector === null).length,
+  };
+  let status = combineStatus(feedStatuses, instruments.length);
+  if (status === "empty" && (spotResult.status === "rejected" || futuresResult.status === "rejected")) status = "unavailable";
+  const observedAt = Math.max(spotValue?.observedAt ?? 0, futuresValue?.observedAt ?? 0, realityValue?.observedAt ?? 0) || now;
+  const result: BitgetInstrumentCatalog = {
+    provider: "Bitget",
+    status,
+    observedAt: new Date(observedAt).toISOString(),
+    providerTimestamp: iso(providerTimestamp),
+    staleAfterMs: STALE_AFTER_MS,
+    sourceStatus: { spot: spot.status, usdtFutures: futures.status, reality: reality.status },
+    sourceUrls: {
+      instruments: `${API}/market/instruments`,
+      realityStockInfo: `${API}/reality/market/stock-info`,
+      docs: API_DOCS,
+      realityDocs: REALITY_DOCS,
+    },
+    coverage,
+    instruments,
+    warnings,
+  };
+  if (instruments.length > 0 && status !== "unavailable") moduleCache = { value: result, expiresAt: now + CACHE_TTL_MS };
+  return result;
+}

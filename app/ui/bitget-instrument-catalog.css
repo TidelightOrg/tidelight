@@ -1,0 +1,37 @@
+.bitget-catalog{margin:24px 0;padding:20px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);box-shadow:0 12px 32px color-mix(in srgb,var(--text) 4%,transparent)}
+.bitget-catalog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.bitget-catalog-head h2{margin:8px 0 0;color:var(--text);font:600 clamp(20px,2.2vw,28px)/1.15 var(--font);letter-spacing:-.035em}
+.bitget-catalog-head button,.bitget-catalog-more{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:600 10px var(--mono);cursor:pointer}
+.bitget-catalog-head button:disabled{opacity:.6;cursor:wait}
+.bitget-catalog-intro,.bitget-catalog-footnote{max-width:900px;margin:12px 0;color:var(--muted);font:11px/1.65 var(--font)}
+.bitget-catalog-status{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:15px 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:600 10px var(--mono)}
+.bitget-catalog-status small{color:var(--muted);font:9px var(--mono);text-align:right}
+.bitget-catalog-status.partial,.bitget-catalog-status.stale,.bitget-catalog-status.empty,.bitget-catalog-status.unavailable{border-color:color-mix(in srgb,var(--amber) 45%,var(--line));background:color-mix(in srgb,var(--amber) 7%,var(--bg))}
+.bitget-catalog-counts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:10px 0 15px}
+.bitget-catalog-counts>div{display:grid;gap:4px;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.bitget-catalog-counts b{color:var(--mint-2);font:600 17px var(--mono)}
+.bitget-catalog-counts span{color:var(--muted);font:9px var(--mono)}
+.bitget-catalog-search{display:grid;grid-template-columns:minmax(140px,.6fr) minmax(0,1.4fr);align-items:center;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.bitget-catalog-search>span,.bitget-catalog-details small{color:var(--faint);font:8px var(--mono);letter-spacing:.05em}
+.bitget-catalog-search input{width:100%;min-width:0;min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);font:11px var(--mono);outline:none}
+.bitget-catalog-search input:focus{border-color:var(--mint-2);box-shadow:0 0 0 3px color-mix(in srgb,var(--mint-2) 12%,transparent)}
+.bitget-catalog-list{display:grid;gap:8px}
+.bitget-catalog-row{padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--bg)}
+.bitget-catalog-row-main{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.bitget-catalog-row-main>div{display:grid;gap:4px;min-width:0}
+.bitget-catalog-row-main b{overflow-wrap:anywhere;color:var(--text);font:600 12px/1.4 var(--font)}
+.bitget-catalog-row-main small{overflow-wrap:anywhere;color:var(--muted);font:9px var(--mono)}
+.bitget-catalog-type{flex:0 0 auto;padding:5px 7px;border:1px solid color-mix(in srgb,var(--mint-2) 25%,var(--line));border-radius:20px;color:var(--mint-2);font:8px var(--mono)}
+.bitget-catalog-details{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:12px;margin-top:11px;padding-top:10px;border-top:1px solid var(--line)}
+.bitget-catalog-details>span{display:grid;align-content:start;gap:5px;min-width:0}
+.bitget-catalog-details b{overflow-wrap:anywhere;color:var(--muted);font:9px/1.4 var(--mono);font-weight:500}
+.bitget-catalog-risks{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.bitget-catalog-risks span{padding:5px 7px;border:1px solid color-mix(in srgb,var(--amber) 28%,var(--line));border-radius:20px;background:color-mix(in srgb,var(--amber) 6%,var(--bg));color:var(--text);font:8px var(--mono)}
+.bitget-catalog-row footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px;color:var(--faint);font:8px var(--mono)}
+.bitget-catalog-row footer a{color:var(--mint-2);text-decoration:none}
+.bitget-catalog-row footer a:hover{text-decoration:underline}
+.bitget-catalog-warning,.bitget-catalog-message{margin:10px 0;padding:12px;border:1px solid color-mix(in srgb,var(--amber) 38%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--amber) 6%,var(--panel));color:var(--text);font:10px/1.55 var(--font)}
+.bitget-catalog-more{display:flex;justify-content:center;align-items:center;gap:10px;width:100%;margin-top:10px}
+.bitget-catalog-more span{color:var(--muted);font-weight:400}
+.bitget-catalog-footnote{margin:12px 0 0;color:var(--faint);font-size:9px}
+@media(max-width:600px){.bitget-catalog{padding:14px;border-radius:13px}.bitget-catalog-head{align-items:stretch;flex-direction:column;gap:10px}.bitget-catalog-head button{align-self:flex-start}.bitget-catalog-status{align-items:flex-start;flex-direction:column}.bitget-catalog-status small{text-align:left;overflow-wrap:anywhere}.bitget-catalog-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.bitget-catalog-search{grid-template-columns:1fr;gap:7px}.bitget-catalog-details{grid-template-columns:1fr 1fr}.bitget-catalog-details>span:last-child{grid-column:1/-1}.bitget-catalog-row-main{flex-direction:column}.bitget-catalog-type{align-self:flex-start}}
