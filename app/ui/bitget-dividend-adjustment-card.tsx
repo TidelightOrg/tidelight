@@ -11,6 +11,8 @@ import styles from "./bitget-dividend-adjustment-card.module.css";
 
 const defaultNotices = [BITGET_META_DIVIDEND_NOTICE];
 
+type CardProps = { symbol: string; notices?: unknown[]; evaluationClockMs?: number };
+
 function subscribeClock(listener: () => void) {
   const timer = window.setInterval(listener, 30_000);
   return () => window.clearInterval(timer);
@@ -29,20 +31,15 @@ function exDateLabel(chinese: boolean): string {
   return chinese ? `${year}年${Number(month)}月${Number(day)}日` : `Dec ${Number(day)}, ${year}`;
 }
 
-export default function BitgetDividendAdjustmentCard({
-  symbol,
-  notices = defaultNotices,
-  evaluationClockMs,
-}: {
-  symbol: string;
-  notices?: unknown[];
-  evaluationClockMs?: number;
-}) {
+export default function BitgetDividendAdjustmentCard({ symbol, notices = defaultNotices, evaluationClockMs }: CardProps) {
+  if (symbol !== "METAUSDT") return null;
+  return <MetaDividendAdjustmentCard notices={notices} evaluationClockMs={evaluationClockMs} />;
+}
+
+function MetaDividendAdjustmentCard({ notices, evaluationClockMs }: { notices: unknown[]; evaluationClockMs?: number }) {
   const { language } = useLanguage();
   const chinese = language === "zh-CN";
   const clockMs = useSyncExternalStore<number | null>(subscribeClock, getClockSnapshot, getServerClockSnapshot);
-
-  if (symbol !== "METAUSDT") return null;
 
   const viewModel = clockMs === null && evaluationClockMs === undefined
     ? null

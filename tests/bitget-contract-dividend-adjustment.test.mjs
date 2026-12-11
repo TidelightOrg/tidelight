@@ -81,6 +81,7 @@ test("Bitget instrument requestTime is preserved; uncaptured SEC and issuer dige
 
 test("user-facing card labels the separate schedules, provisional terms, issuer row, and no-settlement boundary", async () => {
   const component = await readFile(new URL("../app/ui/bitget-dividend-adjustment-card.tsx", import.meta.url), "utf8");
+  const station = await readFile(new URL("../app/ui/futures-trading-station.tsx", import.meta.url), "utf8");
   const sourceModel = await readFile(new URL("../lib/bitget-contract-dividend-adjustment.ts", import.meta.url), "utf8");
   assert.doesNotMatch(sourceModel, /node:crypto/);
   assert.match(component, /Bitget processing start/);
@@ -94,6 +95,8 @@ test("user-facing card labels the separate schedules, provisional terms, issuer 
   assert.match(component, /not an account-specific settlement confirmation/);
   assert.match(component, /no observation recorded/);
   assert.match(component, /detailsAvailable && notice/);
+  assert.match(component, /symbol !== "METAUSDT"/);
+  assert.match(station, /<DiscoveredPerpetualContext key=\{symbol\} symbol=\{symbol\} \/>\s*<BitgetDividendAdjustmentCard symbol=\{symbol\} \/>/);
   assert.doesNotMatch(component, /settlement complete|settled successfully/i);
   assert.doesNotMatch(component, /fetch\(/);
   const docs = await readFile(new URL("../docs/corporate-actions-readiness.md", import.meta.url), "utf8");

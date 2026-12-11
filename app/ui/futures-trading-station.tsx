@@ -15,6 +15,7 @@ import { describeMarketQuoteFreshness, FUTURES_LIVE_QUOTE_MAX_AGE_MS, FUTURES_PA
 import { buildPaperPortfolioAttribution, paperLastPriceAttributionCopy, type PaperFillSource, type PaperPositionSource } from "@/lib/futures-paper-attribution";
 import type { FuturesPaperMarketEvidence } from "@/lib/futures-paper-market-evidence";
 import DiscoveredPerpetualContext from "@/app/ui/discovered-perpetual-context";
+import BitgetDividendAdjustmentCard from "@/app/ui/bitget-dividend-adjustment-card";
 
 type PaperPosition=Omit<PaperPositionSource,"quantity"|"entry_fill"|"entry_fee">&{quantity:number;entry_fill:number;entry_fee:number;margin:number};
 type Fill=Omit<PaperFillSource,"quantity"|"fill_price">&{quantity:number;fill_price:number;notional:number;fee:number;realized_pnl:number};
@@ -409,6 +410,7 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
       <div className="station-stat"><span>24H HIGH</span><b>{payload?.market.high24h?usd(payload.market.high24h,4):"—"}</b></div><div className="station-stat"><span>24H LOW</span><b>{payload?.market.low24h?usd(payload.market.low24h,4):"—"}</b></div><div className="station-stat"><span>TURNOVER</span><b>{payload?.market.turnover24h?compact(payload.market.turnover24h)+" USDT":"—"}</b></div><div className="station-funding"><span>FUNDING / SETTLEMENT</span><b className={payload?.funding&&payload.funding.rate>=0?"positive":"negative"}>{payload?.funding?(payload.funding.rate*100).toFixed(4)+"%":"—"}</b><small>{payload?.funding&&clockNow?`${Math.max(0,Math.floor((payload.funding.nextUpdate-clockNow)/60000))}m ${String(Math.max(0,Math.floor((payload.funding.nextUpdate-clockNow)/1000)%60)).padStart(2,"0")}s · ${payload.funding.intervalHours??8}h`:"Bitget settlement countdown"}</small></div><div className="station-feed" data-state={freshnessStatus??"waiting"}><i/>{freshnessLabel}</div>
     </section>
     <DiscoveredPerpetualContext key={symbol} symbol={symbol} />
+    <BitgetDividendAdjustmentCard symbol={symbol} />
     <section className="station-dyor-glass" aria-label={chinese?"交易前独立研究提示":"Do your own research reminder"}>
       <span className="station-dyor-orbit" aria-hidden="true"><i/><i/><b>DYOR</b></span>
       <div className="station-dyor-copy">
