@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   getBitgetInstrumentCatalog,
   resetBitgetInstrumentCatalogCache,
@@ -11,6 +12,7 @@ import {
 
 const ISIN_NVDA = "US67066G1040";
 const baseTime = Date.parse("2026-12-11T11:00:00.000Z");
+const catalogUi = readFileSync(new URL("../app/ui/bitget-instrument-catalog.tsx", import.meta.url), "utf8");
 
 function responseFor(url, now, overrides = {}) {
   const parsed = new URL(url);
@@ -24,6 +26,7 @@ function responseFor(url, now, overrides = {}) {
   } else if (parsed.pathname.endsWith("/market/instruments") && category === "USDT-FUTURES") {
     data = [
       { category: "USDT-FUTURES", symbol: "NVDAUSDT", baseCoin: "NVDA", quoteCoin: "USDT", fullName: "Nvidia", symbolType: "stock", instrumentType: "stock", marketRegion: "US", isin: ISIN_NVDA, isRwa: "YES", type: "perpetual", minLeverage: "1", maxLeverage: "100", status: "online", launchTime: "1769994062273" },
+      { category: "USDT-FUTURES", symbol: "NVDUSDT", baseCoin: "NVD", quoteCoin: "USDT", fullName: "GraniteShares 2x Short NVDA Daily ETF", symbolType: "stock", instrumentType: "etf", marketRegion: "US", isin: "US38747R6291", isRwa: "YES", type: "perpetual", minLeverage: "1", maxLeverage: "20", status: "online" },
       { category: "USDT-FUTURES", symbol: "NVDLUSDT", baseCoin: "NVDL", quoteCoin: "USDT", fullName: "GraniteShares 2x Long NVDA Daily ETF", symbolType: "stock", instrumentType: "etf", marketRegion: "US", isin: "US38747R8271", isRwa: "YES", type: "perpetual", maxLeverage: "20", status: "online" },
       { category: "USDT-FUTURES", symbol: "TZAUSDT", baseCoin: "TZA", quoteCoin: "USDT", fullName: "Direxion Small Cap Bear 3X ETF", symbolType: "stock", instrumentType: "etf", marketRegion: "US", isin: "US25461H3259", isRwa: "YES", type: "perpetual", maxLeverage: "20", status: "online" },
       { category: "USDT-FUTURES", symbol: "XYZUSDT", baseCoin: "XYZ", quoteCoin: "USDT", fullName: "Non-US Stock Perpetual", symbolType: "stock", instrumentType: "stock", marketRegion: "HK", isin: "HK0000000000", type: "perpetual", maxLeverage: "20", status: "online" },
@@ -35,12 +38,19 @@ function responseFor(url, now, overrides = {}) {
   return Response.json(envelope);
 }
 
-function mockFetch(now, mode = "normal") {
+function mockFetch(now, mode = "normal", mutateFutures = (rows) => rows) {
   return async (url) => {
+    const parsed = new URL(url);
     if (mode === "rate-limited") return new Response("{}", { status: 429 });
     if (mode === "empty") return responseFor(url, now, { data: [] });
     if (mode === "very-stale") return responseFor(url, now - 8 * 24 * 60 * 60 * 1000);
-    return responseFor(url, now);
+    const response = await responseFor(url, now);
+    if (parsed.pathname.endsWith("/market/instruments") && parsed.searchParams.get("category") === "USDT-FUTURES") {
+      const body = await response.json();
+      body.data = mutateFutures(body.data);
+      return Response.json(body);
+    }
+    return response;
   };
 }
 
@@ -50,10 +60,11 @@ test("Bitget Reality spot, stock perpetual, and ETF perpetual remain distinct wi
   assert.equal(catalog.status, "available");
   assert.equal(catalog.coverage.realityTokens, 1);
   assert.equal(catalog.coverage.stockPerpetuals, 1);
-  assert.equal(catalog.coverage.etfPerpetuals, 2);
+  assert.equal(catalog.coverage.etfPerpetuals, 3);
 
   const spot = catalog.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "RNVDAUSDT");
   const stockPerp = catalog.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "NVDAUSDT");
+  const inverseNvdaEtfPerp = catalog.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "NVDUSDT");
   const etfPerp = catalog.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "NVDLUSDT");
   const inverseEtfPerp = catalog.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "TZAUSDT");
   assert.equal(spot.instrument.instrumentType, "reality_token");
@@ -63,9 +74,25 @@ test("Bitget Reality spot, stock perpetual, and ETF perpetual remain distinct wi
   assert.equal(stockPerp.instrument.contract.maxLeverage, "100");
   assert.equal(stockPerp.instrument.contract.isInverse, null);
   assert.ok(stockPerp.instrument.riskFlags.includes("leveraged"));
+  assert.equal(inverseNvdaEtfPerp.instrument.instrumentType, "us_etf_perpetual");
+  assert.equal(inverseNvdaEtfPerp.instrument.venueProductId, "USDT-FUTURES");
+  assert.equal(inverseNvdaEtfPerp.instrument.nativeInstrumentId, "NVDUSDT");
+  assert.deepEqual(inverseNvdaEtfPerp.instrument.underlying, { assetId: "isin:US38747R6291", symbol: "NVD", assetClass: "etf" });
+  assert.equal(inverseNvdaEtfPerp.sourceRecord.baseCoin, "NVD");
+  assert.equal(inverseNvdaEtfPerp.sourceRecord.rawProviderRecord.baseCoin, "NVD");
+  assert.equal(inverseNvdaEtfPerp.sourceRecord.isin, "US38747R6291");
+  assert.equal(inverseNvdaEtfPerp.instrument.contract.maxLeverage, "20");
+  assert.equal(inverseNvdaEtfPerp.instrument.contract.isInverse, null);
+  assert.equal(inverseNvdaEtfPerp.sourceRecord.underlyingExposure.dailyTarget, "−2x daily");
+  assert.equal(inverseNvdaEtfPerp.sourceRecord.underlyingExposure.direction, "inverse");
+  assert.ok(inverseNvdaEtfPerp.instrument.riskFlags.includes("inverse"));
+  assert.ok(inverseNvdaEtfPerp.instrument.evidence.some(evidence => evidence.sourceUrl === "https://graniteshares.com/etfs/nvd/"));
   assert.equal(etfPerp.instrument.instrumentType, "us_etf_perpetual");
   assert.deepEqual(etfPerp.instrument.underlying, { assetId: "isin:US38747R8271", symbol: "NVDL", assetClass: "etf" });
   assert.equal(etfPerp.sourceRecord.underlyingExposure.dailyTarget, "2x daily");
+  assert.equal(etfPerp.sourceRecord.underlyingExposure.direction, "long");
+  assert.equal(etfPerp.instrument.contract.maxLeverage, "20");
+  assert.equal(etfPerp.instrument.contract.isInverse, null);
   assert.ok(etfPerp.instrument.evidence.some(evidence => evidence.publisher === "GraniteShares"));
   assert.equal(inverseEtfPerp.sourceRecord.underlyingExposure.direction, "inverse");
   assert.ok(inverseEtfPerp.instrument.riskFlags.includes("inverse"));
@@ -80,6 +107,42 @@ test("Bitget Reality spot, stock perpetual, and ETF perpetual remain distinct wi
     assert.equal(isMarketInstrumentDescriptorV1(instrument), true);
     assert.equal(instrument.id, buildMarketInstrumentId(instrument));
   }
+});
+
+test("GraniteShares NVD inverse risk requires the exact Bitget product identity and ISIN", async () => {
+  const cases = [
+    {
+      label: "wrong symbol",
+      mutate: (rows) => rows.map((row) => row.symbol === "NVDUSDT" ? { ...row, symbol: "OTHERUSDT" } : row),
+      symbol: "OTHERUSDT",
+      isin: "US38747R6291",
+    },
+    {
+      label: "wrong ISIN",
+      mutate: (rows) => rows.map((row) => row.symbol === "NVDUSDT" ? { ...row, isin: "US38747R8271" } : row),
+      symbol: "NVDUSDT",
+      isin: "US38747R8271",
+    },
+  ];
+
+  for (const scenario of cases) {
+    resetBitgetInstrumentCatalogCache();
+    const catalog = await getBitgetInstrumentCatalog({
+      fetcher: mockFetch(baseTime, "normal", scenario.mutate),
+      now: () => baseTime,
+      forceRefresh: true,
+    });
+    const item = catalog.instruments.find(({ instrument }) => instrument.nativeInstrumentId === scenario.symbol);
+    assert.ok(item, scenario.label);
+    assert.equal(item.sourceRecord.isin, scenario.isin, scenario.label);
+    assert.equal(item.sourceRecord.underlyingExposure, null, scenario.label);
+    assert.equal(item.instrument.riskFlags.includes("inverse"), false, scenario.label);
+  }
+});
+
+test("UI separates Bitget contract leverage from underlying ETF daily exposure", () => {
+  assert.match(catalogUi, /risks\.push\(`Bitget contract max leverage/);
+  assert.match(catalogUi, /risks\.push\(`Underlying ETF daily exposure/);
 });
 
 test("malformed provider instrument identities are skipped without failing the usable catalog", async () => {
@@ -124,7 +187,7 @@ test("empty discovery responses preserve the prior non-empty catalog and mark it
   resetBitgetInstrumentCatalogCache();
   const first = await getBitgetInstrumentCatalog({ fetcher: mockFetch(baseTime), now: () => baseTime, forceRefresh: true });
   const second = await getBitgetInstrumentCatalog({ fetcher: mockFetch(baseTime + 10_000, "empty"), now: () => baseTime + 10_000, forceRefresh: true });
-  assert.equal(first.instruments.length, 6);
+  assert.equal(first.instruments.length, 7);
   assert.equal(second.status, "stale");
   assert.equal(second.instruments.length, first.instruments.length);
   assert.ok(second.warnings.some(warning => warning.includes("empty catalog")));
