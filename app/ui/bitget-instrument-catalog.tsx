@@ -24,9 +24,9 @@ function count(value: number) {
 function riskText(item: BitgetInstrumentCatalog["instruments"][number]) {
   const { instrument, sourceRecord } = item;
   const risks: string[] = [];
-  if (instrument.contract?.maxLeverage) risks.push(`Perp max ${instrument.contract.maxLeverage}×`);
+  if (instrument.contract?.maxLeverage) risks.push(`Bitget contract max leverage · ${instrument.contract.maxLeverage}×`);
   else if (instrument.riskFlags.includes("leveraged")) risks.push("Leveraged product");
-  if (sourceRecord.underlyingExposure) risks.push(`${sourceRecord.underlyingExposure.dailyTarget} ${sourceRecord.underlyingExposure.direction} ETF underlier`);
+  if (sourceRecord.underlyingExposure) risks.push(`Underlying ETF daily exposure · ${sourceRecord.underlyingExposure.dailyTarget} ${sourceRecord.underlyingExposure.direction}`);
   if (instrument.riskFlags.includes("inverse") && !sourceRecord.underlyingExposure) risks.push("Inverse exposure");
   if (instrument.riskFlags.includes("tokenized")) risks.push("Tokenized exposure");
   if (instrument.riskFlags.includes("underlying_unverified")) risks.push("Underlying unverified");

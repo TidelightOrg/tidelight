@@ -96,15 +96,16 @@ type CacheState = { spot?: FeedValue<InstrumentRow>; futures?: FeedValue<Instrum
 const lastGood: CacheState = {};
 let moduleCache: { value: BitgetInstrumentCatalog; expiresAt: number } | null = null;
 
-const verifiedEtfExposureByIsin: Record<string, { dailyTarget: string; direction: "long" | "inverse"; sourceUrl: string; publisher: string }> = {
-  "US38747R8271": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://graniteshares.com/etfs/nvdl/", publisher: "GraniteShares" },
-  "US25460G2865": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/product/daily-tsla-bull-and-bear-leveraged-single-stock-etfs", publisher: "Direxion" },
-  "US25461A8412": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/product/daily-googl-bull-and-bear-leveraged-single-stock-etfs", publisher: "Direxion" },
-  "US25461A8586": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
-  "US25461A8099": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
-  "US25461A8743": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
-  "US25461A8669": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
-  "US25461H3259": { dailyTarget: "3x daily", direction: "inverse", sourceUrl: "https://www.direxion.com/product/daily-small-cap-bull-bear-3x-etfs", publisher: "Direxion" },
+const verifiedEtfExposureByIdentity: Record<string, { dailyTarget: string; direction: "long" | "inverse"; sourceUrl: string; publisher: string }> = {
+  "USDT-FUTURES:NVDUSDT:US38747R6291": { dailyTarget: "−2x daily", direction: "inverse", sourceUrl: "https://graniteshares.com/etfs/nvd/", publisher: "GraniteShares" },
+  "USDT-FUTURES:NVDLUSDT:US38747R8271": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://graniteshares.com/etfs/nvdl/", publisher: "GraniteShares" },
+  "USDT-FUTURES:TSLLUSDT:US25460G2865": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/product/daily-tsla-bull-and-bear-leveraged-single-stock-etfs", publisher: "Direxion" },
+  "USDT-FUTURES:GGLLUSDT:US25461A8412": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/product/daily-googl-bull-and-bear-leveraged-single-stock-etfs", publisher: "Direxion" },
+  "USDT-FUTURES:AMZUUSDT:US25461A8586": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
+  "USDT-FUTURES:METUUSDT:US25461A8099": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
+  "USDT-FUTURES:AAPUUSDT:US25461A8743": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
+  "USDT-FUTURES:MSFUUSDT:US25461A8669": { dailyTarget: "2x daily", direction: "long", sourceUrl: "https://www.direxion.com/single-stock-etfs", publisher: "Direxion" },
+  "USDT-FUTURES:TZAUSDT:US25461H3259": { dailyTarget: "3x daily", direction: "inverse", sourceUrl: "https://www.direxion.com/product/daily-small-cap-bull-bear-3x-etfs", publisher: "Direxion" },
 };
 
 export function resetBitgetInstrumentCatalogCache(): void {
@@ -278,7 +279,8 @@ function mapInstrument(row: InstrumentRow, info: RealityStockInfo | undefined, o
   const rawLeverage = text(row.maxLeverage);
   const maxLeverage = rawLeverage && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(rawLeverage) ? rawLeverage : null;
   const launchTime = parseTimestamp(row.launchTime);
-  const underlyingExposure = rawInstrumentType === "etf" && isPerpetual && isin ? verifiedEtfExposureByIsin[isin] ?? null : null;
+  const exposureIdentity = `${category}:${upper(symbol)}:${isin ?? ""}`;
+  const underlyingExposure = rawInstrumentType === "etf" && isPerpetual && isin ? verifiedEtfExposureByIdentity[exposureIdentity] ?? null : null;
   const identity = { providerId: "bitget", venueId: "bitget", venueProductId: category, nativeInstrumentId: symbol };
   let id: string;
   try {
