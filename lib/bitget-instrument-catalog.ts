@@ -1,11 +1,3 @@
-/**
- * Read-only Bitget instrument discovery.
- *
- * This adapter intentionally does not grant execution eligibility. A venue's
- * `online` status only describes its own listing, and an empty or rate-limited
- * feed must not silently replace a previously observed catalog.
- */
-
 const API = "https://api.bitget.com/api/v3";
 const API_DOCS = "https://www.bitget.com/docs/catalog/market/market-data";
 const REALITY_DOCS = "https://www.bitget.com/docs/catalog/reality/market-data";
