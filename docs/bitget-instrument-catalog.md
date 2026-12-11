@@ -39,9 +39,44 @@ Bitget's [July 16 launch announcement](https://www.bitget.com/support/articles/1
 
 The underlying ETF risk annotations use official issuer references keyed by the live Bitget ISIN, never ticker parsing. GraniteShares describes NVDL as a 2x daily NVDA ETF. Direxion's [single-stock ETF list](https://www.direxion.com/single-stock-etfs) identifies TSLL, GGLL, AMZU, METU, AAPU, and MSFU as 200% daily bull ETFs. Direxion's [TZA product page](https://www.direxion.com/product/daily-small-cap-bull-bear-3x-etfs) identifies TZA as a -300% daily Russell 2000 ETF. The adapter marks TZA's verified inverse exposure and keeps the Bitget perpetual's own `contract.isInverse` null because Bitget's instrument response supplies no such contract field. Perpetual leverage remains represented separately by the venue-returned `maxLeverage`.
 
-## Source-of-record batch gap
+## December 2026 stock-perpetual listing batches
 
-The supplied private Schedule Market Briefings chat was not available through the shared public link in this environment, and the initial public share does not expose the claimed two listing batches. I therefore cannot identify which two batches that briefing meant. The July 2026 eight-contract batch above is fully cross-checked against live Bitget data. Bitget's [June 23 announcement](https://www.bitget.com/support/articles/12560603887279) reports 529 cumulative stock tokens and lists them, but that cumulative claim is not itself a current live listing snapshot. The complete spot instruments response was about 2.82 MB and the Context web tool truncated source content after 80,000 characters; only the explicit `RNVDAUSDT` record above was individually cross-checked here. The implementation discovers current spot rows at runtime and does not hard-code that historical 529 count.
+Two first-party Bitget listing articles now identify the December batches directly. The private Schedule Market Briefings chat remains unavailable through its shared link, so these batch identities come from the supplied official article URLs, not from interpreting a cumulative listing article. These are **USDT-settled perpetual contracts** in Bitget's `USDT-FUTURES` product category; they are not direct spot-share listings. Both articles say the contracts trade 24/7 and settle funding every eight hours. Their risk notice says the contracts are not securities and do not represent actual ownership of underlying stocks, related stock tokens, or indices.
+
+The [December 8 announcement](https://www.bitget.com/support/articles/12560603902622) was published at `2026-12-08T14:55:41+08:00` (`2026-12-08T06:55:41Z`) and states that these eight pairs launched on December 8 (UTC+8). It specifies USDT settlement, 24/7 trading, and an eight-hour funding interval; it does **not** state a max leverage value.
+
+| Bitget pair | API `instrumentType` | API `fullName` | API ISIN | Dec 11 API `maxLeverage` | API `requestTime` (UTC) |
+| --- | --- | --- | --- | --- | --- |
+| `SPYMUSDT` | `etf` | `SPDR Portfolio S&P 500 ETF` | `US78464A8541` | `20` | `2026-12-11T16:08:04.428Z` |
+| `SPMOUSDT` | `etf` | `S&P 500 Momentum ETF` | `US46138E3392` | `20` | `2026-12-11T16:08:27.565Z` |
+| `AVUVUSDT` | `etf` | `American Century Etf Trust Avantis U S Small Cap Value Etf Usd` | `US0250728773` | `20` | `2026-12-11T16:08:24.431Z` |
+| `VXUSUSDT` | `etf` | `Vanguard Total Intl Stock ETF` | `US9219097683` | `20` | `2026-12-11T16:08:29.315Z` |
+| `DAMDUSDT` | `etf` | `2X Short AMD ETF` | `US88636W6194` | `20` | `2026-12-11T16:08:40.321Z` |
+| `NVDUSDT` | `etf` | `GraniteShares 2x Short NVDA Daily ETF` | `US38747R6291` | `20` | `2026-12-11T16:08:34.419Z` |
+| `ANDDUSDT` | `etf` | `2x Short Anthropic Daily ETF` | Not returned | `50` | `2026-12-11T16:08:45.751Z` |
+| `ANUUUSDT` | `etf` | `2x Long Anthropic Daily ETF` | Not returned | `50` | `2026-12-11T16:08:31.155Z` |
+
+The [December 9 announcement](https://www.bitget.com/support/articles/12560603902789) was published at `2026-12-09T15:31:36+08:00` (`2026-12-09T07:31:36Z`) and states that these four pairs launched on December 9 (UTC+8). It specifies USDT settlement, 24/7 trading, an eight-hour funding interval, and a 20x max leverage value for this batch.
+
+| Bitget pair | API `instrumentType` | API `fullName` | API ISIN | Dec 11 API `maxLeverage` | API `requestTime` (UTC) |
+| --- | --- | --- | --- | --- | --- |
+| `HONUSDT` | `stock` | `Honeywell` | `US4385162056` | `20` | `2026-12-11T16:08:47.776Z` |
+| `QTUMETFUSDT` | `etf` | `Defiance Quantum ETF` | `US26922A4206` | `20` | `2026-12-11T16:08:42.017Z` |
+| `NTSKUSDT` | `stock` | `Netskope, Inc.` | `US64119N6085` | `20` | `2026-12-11T16:08:43.661Z` |
+| `CIBRUSDT` | `etf` | `First Trust Cybersecurity ETF` | `US33734X8469` | `20` | `2026-12-11T16:08:36.647Z` |
+
+Each row above came from an individual read-only `GET /api/v3/market/instruments?category=USDT-FUTURES&symbol=<pair>` request to `api.bitget.com`. Every response returned `code=00000`, `category=USDT-FUTURES`, `type=perpetual`, `marketRegion=US`, `isRwa=YES`, and `status=online`; `quoteCoin=USDT`; `instrumentType` is the specific value shown in the table. The per-row response timestamps and selected raw fields are preserved in the [dated response fixture](../tests/fixtures/bitget-stock-perp-listing-batches-2026-12-11.json). The [focused regression test](../tests/bitget-listing-batches.test.mjs) verifies each article's exact symbol set and provenance, and that these rows remain futures perpetuals. It does not assert a cumulative catalog size or a stable leverage limit.
+
+Bitget's deprecated `symbolType` field says `crypto` for the Dec 9 `HONUSDT`, `QTUMETFUSDT`, `NTSKUSDT`, and `CIBRUSDT` rows, while the same responses say `instrumentType=stock` or `instrumentType=etf`. The adapter uses the documented, non-deprecated `instrumentType` and preserves raw provider data for review.
+
+### Unresolved source conflicts
+
+- **SPYM:** Bitget's Dec 8 article calls SPYM the SPDR Portfolio S&P 1500 Composite Stock Market ETF. Bitget's Dec 11 API row reports `fullName=SPDR Portfolio S&P 500 ETF` and ISIN `US78464A8541`. State Street's [issuer page](https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-portfolio-sp-500-etf-spym) identifies SPYM as its S&P 500 ETF and lists the same ISIN, matching the API but conflicting with Bitget's article description. The evidence fixture leaves `canonicalUnderlyingId` null; this record does not resolve which reference Bitget intended.
+- **NVD:** Bitget's Dec 8 article calls NVD a 2x long NVDA ETF. Its Dec 11 API row calls it `GraniteShares 2x Short NVDA Daily ETF`. GraniteShares' [NVD page](https://graniteshares.com/etfs/nvd/) identifies NVD as a -2x daily NVDA ETF and labels the underlying `NVDA`. The dated fixture preserves all three source claims and deliberately asserts no canonical risk direction; the risk mapping is handled separately.
+- **ANDD and ANUU:** Bitget's Dec 8 article describes these as Anthropic daily bear and bull ETF products, but both API rows return `isin=null`. Direxion's [Anthropic bull/bear page](https://www.direxion.com/product/daily-anthropic-bull-bear-etfs-anto-antd) uses the symbols ANTO and ANTD. This evidence does not establish that either is equivalent to Bitget's ANDD or ANUU, so their underlying IDs remain null.
+- **Leverage observations:** Dec 9's article says 20x for its four listed contracts, and their Dec 11 API `maxLeverage` values are all `20`. The Dec 8 article has no max-leverage statement; the separate Dec 11 API observations for its ANDD and ANUU rows are `50`, while its other six rows are `20`. These are dated venue observations, not a stable product cap or a cross-batch rule.
+
+Bitget's [June 23 announcement](https://www.bitget.com/support/articles/12560603887279) reports 529 cumulative stock tokens, but that historical cumulative claim is not a current live listing snapshot and is not used to identify either dated futures batch. The catalog continues to discover the current instruments feed at runtime rather than hard-coding a market-wide count.
 
 ## Feed failure behavior
 

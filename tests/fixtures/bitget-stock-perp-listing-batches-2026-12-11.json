@@ -1,0 +1,96 @@
+{
+  "snapshotDate": "2026-12-11",
+  "discoveryEndpoint": "https://api.bitget.com/api/v3/market/instruments?category=USDT-FUTURES&symbol={symbol}",
+  "batches": [
+    {
+      "announcement": {
+        "publisher": "Bitget",
+        "url": "https://www.bitget.com/support/articles/12560603902622",
+        "title": "Bitget Announcement on the Listing of SPYMUSDT, SPMOUSDT, AVUVUSDT, VXUSUSDT, DAMDUSDT, NVDUSDT, ANDDUSDT and ANUUUSDT Stock Perps",
+        "publishedAt": "2026-12-08T14:55:41+08:00",
+        "publishedAtUtc": "2026-12-08T06:55:41.000Z",
+        "launchDate": "2026-12-08",
+        "timezone": "UTC+8",
+        "venueSemantics": "Bitget stock perpetual trading pairs",
+        "settlementAsset": "USDT",
+        "tradingHours": "7*24h",
+        "fundingIntervalHours": 8,
+        "maxLeverageStatement": null,
+        "symbols": [
+          "SPYMUSDT",
+          "SPMOUSDT",
+          "AVUVUSDT",
+          "VXUSUSDT",
+          "DAMDUSDT",
+          "NVDUSDT",
+          "ANDDUSDT",
+          "ANUUUSDT"
+        ]
+      },
+      "apiResponses": [
+        {"symbol":"SPYMUSDT","code":"00000","requestTime":1797005284428,"requestTimeUtc":"2026-12-11T16:08:04.428Z","category":"USDT-FUTURES","baseCoin":"SPYM","quoteCoin":"USDT","symbolType":"stock","fullName":"SPDR Portfolio S&P 500 ETF","instrumentType":"etf","marketRegion":"US","isin":"US78464A8541","isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"20","launchTime":"1796729980596"},
+        {"symbol":"SPMOUSDT","code":"00000","requestTime":1797005307565,"requestTimeUtc":"2026-12-11T16:08:27.565Z","category":"USDT-FUTURES","baseCoin":"SPMO","quoteCoin":"USDT","symbolType":"stock","fullName":"S&P 500 Momentum ETF","instrumentType":"etf","marketRegion":"US","isin":"US46138E3392","isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"20","launchTime":"1796729977904"},
+        {"symbol":"AVUVUSDT","code":"00000","requestTime":1797005304431,"requestTimeUtc":"2026-12-11T16:08:24.431Z","category":"USDT-FUTURES","baseCoin":"AVUV","quoteCoin":"USDT","symbolType":"stock","fullName":"American Century Etf Trust Avantis U S Small Cap Value Etf Usd","instrumentType":"etf","marketRegion":"US","isin":"US0250728773","isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"20","launchTime":"1796729975590"},
+        {"symbol":"VXUSUSDT","code":"00000","requestTime":1797005309315,"requestTimeUtc":"2026-12-11T16:08:29.315Z","category":"USDT-FUTURES","baseCoin":"VXUS","quoteCoin":"USDT","symbolType":"stock","fullName":"Vanguard Total Intl Stock ETF","instrumentType":"etf","marketRegion":"US","isin":"US9219097683","isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"20","launchTime":"1796729973379"},
+        {"symbol":"DAMDUSDT","code":"00000","requestTime":1797005320321,"requestTimeUtc":"2026-12-11T16:08:40.321Z","category":"USDT-FUTURES","baseCoin":"DAMD","quoteCoin":"USDT","symbolType":"stock","fullName":"2X Short AMD ETF","instrumentType":"etf","marketRegion":"US","isin":"US88636W6194","isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"20","launchTime":"1796729997979"},
+        {"symbol":"NVDUSDT","code":"00000","requestTime":1797005314419,"requestTimeUtc":"2026-12-11T16:08:34.419Z","category":"USDT-FUTURES","baseCoin":"NVD","quoteCoin":"USDT","symbolType":"stock","fullName":"GraniteShares 2x Short NVDA Daily ETF","instrumentType":"etf","marketRegion":"US","isin":"US38747R6291","isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"20","launchTime":"1796729995368"},
+        {"symbol":"ANDDUSDT","code":"00000","requestTime":1797005325751,"requestTimeUtc":"2026-12-11T16:08:45.751Z","category":"USDT-FUTURES","baseCoin":"ANDD","quoteCoin":"USDT","symbolType":"stock","fullName":"2x Short Anthropic Daily ETF","instrumentType":"etf","marketRegion":"US","isin":null,"isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"50","launchTime":"1796729993229"},
+        {"symbol":"ANUUUSDT","code":"00000","requestTime":1797005311155,"requestTimeUtc":"2026-12-11T16:08:31.155Z","category":"USDT-FUTURES","baseCoin":"ANUU","quoteCoin":"USDT","symbolType":"stock","fullName":"2x Long Anthropic Daily ETF","instrumentType":"etf","marketRegion":"US","isin":null,"isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"50","launchTime":"1796729990112"}
+      ]
+    },
+    {
+      "announcement": {
+        "publisher": "Bitget",
+        "url": "https://www.bitget.com/support/articles/12560603902789",
+        "title": "Bitget Announcement on the Listing of HONUSDT, QTUMETFUSDT, NTSKUSDT and CIBRUSDT Stock Perps",
+        "publishedAt": "2026-12-09T15:31:36+08:00",
+        "publishedAtUtc": "2026-12-09T07:31:36.000Z",
+        "launchDate": "2026-12-09",
+        "timezone": "UTC+8",
+        "venueSemantics": "Bitget stock perpetual trading pairs",
+        "settlementAsset": "USDT",
+        "tradingHours": "7*24h",
+        "fundingIntervalHours": 8,
+        "maxLeverageStatement": "20x",
+        "symbols": [
+          "HONUSDT",
+          "QTUMETFUSDT",
+          "NTSKUSDT",
+          "CIBRUSDT"
+        ]
+      },
+      "apiResponses": [
+        {"symbol":"HONUSDT","code":"00000","requestTime":1797005327776,"requestTimeUtc":"2026-12-11T16:08:47.776Z","category":"USDT-FUTURES","baseCoin":"HON","quoteCoin":"USDT","symbolType":"crypto","fullName":"Honeywell","instrumentType":"stock","marketRegion":"US","isin":"US4385162056","isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"20","launchTime":"1796817723912"},
+        {"symbol":"QTUMETFUSDT","code":"00000","requestTime":1797005322017,"requestTimeUtc":"2026-12-11T16:08:42.017Z","category":"USDT-FUTURES","baseCoin":"QTUMETF","quoteCoin":"USDT","symbolType":"crypto","fullName":"Defiance Quantum ETF","instrumentType":"etf","marketRegion":"US","isin":"US26922A4206","isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"20","launchTime":"1796817720537"},
+        {"symbol":"NTSKUSDT","code":"00000","requestTime":1797005323661,"requestTimeUtc":"2026-12-11T16:08:43.661Z","category":"USDT-FUTURES","baseCoin":"NTSK","quoteCoin":"USDT","symbolType":"crypto","fullName":"Netskope, Inc.","instrumentType":"stock","marketRegion":"US","isin":"US64119N6085","isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"20","launchTime":"1796817717818"},
+        {"symbol":"CIBRUSDT","code":"00000","requestTime":1797005316647,"requestTimeUtc":"2026-12-11T16:08:36.647Z","category":"USDT-FUTURES","baseCoin":"CIBR","quoteCoin":"USDT","symbolType":"crypto","fullName":"First Trust Cybersecurity ETF","instrumentType":"etf","marketRegion":"US","isin":"US33734X8469","isRwa":"YES","type":"perpetual","status":"online","minLeverage":"1","maxLeverage":"20","launchTime":"1796817715528"}
+      ]
+    }
+  ],
+  "sourceConflictNotes": {
+    "SPYMUSDT": {
+      "announcementClaim": "The Dec 8 Bitget article calls SPYM the SPDR Portfolio S&P 1500 Composite Stock Market ETF.",
+      "apiClaim": "The Dec 11 Bitget row reports fullName=SPDR Portfolio S&P 500 ETF and ISIN=US78464A8541.",
+      "issuerSource": "https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-portfolio-sp-500-etf-spym",
+      "issuerClaim": "State Street identifies SPYM as its S&P 500 ETF and lists ISIN US78464A8541.",
+      "canonicalUnderlyingId": null
+    },
+    "NVDUSDT": {
+      "announcementClaim": "The Dec 8 Bitget article calls NVD a 2x Long NVDA Daily ETF.",
+      "apiClaim": "The Dec 11 Bitget row reports fullName=GraniteShares 2x Short NVDA Daily ETF.",
+      "issuerSource": "https://graniteshares.com/etfs/nvd/",
+      "issuerClaim": "GraniteShares identifies NVD as a -2x daily NVDA ETF and labels its underlying NVDA.",
+      "canonicalRiskDirection": null
+    },
+    "ANDDUSDT/ANUUUSDT": {
+      "announcementClaim": "The Dec 8 Bitget article describes ANDD and ANUU as Anthropic daily bear/bull ETFs.",
+      "apiClaim": "Both Dec 11 Bitget rows report isin=null.",
+      "issuerSource": "https://www.direxion.com/product/daily-anthropic-bull-bear-etfs-anto-antd",
+      "issuerClaim": "Direxion's primary page uses symbols ANTO and ANTD; no equivalence to Bitget's ANDD or ANUU is asserted.",
+      "canonicalUnderlyingIds": {
+        "ANDDUSDT": null,
+        "ANUUUSDT": null
+      }
+    }
+  }
+}
