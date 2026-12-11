@@ -68,6 +68,15 @@ function iso(at: Date): string {
   return Number.isFinite(at.getTime()) ? at.toISOString() : "invalid-date";
 }
 
+export function selectResearchSessionEvaluationTime(...timestamps: Array<string | null>): string | null {
+  const validTimes = timestamps.flatMap((timestamp) => {
+    if (!timestamp) return [];
+    const milliseconds = Date.parse(timestamp);
+    return Number.isFinite(milliseconds) ? [milliseconds] : [];
+  });
+  return validTimes.length ? new Date(Math.max(...validTimes)).toISOString() : null;
+}
+
 function catalogSourceUrls(instrument: MarketInstrumentDescriptorV1): string[] {
   return [...new Set(instrument.evidence.filter((item) => item.kind === "catalog").map((item) => item.sourceUrl))];
 }

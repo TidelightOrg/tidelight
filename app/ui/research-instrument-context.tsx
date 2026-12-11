@@ -5,6 +5,7 @@ import type { CompanyResearch } from "@/lib/sec-fundamentals";
 import {
   findDiscoveredInstrument,
   resolveResearchSessionContext,
+  selectResearchSessionEvaluationTime,
 } from "@/lib/research-instrument-session";
 import styles from "./research-instrument-context.module.css";
 
@@ -22,6 +23,7 @@ type Props = {
   issuer: CompanyResearch | null;
   issuerFreshness: "current" | "cached" | "stale" | null;
   issuerLoading: boolean;
+  issuerResponseReceivedAt: string | null;
 };
 
 function dateTime(value: string | null | undefined): string {
@@ -60,7 +62,7 @@ function sessionLabel(status: string): string {
   return "Unknown";
 }
 
-export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTicker, issuer, issuerFreshness, issuerLoading }: Props) {
+export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTicker, issuer, issuerFreshness, issuerLoading, issuerResponseReceivedAt }: Props) {
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [catalogLoad, setCatalogLoad] = useState<"loading" | "loaded" | "unavailable">("loading");
   const [evaluatedAt, setEvaluatedAt] = useState<string | null>(null);
@@ -88,6 +90,7 @@ export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTi
   }, [symbol]);
 
   const instrument = useMemo(() => findDiscoveredInstrument(catalog, symbol, "SPOT"), [catalog, symbol]);
+  const evaluationTime = useMemo(() => selectResearchSessionEvaluationTime(evaluatedAt, issuerResponseReceivedAt), [evaluatedAt, issuerResponseReceivedAt]);
   const context = useMemo(() => resolveResearchSessionContext({
     instrument,
     catalogStatus: catalogLoad === "unavailable" ? "unavailable" : catalog?.status ?? null,
@@ -101,8 +104,8 @@ export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTi
     issuerFreshness,
     issuerSourceUrl: issuer?.sourceUrl ?? null,
     issuerRetrievedAt: issuer?.retrievedAt ?? null,
-    at: new Date(evaluatedAt ?? "1970-01-01T00:00:00.000Z"),
-  }), [instrument, catalog?.status, expectedUnderlyingTicker, issuer, issuerFreshness, evaluatedAt, catalogLoad]);
+    at: new Date(evaluationTime ?? "1970-01-01T00:00:00.000Z"),
+  }), [instrument, catalog?.status, expectedUnderlyingTicker, issuer, issuerFreshness, evaluationTime, catalogLoad]);
 
   const catalogEvidence = instrument?.evidence.filter((item) => item.kind === "catalog") ?? [];
   const session = context.session;
@@ -125,7 +128,7 @@ export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTi
     </div>
 
     <div className={styles.meta}>
-      <p><span>Evaluated at</span><b>{evaluatedAt ? dateTime(context.evaluatedAt) : "Loading"}</b></p>
+      <p><span>Evaluated at</span><b>{evaluationTime ? dateTime(context.evaluatedAt) : "Loading"}</b></p>
       <p><span>Bitget discovery snapshot</span><b>{dateTime(catalog?.observedAt)}</b></p>
       <p><span>Provider timestamp</span><b>{dateTime(catalog?.providerTimestamp ?? catalogEvidence[0]?.providerTimestamp)}</b></p>
       <p><span>SEC exchange snapshot retrieved</span><b>{dateTime(context.provenance.issuer.retrievedAt)}</b></p>

@@ -1,15 +1,22 @@
 import "server-only";
 
 export type SecFact = { val: number; end: string; filed: string; form: string; fy?: number; fp?: string; start?: string };
-type CompanyFacts = { cik: number; entityName: string; facts: { [taxonomy: string]: Record<string, { label?: string; units?: Record<string, SecFact[]> }> } };
-type Submissions = { cik?: number; name: string; sic?: string; sicDescription?: string; exchanges?: string[]; addresses?: { business?: Record<string, string> }; formerNames?: Array<{ name: string; from: string; to: string }> };
-type TickerIndex = Record<string, { cik_str: number; ticker: string; title: string }>;
+type CompanyFacts = { cik: number | string; entityName: string; facts: { [taxonomy: string]: Record<string, { label?: string; units?: Record<string, SecFact[]> }> } };
+type Submissions = { cik?: number | string; name: string; sic?: string; sicDescription?: string; exchanges?: string[]; addresses?: { business?: Record<string, string> }; formerNames?: Array<{ name: string; from: string; to: string }> };
+type TickerIndex = Record<string, { cik_str: number | string; ticker: string; title: string }>;
 type SecFinancialPeriod = { period: string; periodEnd: string; filed: string; form: string; revenue: number | null; netIncome: number | null; totalAssets: number | null; totalLiabilities: number | null; operatingCashFlow: number | null; capitalExpenditure: number | null; filedByMetric: Record<"revenue" | "netIncome" | "totalAssets" | "totalLiabilities" | "operatingCashFlow" | "capitalExpenditure", string | null> };
 
 const SEC = "https://data.sec.gov";
 const SEC_WEB = "https://www.sec.gov";
 const identity = process.env.SEC_USER_AGENT || "Tidelight contact research@tidelight.app";
 const requestHeaders = { "User-Agent": identity, Accept: "application/json" };
+
+function normalizeSecCik(value: unknown): number | null {
+  const raw = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : typeof value === "string" ? value : "";
+  if (!/^\d{1,10}$/.test(raw)) return null;
+  const cik = Number(raw);
+  return Number.isSafeInteger(cik) && cik > 0 ? cik : null;
+}
 
 export class SecIssuerNotFoundError extends Error {
   constructor(ticker: string) {
@@ -153,12 +160,14 @@ export async function getSecCompanyResearch(ticker: string, website: string | nu
   if (!matches.length) throw new SecIssuerNotFoundError(normalized);
   if (matches.length !== 1) throw new Error(`SEC returned ${matches.length} registrant records for ${normalized}; issuer identity is ambiguous.`);
   const match = matches[0];
-  const cik = String(match.cik_str).padStart(10, "0");
+  const matchCik = normalizeSecCik(match.cik_str);
+  if (matchCik === null) throw new Error(`SEC returned an invalid registrant CIK for ${normalized}.`);
+  const cik = String(matchCik).padStart(10, "0");
   const [submissions, companyfacts] = await Promise.all([
     secJson<Submissions>(`${SEC}/submissions/CIK${cik}.json`),
     secJson<CompanyFacts>(`${SEC}/api/xbrl/companyfacts/CIK${cik}.json`),
   ]);
-  if (!Number.isSafeInteger(match.cik_str) || companyfacts.cik !== match.cik_str || submissions.cik !== match.cik_str) {
+  if (normalizeSecCik(companyfacts.cik) !== matchCik || normalizeSecCik(submissions.cik) !== matchCik) {
     throw new Error(`SEC ticker, submissions, and company-facts records did not resolve to one issuer for ${normalized}.`);
   }
   const retrievedAt = new Date().toISOString();

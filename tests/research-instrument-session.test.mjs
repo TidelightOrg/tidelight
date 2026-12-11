@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildMarketInstrumentId } from "../lib/market-instrument-schema.ts";
-import { findDiscoveredInstrument, resolveResearchSessionContext } from "../lib/research-instrument-session.ts";
+import { findDiscoveredInstrument, resolveResearchSessionContext, selectResearchSessionEvaluationTime } from "../lib/research-instrument-session.ts";
 
 const symbol = "NVDAUSDT";
 const ticker = "NVDA";
@@ -86,6 +86,23 @@ test("Dec 7 02:00 UTC uses each venue's separately sourced launch calendar", () 
   assert.equal(arca.provenance.issuer.retrievedAt, "2026-12-06T20:01:00.000Z");
   assert.equal(arca.provenance.issuer.effectiveAt, null, "SEC does not provide an effective date for its exchange field");
   assert.match(arca.provenance.issuer.sourceUrl ?? "", /^https:\/\/www\.sec\.gov\/edgar\/browse/);
+});
+
+test("issuer response arriving after discovery advances the evaluation clock", () => {
+  const catalogReceivedAt = "2026-12-07T01:59:00.000Z";
+  const issuerReceivedAt = "2026-12-07T02:01:00.000Z";
+  const evaluationBeforeIssuer = selectResearchSessionEvaluationTime(catalogReceivedAt, null);
+  assert.equal(evaluationBeforeIssuer, catalogReceivedAt);
+  const before = resolveResearchSessionContext(issuer("Nasdaq", "2026-12-07T02:00:00.000Z", { issuerRetrievedAt: issuerReceivedAt }));
+  assert.equal(before.status, "unknown", "future issuer evidence cannot be applied to an earlier evaluation time");
+  assert.equal(before.reason, "issuer-unavailable");
+
+  const evaluationAfterIssuer = selectResearchSessionEvaluationTime(catalogReceivedAt, issuerReceivedAt);
+  assert.equal(evaluationAfterIssuer, issuerReceivedAt);
+  const after = resolveResearchSessionContext(issuer("Nasdaq", evaluationAfterIssuer, { issuerRetrievedAt: issuerReceivedAt }));
+  assert.equal(after.status, "open");
+  assert.equal(after.evaluatedAt, issuerReceivedAt);
+  assert.equal(selectResearchSessionEvaluationTime(issuerReceivedAt, catalogReceivedAt), issuerReceivedAt, "the selector is arrival-order independent");
 });
 
 test("Dec 24 at 19:00 UTC is late on Arca while Nasdaq stays unknown on Nasdaq evidence", () => {

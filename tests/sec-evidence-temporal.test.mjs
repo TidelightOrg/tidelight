@@ -76,7 +76,7 @@ test("SEC period and instant facts select the latest values filed by the as-of d
   };
   globalThis.fetch = async url => {
     if (String(url).includes("company_tickers.json")) return Response.json({ row: { cik_str: 1, ticker: "FIX", title: "Fixture Corp" } });
-    if (String(url).includes("/submissions/")) return Response.json({ cik: 1, name: "Fixture Corp", exchanges: ["Nasdaq"] });
+    if (String(url).includes("/submissions/")) return Response.json({ cik: "0000000001", name: "Fixture Corp", exchanges: ["Nasdaq"] });
     if (String(url).includes("/companyfacts/")) return Response.json(companyfacts);
     throw new Error(`unexpected fetch ${url}`);
   };
@@ -93,6 +93,7 @@ test("SEC period and instant facts select the latest values filed by the as-of d
   assert.deepEqual(result.limitations, ["For historical as-of research, SEC facts filed on the as-of date are excluded because filing times are unavailable."]);
   assert.notEqual(result.retrievedAt, result.asOf, "retrieval provenance records actual response processing time");
   assert.equal(result.exchange, "Nasdaq");
+  assert.equal(result.cik, "0000000001", "SEC comparisons accept zero-padded registrant CIK values");
   assert.equal(result.exchangeRecordCount, 1);
   assert.equal(result.issuerRecordMatchCount, 1);
   assert.equal(result.issuerIdentityVerified, true);
@@ -125,7 +126,7 @@ test("SEC issuer resolution requires one exact ticker row and matching registran
 
   globalThis.fetch = async url => {
     if (String(url).includes("company_tickers.json")) return Response.json({ first: { cik_str: 1, ticker: "FIX", title: "Fixture Corp" } });
-    if (String(url).includes("/submissions/")) return Response.json({ cik: 2, name: "Other Fixture Corp", exchanges: ["Nasdaq"] });
+    if (String(url).includes("/submissions/")) return Response.json({ cik: "0000000002", name: "Other Fixture Corp", exchanges: ["Nasdaq"] });
     if (String(url).includes("/companyfacts/")) return Response.json({ cik: 1, entityName: "Fixture Corp", facts: {} });
     throw new Error(`unexpected fetch ${url}`);
   };
