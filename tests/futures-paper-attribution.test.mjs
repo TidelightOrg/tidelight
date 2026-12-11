@@ -5,7 +5,7 @@ import {
   verifyFuturesPaperMarketEvidence,
 } from "../lib/futures-paper-market-evidence.ts";
 import {
-  calculatePaperMarkToEntry,
+  calculatePaperLastPriceToEntry,
   findPaperPositionDecision,
   findPaperPositionOpeningFill,
 } from "../lib/futures-paper-attribution.ts";
@@ -91,29 +91,72 @@ test("opening fill and AI decision must match the persisted paper position", () 
   assert.equal(findPaperPositionDecision(position, { ...fill, decision_id: "unlinked" }, [decision]), null);
 });
 
-test("paper mark calculation requires a matching fresh quote and shows its entry-fee formula", () => {
+test("paper attribution uses last traded price when mark price differs", () => {
   const now = Date.parse("2026-12-10T12:00:00.000Z");
-  const current = calculatePaperMarkToEntry({
+  const current = calculatePaperLastPriceToEntry({
     position,
-    quote: { symbol: "NVDAUSDT", price: 110, providerTimestamp: now },
+    quote: { symbol: "NVDAUSDT", lastPrice: 110, markPrice: 150, providerTimestamp: now },
     evaluatedAt: now,
   });
   assert.equal(current.status, "fresh");
-  assert.equal(current.amount, 18);
+  assert.equal(current.amount, 18, "uses lastPrice 110, not markPrice 150");
   assert.equal(current.providerTimestamp, now);
 
-  const stale = calculatePaperMarkToEntry({
+  const stale = calculatePaperLastPriceToEntry({
     position,
-    quote: { symbol: "NVDAUSDT", price: 110, providerTimestamp: now - 60_001 },
+    quote: { symbol: "NVDAUSDT", lastPrice: 110, markPrice: 150, providerTimestamp: now - 60_001 },
     evaluatedAt: now,
   });
   assert.equal(stale.status, "stale");
   assert.equal(stale.amount, null);
-  const wrongInstrument = calculatePaperMarkToEntry({
+  const wrongInstrument = calculatePaperLastPriceToEntry({
     position,
-    quote: { symbol: "AMDUSDT", price: 110, providerTimestamp: now },
+    quote: { symbol: "AMDUSDT", lastPrice: 110, markPrice: 150, providerTimestamp: now },
     evaluatedAt: now,
   });
   assert.equal(wrongInstrument.status, "unavailable");
   assert.equal(wrongInstrument.amount, null);
+
+  const markPriceOnly = calculatePaperLastPriceToEntry({
+    position,
+    quote: { symbol: "NVDAUSDT", lastPrice: null, markPrice: 150, providerTimestamp: now },
+    evaluatedAt: now,
+  });
+  assert.equal(markPriceOnly.status, "unverified");
+  assert.equal(markPriceOnly.amount, null, "does not substitute markPrice when lastPrice is unavailable");
+});
+
+test("populated paper attribution resolves its fill and saved decision without exchange access", () => {
+  const now = Date.parse("2026-12-10T12:00:00.000Z");
+  const fill = {
+    id: "fill-record-1",
+    decision_id: "decision-record-1",
+    symbol: "NVDAUSDT",
+    action: "open_long",
+    direction: "long",
+    quantity: "2",
+    fill_price: "100",
+    created_at: position.opened_at,
+  };
+  const decision = {
+    id: "decision-record-1",
+    symbol: "NVDAUSDT",
+    action: "open_long",
+    outcome: "filled",
+    as_of: position.opened_at,
+    created_at: position.opened_at,
+    snapshot: { agent: { rationale: "Paper-only fixture decision" } },
+  };
+  const openingFill = findPaperPositionOpeningFill(position, [fill]);
+  const linkedDecision = findPaperPositionDecision(position, openingFill, [decision]);
+  const attribution = calculatePaperLastPriceToEntry({
+    position,
+    quote: { symbol: "NVDAUSDT", lastPrice: 110, providerTimestamp: now },
+    evaluatedAt: now,
+  });
+
+  assert.equal(openingFill?.id, fill.id);
+  assert.equal(linkedDecision?.id, decision.id);
+  assert.equal(attribution.status, "fresh");
+  assert.equal(attribution.amount, 18);
 });

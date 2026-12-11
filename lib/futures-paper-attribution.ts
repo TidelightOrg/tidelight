@@ -52,9 +52,9 @@ export function findPaperPositionDecision<T extends {
   return decision ?? null;
 }
 
-export function calculatePaperMarkToEntry(input: {
+export function calculatePaperLastPriceToEntry(input: {
   position: PaperPositionSource;
-  quote: { symbol: string; price: number | null; providerTimestamp: number | null } | null;
+  quote: { symbol: string; lastPrice: number | null; providerTimestamp: number | null } | null;
   evaluatedAt: number | null;
 }) {
   const { position, quote, evaluatedAt } = input;
@@ -65,11 +65,14 @@ export function calculatePaperMarkToEntry(input: {
     return { status: "unavailable" as const, amount: null, providerTimestamp: quote?.providerTimestamp ?? null };
   }
   const freshness = describeMarketQuoteFreshness(quote.providerTimestamp, evaluatedAt, FUTURES_PAPER_QUOTE_MAX_AGE_MS);
-  if (freshness.status !== "fresh" || !Number.isFinite(quote.price) || quote.price === null || quote.price <= 0
-    || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(entry) || entry <= 0 || !Number.isFinite(entryFee) || entryFee < 0) {
+  if (freshness.status !== "fresh") {
     return { status: freshness.status, amount: null, providerTimestamp: quote.providerTimestamp };
   }
-  const amount = quantity * (quote.price - entry) * (position.direction === "long" ? 1 : -1) - entryFee;
+  if (!Number.isFinite(quote.lastPrice) || quote.lastPrice === null || quote.lastPrice <= 0
+    || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(entry) || entry <= 0 || !Number.isFinite(entryFee) || entryFee < 0) {
+    return { status: "unverified" as const, amount: null, providerTimestamp: quote.providerTimestamp };
+  }
+  const amount = quantity * (quote.lastPrice - entry) * (position.direction === "long" ? 1 : -1) - entryFee;
   return Number.isFinite(amount)
     ? { status: "fresh" as const, amount, providerTimestamp: quote.providerTimestamp }
     : { status: "unverified" as const, amount: null, providerTimestamp: quote.providerTimestamp };
