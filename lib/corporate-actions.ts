@@ -210,7 +210,17 @@ export function applySplitAdjustmentsToHistory(candles: MarketCandle[], rawEvent
   if (!Number.isSafeInteger(context.intervalMs) || context.intervalMs <= 0) throw new Error("Candle interval must be a positive whole number of milliseconds.");
   if (!isNonEmptyString(context.underlyingAssetId) || !isNonEmptyString(context.underlyingVenue)) throw new Error("History adjustment requires an explicit underlying asset ID and venue.");
   validateCandleSeries(candles);
-  const events = rawEvents.map(validateCorporateActionEvent).sort((left, right) => (left.effectiveAtMs ?? Number.MAX_SAFE_INTEGER) - (right.effectiveAtMs ?? Number.MAX_SAFE_INTEGER));
+  const uniqueByActionId = new Map<string, CorporateActionEvent>();
+  for (const rawEvent of rawEvents) {
+    const event = validateCorporateActionEvent(rawEvent);
+    const previous = uniqueByActionId.get(event.actionId);
+    if (previous) {
+      if (sha256Canonical(previous) !== sha256Canonical(event)) throw new Error(`Corporate action ID ${event.actionId} has conflicting records.`);
+      continue;
+    }
+    uniqueByActionId.set(event.actionId, event);
+  }
+  const events = [...uniqueByActionId.values()].sort((left, right) => (left.effectiveAtMs ?? Number.MAX_SAFE_INTEGER) - (right.effectiveAtMs ?? Number.MAX_SAFE_INTEGER));
   const relevant = events.filter(event => event.underlyingAssetId === context.underlyingAssetId && event.venue === context.underlyingVenue);
   const splits = splitEventsForHistory(relevant, context);
   if (!relevant.length) return { status: "no_action", candles, audit: [] };

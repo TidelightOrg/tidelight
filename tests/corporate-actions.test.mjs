@@ -59,6 +59,18 @@ test("split-adjusted OHLCV scales pre-effective history and preserves quote turn
   assert.equal(venueRule.audit[0].effectiveTimeSourceSha256, "e".repeat(64));
 });
 
+test("identical action IDs are deduplicated and conflicting records are rejected", () => {
+  const candles = Array.from({ length: 4 }, (_, index) => candle(index));
+  const duplicate = applySplitAdjustmentsToHistory(candles, [syntheticThreeForOneSplit, { ...syntheticThreeForOneSplit }], context);
+  assert.equal(duplicate.status, "adjusted");
+  assert.equal(duplicate.audit.length, 1);
+  assert.ok(Math.abs(duplicate.candles[0].close - 100 / 3) < 1e-10);
+  assert.equal(duplicate.candles[0].volume, 90);
+
+  const conflicting = { ...syntheticThreeForOneSplit, ratio: { newShares: 4, oldShares: 1 } };
+  assert.throws(() => applySplitAdjustmentsToHistory(candles, [syntheticThreeForOneSplit, conflicting], context), /has conflicting records/);
+});
+
 test("dividend cash actions remain distinct from splits and ordinary funding", () => {
   const original = [candle(0), candle(1), candle(2), candle(3)];
   const result = applySplitAdjustmentsToHistory(original, [syntheticCashDividend], context);
