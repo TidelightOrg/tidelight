@@ -116,7 +116,9 @@ test("UI fetch follows selected symbol, aborts the previous request, and does no
   const backtest = readFileSync(new URL("../app/api/strategies/backtest/route.ts", import.meta.url), "utf8");
   assert.match(card, /encodeURIComponent\(symbol\)/);
   assert.match(card, /\[symbol, enabled, requestKey\]/);
-  assert.match(card, /controller\.abort\(\)/);
+  assert.match(card, /controller\?\.abort\(\)/);
+  assert.match(card, /window\.setInterval\(\(\) => void refresh\(\), 60_000\)/);
+  assert.match(card, /session\.status === "closed" \? "Closed"/);
   assert.match(card, /setState\(\{ requestKey, status: "unavailable" \}\)/);
   assert.match(station, /STOCK_PERP_UNIVERSE\.map/);
   assert.match(strategy, /stockPerpSet/);

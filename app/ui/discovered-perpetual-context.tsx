@@ -66,7 +66,10 @@ function reasonText(reason: string | null): string {
 
 function sessionLabel(data: ContextResponse): string {
   const session = data.underlyingSession;
-  return session.session ? `${session.session.label} · ${session.session.kind}` : "Unknown";
+  const status = session.status === "open"
+    ? "Open"
+    : session.status === "closed" ? "Closed" : session.status === "maintenance" ? "Maintenance" : "Unknown";
+  return session.session ? `${status} · ${session.session.label} · ${session.session.kind}` : status;
 }
 
 export default function DiscoveredPerpetualContext({ symbol, enabled = true }: { symbol: string; enabled?: boolean }) {
@@ -75,18 +78,26 @@ export default function DiscoveredPerpetualContext({ symbol, enabled = true }: {
 
   useEffect(() => {
     if (!enabled || !symbol) return;
-    const controller = new AbortController();
     let active = true;
-    void fetch(`/api/market/instrument-context/${encodeURIComponent(symbol)}`, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
+    let requestSequence = 0;
+    let controller: AbortController | null = null;
+    const refresh = async () => {
+      const sequence = ++requestSequence;
+      controller?.abort();
+      const nextController = new AbortController();
+      controller = nextController;
+      try {
+        const response = await fetch(`/api/market/instrument-context/${encodeURIComponent(symbol)}`, { cache: "no-store", signal: nextController.signal });
         if (!response.ok) throw new Error("Instrument context unavailable");
-        return await response.json() as ContextResponse;
-      })
-      .then((data) => { if (active) setState({ requestKey, status: "loaded", data }); })
-      .catch((error: unknown) => {
-        if (active && !(error instanceof DOMException && error.name === "AbortError")) setState({ requestKey, status: "unavailable" });
-      });
-    return () => { active = false; controller.abort(); };
+        const data = await response.json() as ContextResponse;
+        if (active && sequence === requestSequence) setState({ requestKey, status: "loaded", data });
+      } catch (error: unknown) {
+        if (active && sequence === requestSequence && !(error instanceof DOMException && error.name === "AbortError")) setState({ requestKey, status: "unavailable" });
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 60_000);
+    return () => { active = false; requestSequence += 1; controller?.abort(); window.clearInterval(timer); };
   }, [symbol, enabled, requestKey]);
 
   if (!enabled) return null;
