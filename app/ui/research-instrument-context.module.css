@@ -1,0 +1,116 @@
+.card {
+  margin-top: 16px;
+  padding: 18px;
+  border: 1px solid var(--line, rgba(122, 143, 134, .24));
+  border-radius: 18px;
+  background: var(--panel, rgba(255, 255, 255, .62));
+  color: var(--text, #17231e);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.header h2 {
+  margin: 5px 0 0;
+  font-size: clamp(17px, 2vw, 22px);
+  letter-spacing: -.035em;
+}
+
+.eyebrow,
+.facts span,
+.meta span,
+.sources > span {
+  color: var(--muted, #75847d);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+.badge {
+  flex: none;
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.open { color: #118066; }
+.closed { color: #77847d; }
+.unknown { color: #9a762a; }
+
+.summary {
+  max-width: 850px;
+  margin: 12px 0 16px;
+  color: var(--muted, #75847d);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.facts > div,
+.meta > p {
+  min-width: 0;
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--line, rgba(122, 143, 134, .2));
+  border-radius: 12px;
+  background: var(--panel-2, rgba(255, 255, 255, .48));
+}
+
+.facts b,
+.meta b {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.reason {
+  grid-column: 1 / -1;
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.meta b {
+  color: var(--muted, #75847d);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 13px;
+  font-size: 11px;
+}
+
+.sources a {
+  color: var(--accent, #117866);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .card { padding: 14px; border-radius: 14px; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .meta { grid-template-columns: 1fr; }
+}
