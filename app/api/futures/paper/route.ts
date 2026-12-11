@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createBacktestMarketObservation } from "@/lib/backtest-manifest";
 import { getBitgetCandles, getBitgetStockPerp, STOCK_PERP_UNIVERSE } from "@/lib/bitget-market";
 import { decideFuturesPaper } from "@/lib/futures-paper-agent";
+import { createFuturesPaperMarketEvidence } from "@/lib/futures-paper-market-evidence";
 import { ALPHA_STRATEGIES, type StrategyKey } from "@/lib/backtest";
 import { FUTURES_PAPER_QUOTE_MAX_AGE_MS, isFreshMarketQuote } from "@/lib/market-quote-freshness";
 
@@ -53,7 +54,14 @@ export async function POST(request: Request) {
     const latest = closed.at(-1)!;
     const candleEnd = latest.timestamp + FOUR_HOURS;
     if (now - candleEnd > 6 * 60 * 60 * 1000) return NextResponse.json({ error: "The stock perpetual candle is stale; no paper decision was sent." }, { status: 422 });
-    const marketObservation = createBacktestMarketObservation({ asset, candles: closed.slice(-90), interval: "4H", capturedAt: now });
+    const decisionCandles = closed.slice(-90);
+    const marketObservation = createBacktestMarketObservation({ asset, candles: decisionCandles, interval: "4H", capturedAt: now });
+    const marketEvidence = mode === "check" ? createFuturesPaperMarketEvidence({
+      symbol,
+      capturedAt: now,
+      providerTimestamp: latest.providerTimestamp ?? null,
+      candles: decisionCandles,
+    }) : null;
 
     const [accountResult, positionResult, priorResult, researchResult] = await Promise.all([
       supabase.from("futures_paper_accounts").select("cash_balance,paused").maybeSingle(),
@@ -81,7 +89,8 @@ export async function POST(request: Request) {
       p_snapshot: { agent: decision, playbook: { key: actualPlaybook, label: ALPHA_STRATEGIES[actualPlaybook].label },
         source: mode === "close" ? "Bitget verified USDT-FUTURES ticker" : "Bitget completed USDT-FUTURES 4H candle",
         researchRunId, candleEnd: new Date(candleEnd).toISOString(), marketCategory: "USDT-FUTURES", paperOnly: true, maxLeverage: 1,
-        marketObservation: marketObservation.observation, marketObservationDigest: marketObservation.digest },
+        marketObservation: marketObservation.observation, marketObservationDigest: marketObservation.digest,
+        marketEvidence: marketEvidence?.evidence ?? null, marketEvidenceDigest: marketEvidence?.digest ?? null },
     });
     if (error) { console.error("Futures paper persistence failed", error.code); return NextResponse.json({ error: "Could not save the futures paper decision." }, { status: 503 }); }
     return NextResponse.json({ result: data, decision, market: { symbol, name: asset.name, price: mark, asOf: new Date(asOfMs).toISOString() } }, { headers: { "Cache-Control": "no-store" } });
