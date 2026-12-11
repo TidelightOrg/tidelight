@@ -15,6 +15,9 @@ export type SystemStatus = {
   history: StatusHistory;
 };
 
+const STATUS_HISTORY_MAX_SNAPSHOTS = 8640;
+const STATUS_HISTORY_PAGE_SIZE = 1000;
+
 function safeDatabaseErrorLabel(error: unknown, responseStatus?: unknown): string {
   if (!error || typeof error !== "object") return "";
   const candidate = error as { code?: unknown; status?: unknown };
@@ -55,12 +58,23 @@ export async function getStatusHistory(): Promise<StatusHistory> {
   try {
     const admin = createAdminClient();
     const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-    const [snapshotResult, incidentResult] = await Promise.all([
-      admin.from("tic_status_snapshots").select("sampled_at,overall_state,components").gte("sampled_at", since).order("sampled_at", { ascending: true }).limit(8640),
+    const [snapshotRows, incidentResult] = await Promise.all([
+      (async () => {
+        const rows: { sampled_at: string; overall_state: string; components: Record<string, ServiceState> }[] = [];
+        for (let offset = 0; offset < STATUS_HISTORY_MAX_SNAPSHOTS; offset += STATUS_HISTORY_PAGE_SIZE) {
+          const end = Math.min(offset + STATUS_HISTORY_PAGE_SIZE, STATUS_HISTORY_MAX_SNAPSHOTS) - 1;
+          const { data, error } = await admin.from("tic_status_snapshots").select("sampled_at,overall_state,components")
+            .gte("sampled_at", since).order("sampled_at", { ascending: true }).order("id", { ascending: true }).range(offset, end);
+          if (error) throw error;
+          rows.push(...(data ?? []) as typeof rows);
+          if (!data || data.length < end - offset + 1) break;
+        }
+        return rows;
+      })(),
       admin.from("tic_status_incidents").select("id,component,started_at,resolved_at,state,latest_detail").gte("started_at", since).order("started_at", { ascending: false }).limit(200),
     ]);
-    if (snapshotResult.error || incidentResult.error) return { snapshots: [], incidents: [], available: false };
-    const snapshots = (snapshotResult.data ?? []).map(row => ({
+    if (incidentResult.error) return { snapshots: [], incidents: [], available: false };
+    const snapshots = snapshotRows.map(row => ({
       sampledAt: row.sampled_at as string,
       overall: row.overall_state as StatusSnapshot["overall"],
       components: row.components as Record<string, ServiceState>,

@@ -147,7 +147,10 @@ test("status history is sourced from bounded server-side snapshots and incident 
   const status = await readFile(new URL("../lib/tic/system-status.ts", import.meta.url), "utf8");
   assert.match(status, /tic_status_snapshots/);
   assert.match(status, /tic_status_incidents/);
-  assert.match(status, /limit\(8640\)/);
+  assert.match(status, /STATUS_HISTORY_MAX_SNAPSHOTS = 8640/);
+  assert.match(status, /STATUS_HISTORY_PAGE_SIZE = 1000/);
+  assert.match(status, /\.range\(offset, end\)/);
+  assert.match(status, /order\("id", \{ ascending: true \}\)/);
   assert.match(status, /limit\(200\)/);
   assert.match(status, /includeHistory\?: boolean/);
   assert.match(status, /available: false/);
