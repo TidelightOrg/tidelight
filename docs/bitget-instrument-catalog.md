@@ -2,6 +2,8 @@
 
 This catalog is a read-only discovery view. A Bitget listing or `online` status does not make an instrument eligible for Tidelight orders, Strategy Lab replays, or account automation.
 
+Each `instruments[].instrument` is the shared `MarketInstrumentDescriptorV1` (`tidelight.market-instrument/v1`) from `lib/market-instrument-schema.ts`. Bitget-specific provider fields and the raw source record remain alongside it in `instruments[].sourceRecord`; descriptor IDs use the shared namespaced identity builder and each mapped record is checked by the shared runtime validator.
+
 ## Official discovery contracts
 
 - [Bitget Market Data API](https://www.bitget.com/docs/catalog/market/market-data) documents `GET /api/v3/market/instruments`, a required `category`, optional `symbol`, and a limit of 20 requests per second per IP. It documents provider fields including `category`, `symbol`, `baseCoin`, `quoteCoin`, `status`, `type`, `isReality`, `instrumentType`, `marketRegion`, and `isin`. The docs define `isReality=yes/no` for spot instruments and say `symbolType` is deprecated. The documented discovery request has no cursor or pagination parameter.

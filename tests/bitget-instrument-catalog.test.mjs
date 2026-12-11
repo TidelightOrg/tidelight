@@ -4,6 +4,10 @@ import {
   getBitgetInstrumentCatalog,
   resetBitgetInstrumentCatalogCache,
 } from "../lib/bitget-instrument-catalog.ts";
+import {
+  buildMarketInstrumentId,
+  isMarketInstrumentDescriptorV1,
+} from "../lib/market-instrument-schema.ts";
 
 const ISIN_NVDA = "US67066G1040";
 const baseTime = Date.parse("2026-12-11T11:00:00.000Z");
@@ -33,7 +37,6 @@ function responseFor(url, now, overrides = {}) {
 
 function mockFetch(now, mode = "normal") {
   return async (url) => {
-    const parsed = new URL(url);
     if (mode === "rate-limited") return new Response("{}", { status: 429 });
     if (mode === "empty") return responseFor(url, now, { data: [] });
     if (mode === "very-stale") return responseFor(url, now - 8 * 24 * 60 * 60 * 1000);
@@ -72,6 +75,28 @@ test("Bitget Reality spot, stock perpetual, and ETF perpetual remain distinct wi
   assert.equal(spot.instrument.sector, null);
   assert.equal(spot.sourceRecord.underlyingCode, "NVDA");
   assert.equal(spot.instrument.evidence[1].providerTimestamp, catalog.providerTimestamp);
+  for (const { instrument } of catalog.instruments) {
+    assert.equal(instrument.schemaVersion, "tidelight.market-instrument/v1");
+    assert.equal(isMarketInstrumentDescriptorV1(instrument), true);
+    assert.equal(instrument.id, buildMarketInstrumentId(instrument));
+  }
+});
+
+test("malformed provider instrument identities are skipped without failing the usable catalog", async () => {
+  resetBitgetInstrumentCatalogCache();
+  const fetcher = async (url) => {
+    const response = await mockFetch(baseTime)(url);
+    const body = await response.json();
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/market/instruments") && parsed.searchParams.get("category") === "SPOT") {
+      body.data.push({ category: "SPOT", symbol: "RFAKE\ud800", baseCoin: "rFAKE", quoteCoin: "USDT", symbolType: "stock", instrumentType: "stock", marketRegion: "US", status: "online" });
+    }
+    return Response.json(body);
+  };
+  const catalog = await getBitgetInstrumentCatalog({ fetcher, now: () => baseTime, forceRefresh: true });
+  assert.equal(catalog.status, "available");
+  assert.equal(catalog.instruments.some(({ instrument }) => instrument.nativeInstrumentId.includes("\ud800")), false);
+  assert.equal(catalog.coverage.stockTokens, 1);
 });
 
 test("non-Reality stock tokens do not infer an underlying ticker from their symbol or base coin", async () => {

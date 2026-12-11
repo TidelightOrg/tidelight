@@ -1,3 +1,11 @@
+import {
+  buildMarketInstrumentId,
+  isMarketInstrumentDescriptorV1,
+  type MarketAssetClass,
+  type MarketInstrumentDescriptorV1,
+  type MarketInstrumentRiskFlag,
+} from "./market-instrument-schema.ts";
+
 const API = "https://api.bitget.com/api/v3";
 const API_DOCS = "https://www.bitget.com/docs/catalog/market/market-data";
 const REALITY_DOCS = "https://www.bitget.com/docs/catalog/reality/market-data";
@@ -6,62 +14,11 @@ const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
 const MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 const FUTURE_SKEW_MS = 5 * 60 * 1000;
 
-type InstrumentType =
-  | "us_equity"
-  | "us_etf"
-  | "reality_token"
-  | "stock_token"
-  | "us_stock_perpetual"
-  | "us_etf_perpetual"
-  | "crypto_spot"
-  | "crypto_perpetual"
-  | "stock_option"
-  | "index"
-  | "unknown";
+type InstrumentType = MarketInstrumentDescriptorV1["instrumentType"];
+type AssetClass = MarketAssetClass;
+type RiskFlag = MarketInstrumentRiskFlag;
 
-type AssetClass = "equity" | "etf" | "crypto" | "index" | "other" | "unknown";
-type RiskFlag = "leveraged" | "inverse" | "tokenized" | "synthetic" | "limited_liquidity" | "settlement_uncertain" | "underlying_unverified" | "eligibility_unverified" | "session_unverified";
-
-export type BitgetCatalogDescriptor = {
-  schemaVersion: "tidelight.market-instrument/v1";
-  id: string;
-  instrumentType: InstrumentType;
-  providerId: string;
-  venueId: string | null;
-  venueProductId: string | null;
-  nativeInstrumentId: string;
-  underlying: { assetId: string; symbol: string; assetClass: AssetClass } | null;
-  quoteCurrency: string | null;
-  settlementCurrency: string | null;
-  venueStatus: string | null;
-  contract: {
-    multiplier: string | null;
-    settlementType: "cash" | "token" | "physical" | "unknown" | null;
-    expiryDate: string | null;
-    strikePrice: string | null;
-    optionType: "call" | "put" | null;
-    maxLeverage: string | null;
-    isInverse: boolean | null;
-  } | null;
-  riskFlags: RiskFlag[];
-  sector: {
-    taxonomyId: string;
-    sectorId: string | null;
-    name: string;
-    sourceUrl: string;
-    observedAt: string;
-    providerTimestamp: string | null;
-  } | null;
-  evidence: Array<{
-    kind: "catalog" | "reference";
-    sourceUrl: string;
-    observedAt: string;
-    providerTimestamp: string | null;
-    effectiveAt: string | null;
-    publisher: string;
-    recordId: string;
-  }>;
-};
+export type BitgetCatalogDescriptor = MarketInstrumentDescriptorV1;
 
 export type BitgetCatalogSourceRecord = {
   category: string;
@@ -178,14 +135,6 @@ function iso(value: number | null): string | null {
 function validIsin(value: unknown): string | null {
   const isin = upper(value);
   return isin && /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin) ? isin : null;
-}
-
-function stableInstrumentId(parts: { providerId: string; venueId: string | null; venueProductId: string | null; nativeInstrumentId: string }): string {
-  const clean = (value: string | null) => value?.trim() ?? "";
-  const provider = clean(parts.providerId).toLowerCase();
-  const native = clean(parts.nativeInstrumentId);
-  if (!provider || !native) throw new Error("A Bitget catalog instrument needs a provider and native ID.");
-  return [provider, clean(parts.venueId).toLowerCase(), clean(parts.venueProductId), native].map(encodeURIComponent).join(":");
 }
 
 class BitgetCatalogError extends Error {
@@ -330,9 +279,16 @@ function mapInstrument(row: InstrumentRow, info: RealityStockInfo | undefined, o
   const maxLeverage = rawLeverage && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(rawLeverage) ? rawLeverage : null;
   const launchTime = parseTimestamp(row.launchTime);
   const underlyingExposure = rawInstrumentType === "etf" && isPerpetual && isin ? verifiedEtfExposureByIsin[isin] ?? null : null;
+  const identity = { providerId: "bitget", venueId: "bitget", venueProductId: category, nativeInstrumentId: symbol };
+  let id: string;
+  try {
+    id = buildMarketInstrumentId(identity);
+  } catch {
+    return null;
+  }
   const descriptor: BitgetCatalogDescriptor = {
     schemaVersion: "tidelight.market-instrument/v1",
-    id: stableInstrumentId({ providerId: "bitget", venueId: "bitget", venueProductId: category, nativeInstrumentId: symbol }),
+    id,
     instrumentType,
     providerId: "bitget",
     venueId: "bitget",
@@ -404,6 +360,7 @@ function mapInstrument(row: InstrumentRow, info: RealityStockInfo | undefined, o
     underlyingExposure,
     rawProviderRecord: { ...row },
   };
+  if (!isMarketInstrumentDescriptorV1(descriptor)) return null;
   return { instrument: descriptor, sourceRecord };
 }
 
