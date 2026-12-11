@@ -52,9 +52,9 @@ export function findPaperPositionDecision<T extends {
   return decision ?? null;
 }
 
-export function calculatePaperMarkToEntry(input: {
+export function calculatePaperLastPriceToEntry(input: {
   position: PaperPositionSource;
-  quote: { symbol: string; price: number | null; providerTimestamp: number | null } | null;
+  quote: { symbol: string; lastPrice: number | null; providerTimestamp: number | null } | null;
   evaluatedAt: number | null;
 }) {
   const { position, quote, evaluatedAt } = input;
@@ -65,12 +65,53 @@ export function calculatePaperMarkToEntry(input: {
     return { status: "unavailable" as const, amount: null, providerTimestamp: quote?.providerTimestamp ?? null };
   }
   const freshness = describeMarketQuoteFreshness(quote.providerTimestamp, evaluatedAt, FUTURES_PAPER_QUOTE_MAX_AGE_MS);
-  if (freshness.status !== "fresh" || !Number.isFinite(quote.price) || quote.price === null || quote.price <= 0
-    || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(entry) || entry <= 0 || !Number.isFinite(entryFee) || entryFee < 0) {
+  if (freshness.status !== "fresh") {
     return { status: freshness.status, amount: null, providerTimestamp: quote.providerTimestamp };
   }
-  const amount = quantity * (quote.price - entry) * (position.direction === "long" ? 1 : -1) - entryFee;
+  if (!Number.isFinite(quote.lastPrice) || quote.lastPrice === null || quote.lastPrice <= 0
+    || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(entry) || entry <= 0 || !Number.isFinite(entryFee) || entryFee < 0) {
+    return { status: "unverified" as const, amount: null, providerTimestamp: quote.providerTimestamp };
+  }
+  const amount = quantity * (quote.lastPrice - entry) * (position.direction === "long" ? 1 : -1) - entryFee;
   return Number.isFinite(amount)
     ? { status: "fresh" as const, amount, providerTimestamp: quote.providerTimestamp }
     : { status: "unverified" as const, amount: null, providerTimestamp: quote.providerTimestamp };
+}
+
+export function buildPaperPortfolioAttribution<TDecision extends {
+  id: string;
+  symbol: string;
+  action: string;
+  outcome: string;
+  as_of: string;
+  created_at: string;
+  snapshot?: unknown;
+}>(input: {
+  position: PaperPositionSource;
+  fills: PaperFillSource[];
+  decisions: TDecision[];
+  quote: { symbol: string; lastPrice: number | null; providerTimestamp: number | null } | null;
+  evaluatedAt: number | null;
+}) {
+  const fill = findPaperPositionOpeningFill(input.position, input.fills);
+  const decision = findPaperPositionDecision(input.position, fill, input.decisions);
+  const priceChange = calculatePaperLastPriceToEntry({
+    position: input.position,
+    quote: input.quote,
+    evaluatedAt: input.evaluatedAt,
+  });
+
+  return { fill, decision, ...priceChange };
+}
+
+export function paperLastPriceAttributionCopy(chinese: boolean) {
+  return chinese
+    ? {
+      title: "扣除开仓手续费后的最新成交价变动",
+      formula: "数量 × (最新成交价 − 开仓价) × 方向 − 开仓手续费。",
+    }
+    : {
+      title: "LAST TRADED PRICE CHANGE AFTER ENTRY FEE",
+      formula: "Quantity × (last traded price − entry price) × direction − entry fee.",
+    };
 }
