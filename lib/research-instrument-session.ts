@@ -133,10 +133,12 @@ export function findDiscoveredInstrument(catalog: unknown, symbol: string, venue
 
 export function resolveResearchSessionContext(input: {
   instrument: unknown;
+  allowedInstrumentTypes?: readonly MarketInstrumentDescriptorV1["instrumentType"][];
   catalogStatus: string | null;
   expectedUnderlyingTicker: string | null;
   issuerTicker: string | null;
   issuerExchange: string | null;
+  issuerExchanges?: readonly string[];
   issuerExchangeRecordCount: number | null;
   issuerCik: string | null;
   issuerRecordMatchCount: number | null;
@@ -146,8 +148,10 @@ export function resolveResearchSessionContext(input: {
   issuerRetrievedAt: string | null;
   at: Date;
 }): ResearchSessionContext {
-  const { instrument: value, catalogStatus, expectedUnderlyingTicker, issuerTicker, issuerExchange, issuerExchangeRecordCount, issuerCik, issuerRecordMatchCount, issuerIdentityVerified, issuerFreshness, issuerSourceUrl, issuerRetrievedAt, at } = input;
-  const issuer = { sourceUrl: issuerSourceUrl, cik: issuerCik, ticker: issuerTicker, exchange: issuerExchange, exchangeRecordCount: issuerExchangeRecordCount, recordMatchCount: issuerRecordMatchCount, retrievedAt: issuerRetrievedAt, effectiveAt: null } as const;
+  const { instrument: value, allowedInstrumentTypes, catalogStatus, expectedUnderlyingTicker, issuerTicker, issuerExchange, issuerExchanges, issuerExchangeRecordCount, issuerCik, issuerRecordMatchCount, issuerIdentityVerified, issuerFreshness, issuerSourceUrl, issuerRetrievedAt, at } = input;
+  const distinctExchanges = issuerExchanges === undefined ? null : [...new Set(issuerExchanges)];
+  const resolvedExchange = distinctExchanges?.length === 1 ? distinctExchanges[0] : issuerExchanges === undefined ? issuerExchange : null;
+  const issuer = { sourceUrl: issuerSourceUrl, cik: issuerCik, ticker: issuerTicker, exchange: resolvedExchange, exchangeRecordCount: issuerExchangeRecordCount, recordMatchCount: issuerRecordMatchCount, retrievedAt: issuerRetrievedAt, effectiveAt: null } as const;
   if (catalogStatus !== "available") {
     return unknownContext({ at, reason: catalogStatus === "empty" || catalogStatus === "unavailable" || catalogStatus === null ? "catalog-unavailable" : "catalog-not-current", issuer });
   }
@@ -157,7 +161,8 @@ export function resolveResearchSessionContext(input: {
   if (value.providerId.toLowerCase() !== "bitget" || value.venueId?.toLowerCase() !== "bitget") {
     return unknownContext({ at, reason: "instrument-provider-unverified", catalog, issuer });
   }
-  if (value.instrumentType !== "reality_token") return unknownContext({ at, reason: "instrument-type-unverified", catalog, issuer });
+  const allowedTypes = allowedInstrumentTypes ?? ["reality_token"];
+  if (!allowedTypes.includes(value.instrumentType)) return unknownContext({ at, reason: "instrument-type-unverified", catalog, issuer });
   if (!value.underlying) return unknownContext({ at, reason: "underlying-identity-unverified", catalog, issuer });
   if (value.underlying.assetClass !== "equity") return unknownContext({ at, reason: "underlying-not-equity", catalog, issuer });
   if (expectedUnderlyingTicker && value.underlying.symbol.toUpperCase() !== expectedUnderlyingTicker.trim().toUpperCase()) {
@@ -179,10 +184,22 @@ export function resolveResearchSessionContext(input: {
   if (issuerTicker.trim().toUpperCase() !== value.underlying.symbol.toUpperCase()) {
     return unknownContext({ at, reason: "issuer-identity-mismatch", catalog, issuer });
   }
-  if (issuerExchangeRecordCount !== 1) return unknownContext({ at, reason: issuerExchangeRecordCount !== null && issuerExchangeRecordCount > 1 ? "issuer-venue-ambiguous" : issuerExchangeRecordCount === null ? "issuer-unavailable" : "issuer-venue-unverified", catalog, issuer });
-  if (!issuerExchange) return unknownContext({ at, reason: "issuer-venue-unverified", catalog, issuer });
+  if (issuerExchanges !== undefined) {
+    const sourceRecordsAreValid = Array.isArray(issuerExchanges)
+      && issuerExchanges.every((exchange) => typeof exchange === "string")
+      && issuerExchangeRecordCount === issuerExchanges.length
+      && resolvedExchange === (distinctExchanges?.length === 1 ? distinctExchanges[0] : null);
+    if (!sourceRecordsAreValid) return unknownContext({ at, reason: "issuer-venue-unverified", catalog, issuer });
+  }
+  if (distinctExchanges !== null) {
+    if (distinctExchanges.length > 1) return unknownContext({ at, reason: "issuer-venue-ambiguous", catalog, issuer });
+    if (distinctExchanges.length !== 1) return unknownContext({ at, reason: issuerExchangeRecordCount === null ? "issuer-unavailable" : "issuer-venue-unverified", catalog, issuer });
+  } else {
+    if (issuerExchangeRecordCount !== 1) return unknownContext({ at, reason: issuerExchangeRecordCount !== null && issuerExchangeRecordCount > 1 ? "issuer-venue-ambiguous" : issuerExchangeRecordCount === null ? "issuer-unavailable" : "issuer-venue-unverified", catalog, issuer });
+    if (!issuerExchange) return unknownContext({ at, reason: "issuer-venue-unverified", catalog, issuer });
+  }
 
-  const mappedVenue = SEC_EXCHANGE_MIC[issuerExchange];
+  const mappedVenue = resolvedExchange ? SEC_EXCHANGE_MIC[resolvedExchange] : undefined;
   if (!mappedVenue) return unknownContext({ at, reason: "issuer-venue-unverified", catalog, issuer });
 
   const evaluation = evaluateVenueMarketSession(mappedVenue.venueId, at);

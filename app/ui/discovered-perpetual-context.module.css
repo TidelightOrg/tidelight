@@ -1,0 +1,127 @@
+.card {
+  margin: 14px 0 18px;
+  padding: 18px;
+  border: 1px solid var(--line, rgba(122, 143, 134, .24));
+  border-radius: 18px;
+  background: var(--panel, rgba(255, 255, 255, .62));
+  color: var(--text, #17231e);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.header h2 {
+  margin: 5px 0 0;
+  font-size: clamp(17px, 2vw, 21px);
+  letter-spacing: -.035em;
+}
+
+.eyebrow,
+.facts span,
+.meta span,
+.sources > span {
+  color: var(--muted, #75847d);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+.badge {
+  flex: none;
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.verified { color: #118066; }
+.unknown { color: #9a762a; }
+
+.summary,
+.disclaimer,
+.state {
+  max-width: 920px;
+  margin: 11px 0 14px;
+  color: var(--muted, #75847d);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.facts > div,
+.meta > p {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--line, rgba(122, 143, 134, .2));
+  border-radius: 11px;
+  background: var(--panel-2, rgba(255, 255, 255, .48));
+}
+
+.facts b,
+.meta b {
+  display: block;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.reason { grid-column: 1 / -1; }
+
+.meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 9px;
+}
+
+.meta b {
+  color: var(--muted, #75847d);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 12px;
+  margin-top: 12px;
+  font-size: 10px;
+}
+
+.sources a {
+  color: var(--accent, #117866);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.disclaimer {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line, rgba(122, 143, 134, .2));
+  font-size: 10px;
+}
+
+@media (max-width: 700px) {
+  .card { padding: 14px; border-radius: 15px; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 420px) {
+  .facts,
+  .meta { grid-template-columns: 1fr; }
+}

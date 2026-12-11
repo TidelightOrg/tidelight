@@ -8,7 +8,7 @@ const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 const { buildEvidenceGraph } = await import("../lib/evidence-graph.ts");
-const { getSecCompanyResearch } = await import("../lib/sec-fundamentals.ts");
+const { getSecCompanyResearch, getSecCompanyIdentity } = await import("../lib/sec-fundamentals.ts");
 hooks.deregister();
 
 test("SEC facts retain period and filing dates and omit future information from historical graphs", () => {
@@ -139,4 +139,30 @@ test("SEC issuer resolution requires one exact ticker row and matching registran
     throw new Error(`unexpected fetch ${url}`);
   };
   await assert.rejects(getSecCompanyResearch("FIX", null, { includeAnalystTargets: false }), /did not resolve to one issuer/);
+});
+
+test("SEC identity lookup retains duplicate exchange records and resolves only one exact venue label", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const requests = [];
+  globalThis.fetch = async url => {
+    requests.push(String(url));
+    if (String(url).includes("company_tickers.json")) return Response.json({ row: { cik_str: 1326801, ticker: "META", title: "Meta Platforms, Inc." } });
+    if (String(url).includes("/submissions/")) return Response.json({ cik: "0001326801", name: "Meta Platforms, Inc.", exchanges: ["Nasdaq", "Nasdaq"] });
+    throw new Error(`unexpected identity lookup fetch ${url}`);
+  };
+  const identity = await getSecCompanyIdentity("meta");
+  assert.equal(identity.ticker, "META");
+  assert.equal(identity.cik, "0001326801");
+  assert.equal(identity.exchange, "Nasdaq");
+  assert.deepEqual(identity.exchanges, ["Nasdaq", "Nasdaq"], "raw exchange records are preserved for provenance");
+  assert.equal(identity.exchangeRecordCount, 2);
+  assert.equal(requests.length, 2, "identity lookup does not fetch company facts or paid analyst data");
+
+  globalThis.fetch = async url => {
+    if (String(url).includes("company_tickers.json")) return Response.json({ row: { cik_str: 1326801, ticker: "META", title: "Meta Platforms, Inc." } });
+    if (String(url).includes("/submissions/")) return Response.json({ cik: "0000000001", name: "Other issuer", exchanges: ["Nasdaq"] });
+    throw new Error(`unexpected identity lookup fetch ${url}`);
+  };
+  await assert.rejects(getSecCompanyIdentity("META"), /did not resolve to one issuer/);
 });

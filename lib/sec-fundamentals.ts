@@ -57,6 +57,49 @@ export type CompanyResearch = {
   analystTargets: { status: "available"; high: number | null; low: number | null; mean: number | null; median: number | null; updatedAt: string; source: "Finnhub" } | { status: "not_configured" } | { status: "unavailable" };
 };
 
+export type SecCompanyIdentity = {
+  ticker: string;
+  cik: string;
+  companyName: string;
+  exchange: string | null;
+  exchanges: string[];
+  exchangeRecordCount: number;
+  issuerRecordMatchCount: 1;
+  issuerIdentityVerified: true;
+  sourceUrl: string;
+  retrievedAt: string;
+};
+
+export async function getSecCompanyIdentity(ticker: string): Promise<SecCompanyIdentity> {
+  const normalized = ticker.trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9.]{0,9}$/.test(normalized)) throw new Error("sec-company-identity-invalid-ticker");
+  const index = await secJson<TickerIndex>(`${SEC_WEB}/files/company_tickers.json`);
+  const matches = Object.values(index).filter((item) => typeof item?.ticker === "string" && item.ticker.toUpperCase() === normalized);
+  if (!matches.length) throw new SecIssuerNotFoundError(normalized);
+  if (matches.length !== 1) throw new Error(`SEC returned ${matches.length} registrant records for ${normalized}; issuer identity is ambiguous.`);
+  const matchCik = normalizeSecCik(matches[0].cik_str);
+  if (matchCik === null) throw new Error(`SEC returned an invalid registrant CIK for ${normalized}.`);
+  const cik = String(matchCik).padStart(10, "0");
+  const submissions = await secJson<Submissions>(`${SEC}/submissions/CIK${cik}.json`);
+  if (normalizeSecCik(submissions.cik) !== matchCik) throw new Error(`SEC ticker and submissions records did not resolve to one issuer for ${normalized}.`);
+  const rawExchanges = submissions.exchanges ?? [];
+  if (!Array.isArray(rawExchanges) || rawExchanges.some((item) => typeof item !== "string")) throw new Error(`SEC returned malformed exchange records for ${normalized}.`);
+  const exchanges = rawExchanges;
+  const distinctExchanges = [...new Set(exchanges)];
+  return {
+    ticker: normalized,
+    cik,
+    companyName: submissions.name,
+    exchange: distinctExchanges.length === 1 ? distinctExchanges[0] : null,
+    exchanges,
+    exchangeRecordCount: exchanges.length,
+    issuerRecordMatchCount: 1,
+    issuerIdentityVerified: true,
+    sourceUrl: `${SEC_WEB}/edgar/browse/?CIK=${matchCik}`,
+    retrievedAt: new Date().toISOString(),
+  };
+}
+
 async function analystTargets(ticker: string): Promise<CompanyResearch["analystTargets"]> {
   const token = process.env.FINNHUB_API_KEY;
   if (!token) return { status: "not_configured" };

@@ -126,6 +126,21 @@ test("only an exact supported SEC exchange label resolves a venue", () => {
   assert.equal(resolveResearchSessionContext(issuer("Nasdaq", "2026-12-07T02:00:00.000Z", { issuerSourceUrl: "https://www.sec.gov/edgar/browse/?CIK=1234" })).status, "unknown");
 });
 
+test("exchange venue mapping requires a verified exact-deduplicated source list and matching raw count", () => {
+  const at = "2026-12-07T02:00:00.000Z";
+  const duplicate = resolveResearchSessionContext(issuer("Nasdaq", at, { issuerExchangeRecordCount: 2, issuerExchanges: ["Nasdaq", "Nasdaq"] }));
+  assert.equal(duplicate.venueId, "XNAS");
+  assert.equal(duplicate.provenance.issuer.exchangeRecordCount, 2);
+
+  const mismatch = resolveResearchSessionContext(issuer("Nasdaq", at, { issuerExchangeRecordCount: 2, issuerExchanges: ["NYSE"] }));
+  assert.equal(mismatch.status, "unknown");
+  assert.equal(mismatch.reason, "issuer-venue-unverified");
+
+  const wrongCount = resolveResearchSessionContext(issuer("Nasdaq", at, { issuerExchangeRecordCount: 1, issuerExchanges: ["Nasdaq", "Nasdaq"] }));
+  assert.equal(wrongCount.status, "unknown");
+  assert.equal(wrongCount.reason, "issuer-venue-unverified");
+});
+
 test("stale, ambiguous, ticker-mismatched, ETF, unsupported, or non-Bitget evidence fails closed", () => {
   const at = "2026-12-07T02:00:00.000Z";
   assert.equal(resolveResearchSessionContext(issuer("Nasdaq", at, { issuerFreshness: "stale" })).status, "unknown");
