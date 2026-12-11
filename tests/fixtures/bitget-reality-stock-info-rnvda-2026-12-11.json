@@ -1,0 +1,15 @@
+{
+  "endpoint": "https://api.bitget.com/api/v3/reality/market/stock-info?symbol=RNVDAUSDT",
+  "code": "00000",
+  "msg": "success",
+  "requestTime": 1796986249165,
+  "data": [
+    {
+      "symbol": "RNVDAUSDT",
+      "code": "NVDA",
+      "name": null,
+      "tradingPeriod": ["overnight", "pre_market", "regular", "after_hours"],
+      "weekendTradable": "yes"
+    }
+  ]
+}
