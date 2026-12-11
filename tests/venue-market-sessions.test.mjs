@@ -79,14 +79,13 @@ test("NYSE Arca models its overnight, early, core, late, and daily closed window
   const early = evaluateVenueMarketSession("ARCX", at("2026-12-07T09:00:00.000Z"));
   const core = evaluateVenueMarketSession("ARCX", at("2026-12-07T14:30:00.000Z"));
   const late = evaluateVenueMarketSession("ARCX", at("2026-12-07T21:30:00.000Z"));
-  const maintenance = evaluateVenueMarketSession("ARCX", at("2026-12-08T01:00:00.000Z"));
+  const closedGap = evaluateVenueMarketSession("ARCX", at("2026-12-08T01:00:00.000Z"));
   const fridayNight = evaluateVenueMarketSession("ARCX", at("2026-12-12T02:00:00.000Z"));
   assert.equal(overnight.session?.kind, "overnight");
   assert.equal(early.session?.id, "early");
   assert.equal(core.session?.id, "core");
   assert.equal(late.session?.id, "late");
-  assert.equal(maintenance.status, "maintenance");
-  assert.equal(maintenance.session?.id, "system-maintenance");
+  assert.equal(closedGap.status, "closed");
   assert.equal(fridayNight.status, "closed");
 });
 
@@ -177,7 +176,7 @@ test("Nasdaq keeps holiday extended hours and early-close system hours unknown",
   assert.equal(earlyRemainder.status, "unknown");
 });
 
-test("maintenance windows are first-class when a venue publishes one", () => {
+test("the engine can report a maintenance interval when a calendar provides one", () => {
   const calendar = getVenueMarketSessionCalendar("ARCX", at("2026-12-08T01:30:00.000Z"));
   assert.ok(calendar);
   const fixture = {
@@ -190,11 +189,6 @@ test("maintenance windows are first-class when a venue publishes one", () => {
   const result = evaluateCalendarSession(fixture, at("2026-12-07T17:02:00.000Z"));
   assert.equal(result.status, "maintenance");
   assert.equal(result.session?.kind, "maintenance");
-  const scheduledPause = evaluateVenueMarketSession("ARCX", at("2026-12-08T01:30:00.000Z"));
   const overnightRestart = evaluateVenueMarketSession("ARCX", at("2026-12-08T02:00:00.000Z"));
-  const sundayBeforeLaunchTime = evaluateVenueMarketSession("ARCX", at("2026-12-07T01:30:00.000Z"));
-  assert.equal(scheduledPause.status, "maintenance");
-  assert.equal(scheduledPause.session?.id, "system-maintenance");
   assert.equal(overnightRestart.session?.kind, "overnight");
-  assert.equal(sundayBeforeLaunchTime.status, "closed");
 });

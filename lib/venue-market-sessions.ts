@@ -89,7 +89,6 @@ export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCale
       { id: "early", label: "Early trading", kind: "extended", start: "04:00", end: "09:30", startDays: [1, 2, 3, 4, 5] },
       { id: "core", label: "Core trading", kind: "regular", start: "09:30", end: "16:00", startDays: [1, 2, 3, 4, 5] },
       { id: "late", label: "Late trading", kind: "extended", start: "16:00", end: "20:00", startDays: [1, 2, 3, 4, 5] },
-      { id: "system-maintenance", label: "System maintenance", kind: "maintenance", start: "20:00", end: "21:00", startDays: [1, 2, 3, 4] },
     ],
     holidays: NYSE_ARCA_POSTLAUNCH_HOLIDAYS,
     earlyCloses: NYSE_ARCA_POSTLAUNCH_EARLY_CLOSES,
