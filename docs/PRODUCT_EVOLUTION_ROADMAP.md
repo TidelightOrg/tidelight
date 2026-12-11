@@ -340,6 +340,7 @@ Keep account/security, notifications, help, and status easy to find but secondar
 - Store an as-of snapshot/hash for every replay and research handoff; document how corporate actions, issuer disclosures, rToken terms, and delisted/expired instruments are represented.
 - Preserve distinct models for US-listed shares, tokenized equity products, and perpetual contracts. Display market hours, 24/7 trading differences, liquidity/source differences, issuer-specific redemption/rights information, and missing terms.
 - Review the vendor terms for Bitget market-data usage and redistribution; confirm permitted storage, public display, commercial/API use, attribution, and retention. Treat unconfirmed rights as a release blocker for expansion.
+- Keep the read-only Stock Options desk off until Bitget's authorized Stock+ API scope returns successful live responses, the API's relationship to the rToken-delivered Stock Options contracts is verified from an official source, and market-data display rights are confirmed. Current source checks and blockers are recorded in [`docs/research/stock-options-readiness-2026-12-11.md`](research/stock-options-readiness-2026-12-11.md).
 - Make Finnhub, Qwen, Gemini, SEC, Bitget, and other provider dependencies visible in the internal data lineage; a provider name is not proof of source quality.
 
 ### Proposed quality gates (targets to validate, not current results)
