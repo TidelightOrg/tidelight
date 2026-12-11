@@ -5,9 +5,10 @@ import {
   verifyFuturesPaperMarketEvidence,
 } from "../lib/futures-paper-market-evidence.ts";
 import {
-  calculatePaperLastPriceToEntry,
+  buildPaperPortfolioAttribution,
   findPaperPositionDecision,
   findPaperPositionOpeningFill,
+  paperLastPriceAttributionCopy,
 } from "../lib/futures-paper-attribution.ts";
 
 const captureTime = Date.parse("2026-12-10T12:00:00.000Z");
@@ -93,32 +94,46 @@ test("opening fill and AI decision must match the persisted paper position", () 
 
 test("paper attribution uses last traded price when mark price differs", () => {
   const now = Date.parse("2026-12-10T12:00:00.000Z");
-  const current = calculatePaperLastPriceToEntry({
+  const current = buildPaperPortfolioAttribution({
     position,
+    fills: [{ id: "fill-1", decision_id: "decision-1", symbol: "NVDAUSDT", action: "open_long", direction: "long", quantity: "2", fill_price: "100", created_at: position.opened_at }],
+    decisions: [{ id: "decision-1", symbol: "NVDAUSDT", action: "open_long", outcome: "filled", as_of: position.opened_at, created_at: position.opened_at }],
     quote: { symbol: "NVDAUSDT", lastPrice: 110, markPrice: 150, providerTimestamp: now },
     evaluatedAt: now,
   });
   assert.equal(current.status, "fresh");
   assert.equal(current.amount, 18, "uses lastPrice 110, not markPrice 150");
   assert.equal(current.providerTimestamp, now);
+  assert.equal(current.fill?.id, "fill-1");
+  assert.equal(current.decision?.id, "decision-1");
+  assert.equal(paperLastPriceAttributionCopy(false).title, "LAST TRADED PRICE CHANGE AFTER ENTRY FEE");
+  assert.match(paperLastPriceAttributionCopy(false).formula, /last traded price/);
+  assert.equal(paperLastPriceAttributionCopy(true).title, "扣除开仓手续费后的最新成交价变动");
+  assert.match(paperLastPriceAttributionCopy(true).formula, /最新成交价/);
 
-  const stale = calculatePaperLastPriceToEntry({
+  const stale = buildPaperPortfolioAttribution({
     position,
+    fills: [],
+    decisions: [],
     quote: { symbol: "NVDAUSDT", lastPrice: 110, markPrice: 150, providerTimestamp: now - 60_001 },
     evaluatedAt: now,
   });
   assert.equal(stale.status, "stale");
   assert.equal(stale.amount, null);
-  const wrongInstrument = calculatePaperLastPriceToEntry({
+  const wrongInstrument = buildPaperPortfolioAttribution({
     position,
+    fills: [],
+    decisions: [],
     quote: { symbol: "AMDUSDT", lastPrice: 110, markPrice: 150, providerTimestamp: now },
     evaluatedAt: now,
   });
   assert.equal(wrongInstrument.status, "unavailable");
   assert.equal(wrongInstrument.amount, null);
 
-  const markPriceOnly = calculatePaperLastPriceToEntry({
+  const markPriceOnly = buildPaperPortfolioAttribution({
     position,
+    fills: [],
+    decisions: [],
     quote: { symbol: "NVDAUSDT", lastPrice: null, markPrice: 150, providerTimestamp: now },
     evaluatedAt: now,
   });
@@ -126,7 +141,7 @@ test("paper attribution uses last traded price when mark price differs", () => {
   assert.equal(markPriceOnly.amount, null, "does not substitute markPrice when lastPrice is unavailable");
 });
 
-test("populated paper attribution resolves its fill and saved decision without exchange access", () => {
+test("read-only paper-ledger data populates attribution from its matched records and last price", () => {
   const now = Date.parse("2026-12-10T12:00:00.000Z");
   const fill = {
     id: "fill-record-1",
@@ -147,16 +162,17 @@ test("populated paper attribution resolves its fill and saved decision without e
     created_at: position.opened_at,
     snapshot: { agent: { rationale: "Paper-only fixture decision" } },
   };
-  const openingFill = findPaperPositionOpeningFill(position, [fill]);
-  const linkedDecision = findPaperPositionDecision(position, openingFill, [decision]);
-  const attribution = calculatePaperLastPriceToEntry({
+  const attribution = buildPaperPortfolioAttribution({
     position,
-    quote: { symbol: "NVDAUSDT", lastPrice: 110, providerTimestamp: now },
+    fills: [fill],
+    decisions: [decision],
+    quote: { symbol: "NVDAUSDT", lastPrice: 110, markPrice: 150, providerTimestamp: now },
     evaluatedAt: now,
   });
 
-  assert.equal(openingFill?.id, fill.id);
-  assert.equal(linkedDecision?.id, decision.id);
+  assert.equal(attribution.fill?.id, fill.id);
+  assert.equal(attribution.decision?.id, decision.id);
   assert.equal(attribution.status, "fresh");
   assert.equal(attribution.amount, 18);
+  assert.equal(attribution.amount, 18, "paper position 2 × (lastPrice 110 − entry 100) − fee 2");
 });

@@ -12,7 +12,7 @@ import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 import { LeverageControl, OrderGuideSheet, OrderTypeControl, TradingToolsButton, type OrderType, type TradePreferences } from "@/app/ui/futures-workshop-panels";
 import { bestExecutableBookPrices, estimateBookSweep, estimateNextFundingCost, estimateSizeSensitivity, executionSidesForAction, isFreshBookTimestamp, serverAnchoredSnapshotNow, type ExecutionBookLevel, type ExecutionSide } from "@/lib/execution-feasibility";
 import { describeMarketQuoteFreshness, FUTURES_LIVE_QUOTE_MAX_AGE_MS, FUTURES_PAPER_QUOTE_MAX_AGE_MS } from "@/lib/market-quote-freshness";
-import { calculatePaperLastPriceToEntry, findPaperPositionDecision, findPaperPositionOpeningFill, type PaperFillSource, type PaperPositionSource } from "@/lib/futures-paper-attribution";
+import { buildPaperPortfolioAttribution, paperLastPriceAttributionCopy, type PaperFillSource, type PaperPositionSource } from "@/lib/futures-paper-attribution";
 import type { FuturesPaperMarketEvidence } from "@/lib/futures-paper-market-evidence";
 
 type PaperPosition=Omit<PaperPositionSource,"quantity"|"entry_fill"|"entry_fee">&{quantity:number;entry_fill:number;entry_fee:number;margin:number};
@@ -32,7 +32,8 @@ const exactTime=(value:string|number)=>new Date(value).toISOString();
 const intervals=["15m","1H","4H","1D"] as const;
 type Interval=typeof intervals[number];
 type AccessStatus="not_requested"|"pending"|"approved"|"rejected";
-function PaperPortfolioIntelligence({position,fill,decision,lastPriceChange,lastPriceStatus,quoteSymbol,quoteTimestamp,chinese}:{position:PaperPosition;fill:Fill|null;decision:Decision|null;lastPriceChange:number|null;lastPriceStatus:string;quoteSymbol:string|null;quoteTimestamp:number|null;chinese:boolean}){
+function PaperPortfolioIntelligence({position,fill,decision,lastPriceChange,lastPriceStatus,quoteSymbol,quoteTimestamp,chinese}:{position:PaperPosition;fill:PaperFillSource|null;decision:Decision|null;lastPriceChange:number|null;lastPriceStatus:string;quoteSymbol:string|null;quoteTimestamp:number|null;chinese:boolean}){
+  const priceCopy=paperLastPriceAttributionCopy(chinese);
   const agent=decision?.snapshot?.agent;
   const evidence=Array.isArray(agent?.evidence)?agent.evidence.filter((item):item is string=>typeof item==="string").slice(0,4):[];
   const risks=Array.isArray(agent?.risks)?agent.risks.filter((item):item is string=>typeof item==="string").slice(0,4):[];
@@ -53,8 +54,8 @@ function PaperPortfolioIntelligence({position,fill,decision,lastPriceChange,last
       <div><span>{chinese?"开仓成交":"OPENING FILL"}</span>{fill?<code>{fill.id}</code>:<b>{chinese?"未解析":"Unresolved"}</b>}<small>{fill?`decision ${fill.decision_id}`:chinese?"没有匹配的已保存成交":"No matching saved fill was resolved"}</small></div>
     </div>
     <article className="station-portfolio-calculation">
-      <div><span>{chinese?"扣除开仓手续费后的最新成交价变动":"LAST TRADED PRICE CHANGE AFTER ENTRY FEE"}</span><b data-state={lastPriceChange===null?"unavailable":lastPriceChange>=0?"positive":"negative"}>{lastPriceChange===null?(chinese?"不可用":"Unavailable"):usdt(lastPriceChange)}</b></div>
-      <p>{chinese?"数量 × (最新成交价 − 开仓价) × 方向 − 开仓手续费。":"Quantity × (last traded price − entry price) × direction − entry fee."}</p>
+      <div><span>{priceCopy.title}</span><b data-state={lastPriceChange===null?"unavailable":lastPriceChange>=0?"positive":"negative"}>{lastPriceChange===null?(chinese?"不可用":"Unavailable"):usdt(lastPriceChange)}</b></div>
+      <p>{priceCopy.formula}</p>
       <small>{chinese?"来源":"Sources"}: position <code>{position.id}</code>{quoteTimestamp&&quoteSymbol===position.symbol?<> · Bitget last traded price at <code>{exactTime(quoteTimestamp)}</code></>:null}</small>
       <small>{chinese?"不含平仓手续费或资金费；不是已实现盈亏或账户表现。数值为 USDT，不换算为 USD。":"Excludes exit fees and funding. This is not realized P&L or account performance. Values are USDT with no USD conversion."}</small>
     </article>
@@ -388,9 +389,10 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
   const freshness=quoteFreshness&&quoteFreshness.status!=="unverified"&&quoteFreshness.providerTimestampMs!==null?Math.max(0,Math.floor((quoteFreshness.evaluatedAtMs-quoteFreshness.providerTimestampMs)/1000)):null;
   const freshnessAgeLabel=freshness===null?null:freshness<60?freshness+"s":Math.floor(freshness/60)+"m";
   const freshnessLabel=freshness===null?(quoteTimestamp===null||freshnessStatus===null?(chinese?"等待 Bitget 数据":"Waiting for Bitget"):chinese?"报价时间戳未验证":"Quote timestamp unverified"):freshnessStatus==="stale"?(chinese?"报价已过 "+freshnessAgeLabel+" · 已过期":"Quote is "+freshnessAgeLabel+" old · stale"):freshness<60?(chinese?"Bitget 报价 · "+freshness+" 秒前":"Bitget quote · "+freshness+"s ago"):(chinese?"报价已过 "+Math.floor(freshness/60)+" 分钟":"Quote is "+Math.floor(freshness/60)+"m old");
-  const portfolioFill=position?portfolioOpeningFill??findPaperPositionOpeningFill(position,fills):null;
-  const portfolioDecision=position?findPaperPositionDecision(position,portfolioFill,decisions):null;
-  const portfolioLastPrice=position?calculatePaperLastPriceToEntry({position,quote:currentPayload?{symbol:currentPayload.market.symbol,lastPrice:currentPayload.market.lastPrice,providerTimestamp:currentPayload.market.providerTimestamp}:null,evaluatedAt:quoteEvaluatedAt}):null;
+  const portfolioAttribution=position?buildPaperPortfolioAttribution({position,fills:portfolioOpeningFill?[portfolioOpeningFill,...fills]:fills,decisions,quote:currentPayload?{symbol:currentPayload.market.symbol,lastPrice:currentPayload.market.lastPrice,providerTimestamp:currentPayload.market.providerTimestamp}:null,evaluatedAt:quoteEvaluatedAt}):null;
+  const portfolioFill=portfolioAttribution?.fill??null;
+  const portfolioDecision=portfolioAttribution?.decision??null;
+  const portfolioLastPrice=portfolioAttribution;
   const paperReviewQuantity=paperConfirmation==="close"?(activePosition?.quantity??0):(price&&Number(size)>0?Number(size)*leverage/price:0);
   return <div className="content-wrap inner-page futures-station">
     <header className="station-heading"><div><span className="station-eyebrow">TIDELIGHT · {chinese?"BITGET 美股永续合约":"BITGET USDT FUTURES"}</span><h1>{chinese?<>美股 <span>永续交易台</span></>:<>Stocks <span>perpetual desk</span></>}</h1><p>{chinese?"Bitget 实时行情和 10,000 USDT 模拟账户。":"Bitget’s live market data and a funded $10,000 paper account."}{liveOrdersEnabled?(chinese?" 实盘权限需经过审批。":" Live access follows a separate approval flow."):(chinese?" 实盘订单已在此部署全局关闭。":" Live exchange orders are disabled across this deployment.")}</p></div><div className="station-mode"><i/>{liveMode?"LIVE ACCESS APPROVED":"PAPER ACCOUNT"}<span>{liveMode?"LIVE MODE":"SIMULATED EXECUTION"}</span><div className="station-mode-switch" role="group" aria-label="Execution mode"><button type="button" aria-pressed={!liveMode} onClick={()=>setLiveMode(false)}>{chinese?"模拟":"Paper"}</button><button type="button" aria-pressed={liveMode} onClick={switchToLive} disabled={!liveOrdersEnabled} title={!liveOrdersEnabled?"Live exchange execution is disabled":"Request or open approved live access"}>{chinese?"实盘":"Live"}</button></div></div></header>
