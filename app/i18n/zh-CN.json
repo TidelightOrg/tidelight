@@ -5118,6 +5118,8 @@
   "CLI examples": "CLI 示例",
   "Example fields only. Actual output comes from the API response.": "仅展示示例字段。实际输出来自 API 响应。",
   "Install the published CLI from npm, or clone the Tidelight repository to build against the checked-in SDK source.": "可从 npm 安装已发布的 CLI，也可克隆 Tidelight 代码库并使用其中的 SDK 源代码构建。",
+  "After starting a research job, replace": "启动研究任务后，请将",
+  "with the returned job ID. Run the cancel command only if you intend to request cancellation.": "替换为返回的任务 ID。仅在确实要请求取消该任务时运行取消命令。",
   "The CLI calls the official TypeScript SDK. It currently supports Reality tokenized-equity spot listings, asynchronous company research jobs, and research-job webhooks. Service-side authorization, tenant ownership, quota checks, and provider terms remain authoritative.": "CLI 调用官方 TypeScript SDK。目前支持 Reality 代币化股票现货列表、异步公司研究任务和研究任务 Webhook。授权、租户所有权、配额检查和数据提供方条款均以服务端规则为准。",
   "Webhook signing secrets are shown once with an explicit warning and are never stored by the CLI.": "Webhook 签名密钥只显示一次，并会明确提示；CLI 不会存储密钥。",
   "completed": "已完成",
