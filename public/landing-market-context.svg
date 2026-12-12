@@ -10,7 +10,6 @@
   </defs>
   <rect width="320" height="112" fill="url(#grid)"/>
   <g stroke="#71bdad" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
-    <!-- Filing, transcript and news converge on the same event. -->
     <path d="M38 20H53C78 20 65 56 91 56H99M38 92H53C78 92 65 56 91 56M38 56H91"/>
     <path d="M14 8H27L33 14V32H14ZM27 8V14H33M19 20H28M19 25H25"/>
     <path d="M12 54V58M16 48V64M20 51V61M24 44V68M28 49V63M32 54V58"/>
