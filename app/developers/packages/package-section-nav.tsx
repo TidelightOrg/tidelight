@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type PackageSection = { id: string; label: string };
 
@@ -35,6 +35,7 @@ export const packageSections = {
 } as const satisfies Record<string, readonly PackageSection[]>;
 
 export function PackageSectionNav({ sections }: { sections: readonly PackageSection[] }) {
+  const navRef = useRef<HTMLElement>(null);
   const [activeSection, setActiveSection] = useState(sections[0]?.id ?? "");
   const sectionIds = sections.map(section => section.id).join("|");
 
@@ -44,7 +45,15 @@ export function PackageSectionNav({ sections }: { sections: readonly PackageSect
       .map(id => document.getElementById(id))
       .filter((target): target is HTMLElement => target instanceof HTMLElement);
 
-    if (!targets.length) return;
+    const nav = navRef.current;
+    const layout = nav?.closest<HTMLElement>(".tic-package-detail-layout");
+    const header = layout?.closest(".tic-package-detail-page")?.querySelector(".tic-platform-nav");
+    if (!targets.length || !nav || !layout) return;
+
+    const measure = () => {
+      if (header) layout.style.setProperty("--package-header-height", `${header.getBoundingClientRect().height}px`);
+      layout.style.setProperty("--package-picker-height", `${nav.getBoundingClientRect().height}px`);
+    };
 
     const syncFromHash = () => {
       let hash = "";
@@ -56,7 +65,7 @@ export function PackageSectionNav({ sections }: { sections: readonly PackageSect
       }
     };
     const syncFromScroll = () => {
-      const marker = window.innerHeight * 0.24;
+      const marker = parseFloat(getComputedStyle(targets[0]).scrollMarginTop) + 1;
       const ordered = targets
         .map(target => ({ target, top: target.getBoundingClientRect().top, bottom: target.getBoundingClientRect().bottom }))
         .filter(item => item.bottom > marker)
@@ -73,6 +82,13 @@ export function PackageSectionNav({ sections }: { sections: readonly PackageSect
     };
     const observer = new IntersectionObserver(syncFromScroll, { rootMargin: "-18% 0px -68% 0px", threshold: [0, 0.1] });
 
+    const resize = new ResizeObserver(() => {
+      measure();
+      onScroll();
+    });
+    measure();
+    resize.observe(nav);
+    if (header) resize.observe(header);
     targets.forEach(target => observer.observe(target));
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("hashchange", syncFromHash);
@@ -80,6 +96,7 @@ export function PackageSectionNav({ sections }: { sections: readonly PackageSect
     syncFromScroll();
     return () => {
       observer.disconnect();
+      resize.disconnect();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("hashchange", syncFromHash);
       cancelAnimationFrame(frame);
@@ -87,7 +104,7 @@ export function PackageSectionNav({ sections }: { sections: readonly PackageSect
   }, [sectionIds]);
 
   const ids = sectionIds.split("|");
-  return <nav className="tic-package-detail-nav" aria-label="Package sections">
+  return <nav ref={navRef} className="tic-package-detail-nav" aria-label="Package sections">
     <span>ON THIS PAGE</span>
     <label className="tic-package-detail-select-label">
       <span className="tic-sr-only">Jump to package section</span>
