@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useBriefReturn } from "@/app/ui/brief-return-provider";
 import { useExperience } from "@/app/ui/theme-provider";
 import ResearchReplayShare from "@/app/ui/research-replay-share";
 import ResearchSourceList, { type ResearchReference } from "@/app/ui/research-source-list";
@@ -249,6 +250,17 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
   const { mode, setMode } = useExperience();
   const { language, translate } = useLanguage();
   const [question, setQuestion] = useState(initialQuestion);
+  const handoff = useBriefReturn()?.flow;
+  useEffect(() => {
+    if (!handoff) return;
+    const frame = window.requestAnimationFrame(() => {
+      const draft = handoff.take();
+      if (draft && !initialQuestion && !initialMonitorId && !evaluatorMode && !window.location.search) {
+        setQuestion(current => current || draft);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [handoff, initialQuestion, initialMonitorId, evaluatorMode]);
   const [stages, setStages] = useState<StageEvent[]>([]);
   const [result, setResult] = useState<FlowResult | null>(null);
   const [capsuleReceipt, setCapsuleReceipt] = useState<DecisionCapsuleReceipt | null>(null);
@@ -490,10 +502,10 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
           <label htmlFor="flow-question">What would you like to understand?</label>
           <span id="flow-suggestion-instructions" className="sr-only">{language === "zh-CN" ? "使用上下方向键选择建议，按 Enter 或 Tab 填入，或按 Esc 关闭建议。" : "Use the up and down arrows to choose a suggestion, Enter or Tab to accept it, or Escape to dismiss."}</span>
           <div className="flow-form-row">
-            <textarea id="flow-question" value={question} maxLength={500} rows={2} readOnly={Boolean(initialMonitorId)}
+            <textarea id="flow-question" value={question} maxLength={500} rows={question.length > 100 ? 6 : 2} readOnly={Boolean(initialMonitorId)}
               onFocus={() => { setFocused(!initialMonitorId); setActiveSuggestion(-1); }}
               onBlur={() => setFocused(false)} onKeyDown={handleQuestionKeyDown}
-              onChange={event => { setQuestion(event.target.value); setActiveSuggestion(-1); setFocused(!initialMonitorId); }}
+              onChange={event => { handoff?.clear(); setQuestion(event.target.value); setActiveSuggestion(-1); setFocused(!initialMonitorId); }}
               placeholder={localizeResearchSuggestion(favorites.length ? `For example: What changed for ${favorites[0]} recently?` : "For example: What changed after NVIDIA’s latest earnings?", language)}
               disabled={busy} autoComplete="off" aria-autocomplete="list" aria-controls={showSuggestions ? "flow-suggestions" : undefined}
               aria-activedescendant={showSuggestions && suggestions[activeSuggestion] ? `flow-suggestion-${activeSuggestion}` : undefined}

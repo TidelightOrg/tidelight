@@ -496,3 +496,28 @@ body {
     line-height: 1.55;
   }
 }
+
+.research-form:has(textarea) {
+  height: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 12px;
+}
+.research-form:has(textarea) .prompt-mark { display: none }
+.research-form:has(textarea) #analyze-button { justify-self: end; grid-column: 2; min-height: 44px; font-size: 14px }
+.research-form textarea {
+  grid-column: 1 / -1;
+  width: 100%;
+  field-sizing: content;
+  min-height: 3em;
+  max-height: 40dvh;
+  overflow-wrap: anywhere;
+  resize: vertical;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 16px/1.5 var(--font);
+}
+.research-form textarea::placeholder { color: var(--muted) }
+.research-form:has(textarea) .research-clear { min-width: 44px; min-height: 44px; justify-self: start }
+.research-form:has(textarea) + .full-research-cta { min-height: 44px; font-size: 14px }
