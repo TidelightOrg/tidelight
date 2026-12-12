@@ -174,3 +174,13 @@ test("package detail clipping preserves sticky section navigation", async () => 
   const css = await readFile(new URL("app/developers/packages/packages.css", root), "utf8");
   assert.match(css, /tic-package-detail-page\{max-width:none;overflow:clip\}/);
 });
+
+test("React and CLI quickstarts can be copied into a shell", async () => {
+  const react = await readFile(new URL("app/developers/packages/react-detail.tsx", root), "utf8");
+  assert.match(react, /cd sdk\/typescript && npm ci && npm test/);
+  const cli = await readFile(new URL("app/developers/packages/cli-detail.tsx", root), "utf8");
+  assert.match(cli, /JOB_ID='paste-job-id-here'/);
+  assert.match(cli, /tidelight research get "\$JOB_ID" --json/);
+  assert.match(cli, /tidelight research cancel "\$JOB_ID"/);
+  assert.doesNotMatch(cli, /tidelight research (?:get|cancel) <job-id>/);
+});
