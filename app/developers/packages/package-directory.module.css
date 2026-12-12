@@ -63,7 +63,8 @@
   font: .78rem/1.6 var(--mono);
 }
 
-.arrow {
+.workflow {
+  width: clamp(34px, 6vw, 52px);
   color: var(--tic-accent);
 }
 
@@ -109,4 +110,78 @@
 
 :global(.tic-package-card) > .install {
   margin-block: 16px 0;
+}
+
+:global(.tic-packages-page) .hero {
+  padding-block: clamp(32px, 5vw, 72px);
+}
+
+:global(.tic-packages-page) .hero h1 {
+  font-size: clamp(38px, 5vw, 64px);
+  letter-spacing: -.045em;
+  max-width: none;
+}
+
+.anchor { scroll-margin-top: 108px; }
+
+:global(.tic-package-card-status) .source {
+  color: var(--tic-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.source:focus-visible,
+.directory a:focus-visible {
+  outline: 2px solid var(--tic-accent);
+  outline-offset: 3px;
+}
+
+.directory {
+  border: 1px solid var(--tic-line);
+  border-radius: 8px;
+  container-type: inline-size;
+  background: var(--tic-panel);
+}
+
+.directory > article:global(.tic-package-card) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: clamp(16px, 2vw, 24px);
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.directory > article:hover { transform: none; }
+.directory > article + article:global(.tic-package-card) { border-top: 1px solid var(--tic-line); }
+.directory > article > :is(h3, p, .install, a, div) { margin: 0; }
+.directory > article > a { width: fit-content; overflow-wrap: anywhere; }
+.directory > article > a:last-child { min-height: 40px; font-size: 14px; }
+.directory > article > :global(.tic-package-card-status) {
+  padding: 0;
+  border: 0;
+  align-items: center;
+  font-size: 13px;
+}
+.directory :global(.tic-package-card-status) code {
+  width: auto;
+  margin: 0 0 0 auto;
+  font: 600 13px var(--mono);
+}
+
+@container (min-width: 720px) {
+  .directory > article:global(.tic-package-card) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    column-gap: clamp(24px, 5vw, 64px);
+    align-items: center;
+  }
+  .directory > article > :is(h3, p, :global(.tic-package-card-top)) { grid-column: 1; }
+  .directory > article > :global(.tic-package-card-top) { justify-content: flex-start; }
+  .directory > article > :global(.tic-package-card-status) { grid-area: 1 / 2; }
+  .directory > article > .install { grid-area: 2 / 2; }
+  .directory > article > a { grid-column: 2; }
+  .directory > article > p { max-width: none; align-self: start; }
 }
