@@ -1,3 +1,4 @@
+import "./coverage.css";
 import Link from "next/link";
 import MarketRadar from "../ui/market-radar";
 import { getBitgetMarketUniverse } from "@/lib/bitget-market";
