@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { createEvidenceBrief } from "@/app/actions";
+import { useBriefReturn } from "@/app/ui/brief-return-provider";
 import { useExperience } from "@/app/ui/theme-provider";
 import { useLanguage } from "@/app/ui/language-provider";
 import { addResearchSourceStarter, getResearchSourceStarters } from "@/lib/source-starters";
@@ -71,7 +72,8 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const { mode } = useExperience();
   const { translate } = useLanguage();
   const [question, setQuestion] = useState(initialQuestion);
-  const [company, setCompany] = useState<ResearchTicker>(() => initialResearchCompany(initialQuestion, initialCompany));
+  const [selectedCompany, setCompany] = useState(initialCompany);
+  const company = selectedCompany ?? initialResearchCompany(initialQuestion);
   const [briefQuestion, setBriefQuestion] = useState("");
   const [resumedDraft, setResumedDraft] = useState(false);
   const [draftSaveFailed, setDraftSaveFailed] = useState(false);
@@ -79,7 +81,10 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const [sources, setSources] = useState([{ title: "", url: "", excerpt: "" }]);
   const [brief, setBrief] = useState<ResearchBrief | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const pathname = usePathname();
   const router = useRouter();
+  const handoff = useBriefReturn()?.flow;
+  const handoffNavigationPending = useRef(false);
   const [isPending, startTransition] = useTransition();
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -109,6 +114,12 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
     if (!resumedDraft) return;
     saveResearchDraftToSession(createResearchDraft({ question, briefQuestion, company, sources }));
   }, [briefQuestion, company, question, resumedDraft, sources]);
+
+  useEffect(() => {
+    if (!handoffNavigationPending.current || isPending) return;
+    handoffNavigationPending.current = false;
+    if (pathname !== "/flow") handoff?.clear();
+  }, [handoff, isPending, pathname]);
 
   function openBrief(nextQuestion = question) {
     const cleaned = nextQuestion.trim();
@@ -188,10 +199,32 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
           {mode === "mini" ? <label className="mini-company-select">COMPANY<select aria-label="Choose a company" value={company} onChange={(event) => { setCompany(event.target.value as ResearchTicker); setError(""); }}><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="MSFT">Microsoft · MSFT</option><option value="AMZN">Amazon · AMZN</option><option value="AAPL">Apple · AAPL</option></select></label> : null}
           <form className="research-form" onSubmit={(event) => { event.preventDefault(); openBrief(); }}>
             <label className="sr-only" htmlFor="research-question">Ask a research question</label>
-            <span className="prompt-mark">↳</span><input id="research-question" type="text" maxLength={questionMaxLength} value={question} onChange={(event) => { setQuestion(event.target.value); setError(""); }} placeholder={mode === "mini" ? "What does this news mean for the company?" : "What could this weekend’s chip restrictions mean for NVDA?"} autoComplete="off" />{question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { setQuestion(""); setError(""); }}>×</button> : null}
+            <span className="prompt-mark">↳</span>
+            {mode === "mini" ? <input id="research-question" type="text" maxLength={questionMaxLength} value={question}
+              onChange={event => { setQuestion(event.target.value); setError(""); }}
+              placeholder="What does this news mean for the company?" autoComplete="off" /> :
+              <textarea id="research-question" maxLength={questionMaxLength} value={question} rows={question.length > 100 ? 6 : 2}
+                onChange={event => { handoff?.clear(); setQuestion(event.target.value); setError(""); }}
+                onKeyDown={event => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                placeholder="What could this weekend’s chip restrictions mean for NVDA?" autoComplete="off" />}
+            {question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { handoff?.clear(); setQuestion(""); setError(""); }}>×</button> : null}
             <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : mode === "mini" ? "Choose a source to read" : "Analyze"}</span><b>↗</b></button>
           </form>
-          {mode !== "mini" ? <Link className="full-research-cta" href="/flow">Open full research with source discovery <span>↗</span></Link> : null}
+          {mode !== "mini" ? <Link className="full-research-cta" href="/flow" onNavigate={event => {
+            event.preventDefault();
+            if (selectedCompany && !scopeResearchQuestion(question.trim(), selectedCompany)) {
+              setError(translate("Shorten the question so the selected company fits within the 500-character limit."));
+              return;
+            }
+            handoff?.prepare(question, selectedCompany);
+            handoffNavigationPending.current = true;
+            startTransition(() => router.push("/flow"));
+          }}>Open full research with source discovery <span>↗</span></Link> : null}
           {error ? <p className="form-error" role="alert">{error}{draftSaveFailed ? <> <Link href="/login" target="_blank" rel="noreferrer">{translate("Open sign-in in another tab")}</Link>.</> : null}</p> : null}
           <div className="prompt-examples"><span>{mode === "mini" ? "EXAMPLE:" : "TRY:"}</span>{(mode === "mini" ? ["How could this announcement affect the company?"] : suggestions).map((suggestion, index) => <span className="suggestion-wrap" key={suggestion}><button type="button" onClick={() => { setQuestion(suggestion); openBrief(suggestion); }}>{mode === "mini" ? "Explain a company announcement" : ["Rate cut impact", "NVDA export rules", "Compare event exposure"][index]}</button>{mode !== "mini" && index < suggestions.length - 1 ? <i /> : null}</span>)}</div>
         </div>
