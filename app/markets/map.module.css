@@ -1,0 +1,116 @@
+.masthead, .source, .actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.masthead {
+  justify-content: space-between;
+  padding-block: 8px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.source {
+  color: var(--muted);
+  font: 11px var(--mono);
+  letter-spacing: .05em;
+}
+
+.source b {
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--line);
+  color: var(--mint-2);
+}
+
+.masthead h1 {
+  margin: 8px 0 0;
+  font: 600 clamp(30px, 4vw, 42px)/1.1 var(--display);
+  letter-spacing: -.04em;
+}
+
+.actions {
+  gap: 6px;
+}
+
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--text);
+  background: var(--panel);
+  text-decoration: none;
+  font: 550 13px/1.35 var(--font);
+}
+
+.actions a:first-child, .actions a:hover, .map :global(.universe-filters button[aria-pressed="true"]) {
+  border-color: var(--mint-2);
+  background: color-mix(in srgb, var(--mint-2) 10%, var(--panel));
+}
+
+.actions a:focus-visible, .map :global(.universe-search:focus-within) {
+  outline: 2px solid var(--mint-2);
+  outline-offset: 2px;
+}
+
+.map :global(.universe-section) {
+  margin-top: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.map :global(.universe-heading h2) {
+  font-size: 22px;
+  letter-spacing: -.025em;
+}
+
+.map :global(.universe-stats) {
+  gap: 1px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.map :global(.universe-stats > div) {
+  border: 0;
+  border-radius: 0;
+  overflow-wrap: anywhere;
+}
+
+.map :global(.universe-stats span), .map :global(.universe-source small) {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.map :global(.universe-status), .map :global(.universe-stats small),
+.map :global(.universe-card-foot), .map :global(.universe-token-details) {
+  font-size: 11px;
+}
+
+.map :global(.universe-heading p), .map :global(.universe-stats .session-value),
+.map :global(.universe-identity b) {
+  font-size: 12px;
+}
+
+@media (max-width: 560px) {
+  .actions {
+    width: 100%;
+    display: grid;
+    align-items: stretch;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .actions a {
+    text-align: center;
+    min-height: 44px;
+  }
+
+  .actions a:first-child {
+    grid-column: 1 / -1;
+  }
+}

@@ -90,7 +90,7 @@ export default function MarketUniverse() {
 
   return <section className="universe-section" aria-labelledby="universe-title">
     <div className="universe-heading">
-      <div><div className="eyebrow small-eyebrow">BITGET SPOT · LIVE MARKET FEED</div><h2 id="universe-title">The tradable universe</h2><p>Bitget instruments, current tickers, token classification, and stock reference data.</p></div>
+      <div><h2 id="universe-title">The tradable universe</h2><p>Bitget instruments, current tickers, token classification, and stock reference data.</p></div>
       <div className="universe-source"><span className={error ? "universe-status stale" : "universe-status"}><i /> {error ? "Feed unavailable" : payload ? "Bitget connected" : "Connecting to Bitget"}</span><small>{payload?.receivedAt ? `Received ${new Date(payload.receivedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC" })} UTC` : "Connecting to public market data…"}</small></div>
     </div>
     <div className="universe-stats" aria-label="Market coverage">
