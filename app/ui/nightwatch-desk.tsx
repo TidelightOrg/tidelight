@@ -274,15 +274,11 @@ export default function NightwatchDesk({ signedIn, assets, initialRuns, initialO
 
   return <div className="content-wrap inner-page nightwatch-page">
     {mfaRequired ? <MfaChallenge onVerified={() => { setMfaRequired(false); setNotice("Authenticator verified. Retry the control you were changing."); }} /> : null}
-    <section className="nw-hero">
-      <div className="nw-hero-copy"><div className="eyebrow"><span className="eyebrow-line" /> NIGHTWATCH · PAPER MODE</div>
-        <h1>Observe.<br/><span>Record. Review.</span></h1>
-        <p>Review completed 4-hour candles, inspect each decision, and track simulated fills in a private ledger.</p>
-        <div className="nw-hero-pills"><span><i className="nw-pulse"/> {isPaused ? "PAUSED" : "READY"}</span></div>
-      </div>
-      <div className="nw-orbit" aria-hidden="true"><div className="nw-orbit-ring ring-a"/><div className="nw-orbit-ring ring-b"/><div className="nw-orbit-core">N<span>W</span></div><div className="nw-orbit-chip chip-one">SMA <b>20 / 50</b></div><div className="nw-orbit-chip chip-two">MODE <b>PAPER</b></div><div className="nw-orbit-chip chip-three">BAR <b>4H</b></div></div>
-      <div className="nw-hero-coast" aria-hidden="true"/>
-    </section>
+    <header className="decision-heading">
+      <div className="eyebrow">NIGHTWATCH · PAPER MODE</div>
+      <h1>Nightwatch</h1>
+      <p>Review completed 4-hour candles, inspect each decision, and track simulated fills in a private ledger.</p>
+    </header>
 
     <section className="nw-command-bar"><div className="nw-status-line"><span className={`nw-state-dot${isPaused ? " paused" : ""}`}/><div><b>{isPaused ? "Agent is paused" : "Paper agent is standing by"}</b><small>{signedIn ? "Private paper ledger" : "Sign in to create a paper account"}</small></div></div><div className="nw-command-actions"><button type="button" className="nw-secondary-button" onClick={() => void togglePause()} disabled={changing}>{changing ? "Updating…" : isPaused ? "Resume agent" : "Pause agent"}</button><Link href="/strategies" className="nw-inline-link">Strategy lab <span>↗</span></Link><Link href="/futures" className="nw-inline-link">Stock perpetual paper desk <span>↗</span></Link></div></section>
     <section className="nw-preferences">
@@ -356,7 +352,7 @@ export default function NightwatchDesk({ signedIn, assets, initialRuns, initialO
     </section>
 
     <section className="nw-panel nw-activity-panel">
-      <div className="nw-panel-head"><div><h2>Decision history</h2></div><div className="nw-audit-actions">{signedIn ? <button type="button" className="nw-export-button" onClick={exportPaperEvidence} disabled={!allRuns.length && !orders.length && !positionsState.length}>Export evidence ↓</button> : null}<div className="nw-tabs"><button type="button" className={view === "decisions" ? "active" : ""} onClick={() => setView("decisions")}>Decisions <span>{allRuns.length}</span></button><button type="button" className={view === "orders" ? "active" : ""} onClick={() => setView("orders")}>Paper fills <span>{orders.length}</span></button></div></div></div>
+      <div className="nw-panel-head"><div><h2>Decision history</h2></div><div className="nw-audit-actions">{signedIn ? <button type="button" className="nw-export-button" onClick={exportPaperEvidence} disabled={!allRuns.length && !orders.length && !positionsState.length}>Export evidence ↓</button> : null}<div className="nw-tabs"><button type="button" aria-pressed={view === "decisions"} className={view === "decisions" ? "active" : ""} onClick={() => setView("decisions")}>Decisions <span>{allRuns.length}</span></button><button type="button" aria-pressed={view === "orders"} className={view === "orders" ? "active" : ""} onClick={() => setView("orders")}>Paper fills <span>{orders.length}</span></button></div></div></div>
       {signedIn ? <div className="nw-decision-audit" aria-label="Recent agent decision review"><div><span>REVIEWED</span><b>{decisionAudit.total}</b></div><div><span>FILLED</span><b>{decisionAudit.actioned}</b></div><div><span>HELD</span><b>{decisionAudit.held}</b></div><div><span>BLOCKED</span><b>{decisionAudit.blocked}</b></div><div><span>AI UNAVAILABLE</span><b>{decisionAudit.unavailable}</b></div><small>Latest {runs.length} saved checks{localRun ? " + current check" : ""}.</small></div> : null}
       {view === "decisions" ? (allRuns.length ? <>
         <div className="nw-event-list" id="nightwatch-decision-history">{allRuns.slice(0, visibleDecisions).map((run) => <article className="nw-event" key={run.id}><span className={`nw-event-icon ${run.outcome}`}>{run.outcome === "executed" ? "↗" : run.outcome === "rejected" ? "⊘" : "·"}</span><div className="nw-event-copy"><div><b>{run.signal.toUpperCase()} · {run.symbol}</b><span className={`nw-outcome ${run.outcome}`}>{run.outcome.replace("_", " ")}</span></div>{run.snapshot?.playbook?.label ? <small className="nw-agent-evidence">Alpha Factory · {run.snapshot.playbook.label}</small> : null}<p>{run.snapshot?.agent?.rationale ?? run.reason}</p>{run.snapshot?.agent?.evidence?.length ? <small className="nw-agent-evidence">Observed: {run.snapshot.agent.evidence.join(" · ")}</small> : null}<small>{date(run.as_of)} · reference {price(Number(run.reference_price))}{run.snapshot?.agent ? " · AI confidence " + Math.round(run.snapshot.agent.confidence * 100) + "%" : " · legacy rule snapshot"}</small></div><span className="nw-event-sma">{run.snapshot?.agent ? "AGENT CONFIDENCE" : "SMA REFERENCE"}<br/><b>{run.snapshot?.agent ? Math.round(run.snapshot.agent.confidence * 100) + "%" : Number(run.fast_sma).toPrecision(5) + " / " + Number(run.slow_sma).toPrecision(5)}</b></span></article>)}</div>

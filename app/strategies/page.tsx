@@ -1,3 +1,4 @@
+import "./decision-desk.css";
 import Link from "next/link";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
 import { createClient } from "@/lib/supabase/server";
@@ -17,9 +18,11 @@ export default async function StrategiesPage({ searchParams }: { searchParams: P
     : { data: [] };
 
   return <div className="content-wrap inner-page strategy-page">
-    <header className="strategy-hero">
-      <div className="strategy-hero-copy"><div className="eyebrow"><span className="eyebrow-line" /> ALPHA FACTORY · RESEARCH SANDBOX</div><h1>Test the idea.<br /><span>Respect the evidence.</span></h1><p>Test inspectable rules across Bitget Reality stock tokens and US stock perpetual markets. Compare trend, mean reversion, breakout, and after-hours ideas against completed candles with costs, rolling checks, and a chronological holdout. Eligible runs require at least 60 days of history and 30 days out of sample.</p><div className="strategy-proof"><span><i /> Public Bitget candles</span><span>Deterministic signals</span><span>Private saved runs</span></div></div>
-      <div className="strategy-hero-art" aria-hidden="true"><div className="strategy-art-sun"/><div className="strategy-art-wave wave-one"/><div className="strategy-art-wave wave-two"/><div className="strategy-art-grid"/><div className="strategy-art-label">MINIMUM HOLDOUT<br/><b>30+ days</b></div></div>
+    <header className="decision-heading">
+      <div className="eyebrow">ALPHA FACTORY · RESEARCH SANDBOX</div>
+      <h1>Strategy Lab</h1>
+      <p>Test inspectable rules across Bitget Reality stock tokens and US stock perpetual markets. Compare trend, mean reversion, breakout, and after-hours ideas against completed candles with costs, rolling checks, and a chronological holdout. Eligible runs require at least 60 days of history and 30 days out of sample.</p>
+      <div className="strategy-proof"><span><i /> Public Bitget candles</span><span>Deterministic signals</span><span>Private saved runs</span></div>
     </header>
     <StrategyLab signedIn={Boolean(user)} initialRuns={data ?? []} initialSymbol={initialSymbol} initialResearchRunId={initialResearchRunId} initialMarketCategory={initialMarketCategory} />
     <BitgetInstrumentCatalog surface="strategy-lab" />
