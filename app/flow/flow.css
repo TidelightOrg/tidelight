@@ -556,12 +556,9 @@
   min-height:430px;
   padding:clamp(30px,5vw,66px);
   border-color:color-mix(in srgb,var(--flow-glow) 18%,var(--line));
-  background:
-    radial-gradient(ellipse at 82% 50%,color-mix(in srgb,var(--flow-glow) 9%,transparent),transparent 42%),
-    linear-gradient(145deg,color-mix(in srgb,var(--panel) 94%,transparent),color-mix(in srgb,var(--panel-2) 82%,var(--panel)));
-  box-shadow:0 24px 70px color-mix(in srgb,#000 13%,transparent),inset 0 1px 0 color-mix(in srgb,#fff 7%,transparent);
-  backdrop-filter:blur(24px) saturate(125%);
-  -webkit-backdrop-filter:blur(24px) saturate(125%);
+  background:var(--panel);
+  box-shadow:none;
+  border-radius:10px;
   transition:min-height .35s ease,padding .35s ease,border-color .25s ease,background .25s ease,box-shadow .25s ease;
 }
 .agent-flow-page .flow-hero:not(.flow-hero-active) .flow-hero-copy>p{
@@ -572,15 +569,12 @@
 .agent-flow-page .flow-hero:not(.flow-hero-active) h1{
   max-width:660px;
   margin:24px 0 15px;
-  font-size:clamp(42px,5.1vw,68px);
+  font-size:clamp(30px,4vw,44px);
   line-height:1.02;
-  letter-spacing:-.06em;
+  letter-spacing:-.045em;
 }
 .agent-flow-page .flow-hero:not(.flow-hero-active) h1 span{
-  background:linear-gradient(105deg,var(--mint),color-mix(in srgb,var(--mint) 50%,var(--text)));
-  background-clip:text;
-  -webkit-background-clip:text;
-  color:transparent;
+  color:var(--accent-readable);
 }
 .agent-flow-page .flow-form{margin-top:29px;gap:10px}
 .agent-flow-page .flow-form>label{color:var(--muted);letter-spacing:.11em}
@@ -618,7 +612,8 @@
   padding:7px 10px;
   border-color:color-mix(in srgb,var(--text) 8%,var(--line));
   background:color-mix(in srgb,var(--panel) 70%,transparent);
-  font-size:10px;
+  font-size:12px;
+  min-height:36px;
 }
 .agent-flow-page .flow-orbit-ring{animation:flow-orbit-breathe 8s ease-in-out infinite alternate}
 .agent-flow-page .flow-orbit-core{transition:transform .4s ease,box-shadow .4s ease}
@@ -645,7 +640,7 @@
 @media(max-width:600px){
   .agent-flow-page .flow-hero:not(.flow-hero-active){grid-template-columns:1fr;gap:10px;padding:27px 20px}
   .agent-flow-page .flow-hero:not(.flow-hero-active) .flow-orbit{display:none}
-  .agent-flow-page .flow-hero:not(.flow-hero-active) h1{margin-top:20px;font-size:clamp(38px,11vw,52px)}
+  .agent-flow-page .flow-hero:not(.flow-hero-active) h1{margin-top:20px;font-size:clamp(30px,7vw,38px)}
   .agent-flow-page .flow-form-row{flex-direction:column}
   .agent-flow-page .flow-form textarea{min-height:74px}
   .agent-flow-page .flow-form-row>button{min-height:48px}
@@ -674,14 +669,13 @@
 }
 @media(max-width:800px){
   .agent-flow-page .flow-hero:not(.flow-hero-active){grid-template-columns:minmax(0,1fr);gap:18px;min-height:0}
-  .agent-flow-page .flow-hero:not(.flow-hero-active) .flow-orbit{display:grid;width:min(38vw,170px);margin:8px auto 0}
+  .agent-flow-page .flow-hero:not(.flow-hero-active) .flow-orbit{display:none}
   .agent-flow-page .flow-orbit-core{width:66px;height:66px}
   .agent-flow-page .flow-orbit-core img{width:32px;height:32px}
   .agent-flow-page .flow-orbit-ring span{font-size:7px;padding:4px 6px}
 }
 @media(max-width:600px){
   .agent-flow-page .flow-hero:not(.flow-hero-active){gap:14px;padding:25px 20px 22px}
-  .agent-flow-page .flow-hero:not(.flow-hero-active) .flow-orbit{width:min(43vw,148px);margin:5px auto 0}
   .agent-flow-page .flow-hero:not(.flow-hero-active) h1{margin-top:17px}
   .agent-flow-page .flow-form-row{gap:6px}
   .agent-flow-page .flow-form-open .flow-suggestion-list{max-height:32vh}
