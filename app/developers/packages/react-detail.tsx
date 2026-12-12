@@ -9,7 +9,7 @@ import { PackageSourceBadges } from "./package-source-badges";
 import { PackageLanguageMark } from "./package-language-mark";
 import { RegistryFacts } from "./registry-facts";
 const snippets = {
-  source: `cd sdk/typescript && npm test
+  source: `cd sdk/typescript && npm ci && npm test
 cd ../../packages/react
 npm ci
 npm test
