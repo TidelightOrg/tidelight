@@ -69,13 +69,21 @@ function clearResearchDraftFromSession() {
   }
 }
 
+function nextResearchQuestion(question: string, company: ResearchTicker, maximumLength: number, simple: boolean, language: string) {
+  const chinese = language === "zh-CN";
+  const prompt = chinese ? "有哪些新证据可以改变对" : "What new evidence could change the assessment of ";
+  const suffix = chinese ? "的判断？" : "?";
+  const subject = simple ? chinese ? company : `${researchCompanies[company]} (${company})` : question.trim().replace(/[?!.。！？]+$/, "");
+  const subjectLimit = Math.max(0, maximumLength - prompt.length - suffix.length);
+  return `${prompt}${subject.slice(0, subjectLimit).trimEnd()}${suffix}`;
+}
+
 export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "", initialCompany }: { qwenAvailable: boolean; initialQuestion?: string; initialCompany?: ResearchTicker }) {
   const { mode } = useExperience();
   const { translate, language } = useLanguage();
   const copy = (en: string, zh: string) => language === "zh-CN" ? zh : en;
   const progress = useRef<HTMLDivElement>(null);
   const request = useRef(0);
-  const followUp = copy("What evidence would change the answer to this question?", "哪些证据会改变这个问题的答案？");
   const [question, setQuestion] = useState(initialQuestion);
   const [selectedCompany, setCompany] = useState(initialCompany);
   const company = selectedCompany ?? initialResearchCompany(initialQuestion);
@@ -94,10 +102,18 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const focusReturnRef = useRef<HTMLElement | null>(null);
-  useModalKeyboard({ open: Boolean(briefQuestion), dialogRef, initialFocusRef: closeButtonRef, returnFocusRef: focusReturnRef, onEscape: () => setBriefQuestion("") });
+  function closeBrief() {
+    request.current++;
+    setIsAnalyzing(false);
+    setBriefQuestion("");
+  }
+  useModalKeyboard({ open: Boolean(briefQuestion), dialogRef, initialFocusRef: closeButtonRef, returnFocusRef: focusReturnRef, onEscape: closeBrief });
   const sourceStarters = getResearchSourceStarters(briefQuestion || question, company);
   const companyContext = mode === "mini" || initialCompany ? ` for ${company} (${researchCompanies[company]})` : "";
   const questionMaxLength = 500 - companyContext.length;
+  const followUpQuestion = nextResearchQuestion(briefQuestion, company, questionMaxLength, mode === "mini", language);
+
+  useEffect(() => () => { request.current++; }, []);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("resume") !== "1") return;
@@ -241,15 +257,15 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
         </div>
       </section>
 
-      {briefQuestion ? <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setBriefQuestion(""); }}>
+      {briefQuestion ? <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeBrief(); }}>
         <section ref={dialogRef} tabIndex={-1} className={`brief-dialog${mode === "mini" ? " mini-research-dialog" : ""}`} role="dialog" aria-modal="true" aria-labelledby="brief-title">
-          <button ref={closeButtonRef} className="dialog-close" aria-label="Close research brief" onClick={() => setBriefQuestion("")}>×</button>
+          <button ref={closeButtonRef} className="dialog-close" aria-label={copy("Close research brief", "关闭研究简报")} onClick={closeBrief}>×</button>
 
           <h2 id="brief-title">{briefQuestion}</h2>
           <div ref={progress} tabIndex={-1} className="desk-progress" role="status" aria-atomic="true">
             <ol>
               <li>{copy("Question ready", "问题已就绪")}</li>
-              {isAnalyzing ? <li aria-current="step">{copy("Brief request pending…", "正在请求简报…")}</li>
+              {isAnalyzing ? <li aria-current="step">{copy("Research request pending…", "研究请求处理中…")}</li>
                 : brief ? <><li>{copy("Brief returned", "已收到简报")}</li>
                   <li>{brief.claims.length} {copy("quoted claims", "条带引文的主张")}</li></>
                 : error ? <li>{copy("Check the error below", "请查看下方错误")}</li>
@@ -294,15 +310,15 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
             </details>
             <aside className="desk-next">
               <strong>{copy("Next research question", "下一个研究问题")}</strong>
-              <button type="button" onClick={() => { setQuestion(followUp); setBriefQuestion(""); setError(""); }}>
-                {followUp} ↗
+              <button type="button" onClick={() => { setQuestion(followUpQuestion); closeBrief(); setError(""); }}>
+                {followUpQuestion} ↗
               </button>
             </aside>
             {brief.research_run_id ? <div className="exposure-handoffs"><Link href={`/decisions/${brief.research_run_id}`} aria-label="Open decision record">Decision record <span>↗</span></Link></div> : null}
             {brief.research_run_id ? <ResearchReplayShare researchRunId={brief.research_run_id} /> : null}
           </div> : null}
           {!qwenAvailable ? <p className="provider-warning" role="status">Qwen is not configured on this deployment yet. The button stays disabled, and no research is presented as AI-generated.</p> : null}
-          <div className="brief-bottom"><span>◉ {brief?.research_run_id ? "Saved to your private research" : qwenAvailable ? "Evidence-based · Qwen synthesis" : "Generation unavailable · setup needed"}</span><button className="save-brief-button" onClick={() => brief ? setBrief(null) : void analyzeSource()} disabled={isAnalyzing || !qwenAvailable}>{isAnalyzing ? mode === "mini" ? "Reading source…" : "Checking evidence…" : brief ? copy("Edit sources", "编辑来源") : qwenAvailable ? mode === "mini" ? "Read source & explain" : "Build cited brief" : "Qwen setup needed"}</button><button onClick={() => setBriefQuestion("")}>Back to workspace <span>↗</span></button></div>
+          <div className="brief-bottom"><span>◉ {brief?.research_run_id ? copy("Saved to your private research", "已保存到私人研究") : qwenAvailable ? copy("Source-based research", "基于来源的研究") : copy("Generation unavailable · setup needed", "生成不可用 · 需要配置")}</span><button className="save-brief-button" onClick={() => brief ? setBrief(null) : void analyzeSource()} disabled={isAnalyzing || !qwenAvailable}>{isAnalyzing ? copy("Research request pending…", "研究请求处理中…") : brief ? copy("Edit sources", "编辑来源") : qwenAvailable ? mode === "mini" ? copy("Read source & explain", "阅读来源并解释") : copy("Build cited brief", "生成引用简报") : copy("Qwen setup needed", "需要配置 Qwen")}</button><button onClick={closeBrief}>{copy("Back to workspace", "返回工作区")} <span>↗</span></button></div>
           {error ? <p className="form-error" role="alert">{error}{draftSaveFailed && <Link href="/login" target="_blank" rel="noreferrer">{translate("Open sign-in in another tab")}</Link>}</p> : null}
         </section>
       </div> : null}

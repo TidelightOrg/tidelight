@@ -20,6 +20,18 @@
   letter-spacing: -.045em;
   text-wrap: balance;
 }
+.question-desk .mini-company-select {
+  gap: 7px;
+  color: var(--muted);
+  font: 600 12px/1.4 var(--font);
+  letter-spacing: .02em;
+}
+.question-desk .mini-company-select select {
+  width: min(100%, 280px);
+  min-width: 220px;
+  min-height: 44px;
+  font: 14px/1.4 var(--font);
+}
 .desk-composer {
   position: relative;
   display: grid;
@@ -74,6 +86,8 @@
 .desk-next button { padding-bottom: 0 }
 @media (max-width: 520px) {
   .question-desk { margin-top: 24px; min-width: 0 }
+  .question-desk .mini-company-select,
+  .question-desk .mini-company-select select { width: 100%; min-width: 0 }
   .desk-composer { padding: 14px; grid-template-columns: minmax(0, 1fr) }
   .desk-composer small { margin: 8px 0; text-align: right }
   .desk-composer #analyze-button { justify-content: center; width: 100% }
