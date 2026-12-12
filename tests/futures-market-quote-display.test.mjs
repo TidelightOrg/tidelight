@@ -37,3 +37,12 @@ test("futures station labels unverified and stale quotes in both panels", async 
   assert.ok(styles.includes('.station-feed[data-state="stale"] i'));
   assert.ok(styles.includes('.station-feed[data-state="unverified"] i'));
 });
+
+test("switching contracts scopes the full quote strip to the selected symbol", async () => {
+  const station = await readFile(new URL("../app/ui/futures-trading-station.tsx", import.meta.url), "utf8");
+  const strip = station.split('className="station-market-strip"')[1].split("</section>")[0];
+  assert.match(station, /currentPayload=payload\?\.market.symbol===symbol\?payload:null/);
+  assert.match(strip, /currentPayload\?\.market.high24h/);
+  assert.match(strip, /currentPayload\?\.funding/);
+  assert.doesNotMatch(strip, /\bpayload\??\./);
+});
