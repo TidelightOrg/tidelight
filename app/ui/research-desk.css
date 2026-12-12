@@ -1,0 +1,84 @@
+.question-desk {
+  max-width: 760px;
+  width: 100%;
+  margin: clamp(32px, 9vh, 112px) auto;
+  color: var(--text);
+}
+.desk-mark, .desk-progress ol {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--mint);
+  font-size: 14px;
+}
+.desk-mark > :first-child { width: 32px; height: 32px }
+.question-desk h1 {
+  margin: 20px 0 28px;
+  font-size: clamp(32px, 5vw, 54px);
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+.desk-composer {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 20px;
+  margin: 14px 0;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+}
+.desk-composer:focus-within { border-color: var(--mint) }
+.desk-composer textarea {
+  grid-column: 1 / -1;
+  resize: vertical;
+  min-width: 0;
+  padding-right: 36px;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.5;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+}
+.desk-composer .research-clear { position: absolute; inset: 10px 10px auto auto; transform: none }
+.desk-composer button { min-height: 44px; min-width: 44px }
+.desk-composer #analyze-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--mint);
+  color: var(--bg);
+  border-radius: 12px;
+}
+.desk-progress ol { list-style: none; padding: 0; margin: 16px 0 }
+.desk-progress li + li::before { content: "›"; margin-right: 12px }
+.desk-detail { border-block-start: 1px solid var(--line); overflow-wrap: anywhere }
+.desk-detail summary, .desk-next button {
+  display: block;
+  padding: 15px 0;
+  cursor: pointer;
+  text-align: start;
+  color: var(--text);
+  font-size: 15px;
+}
+.desk-detail summary::before { content: "+ "; color: var(--mint) }
+.desk-detail[open] summary::before { content: "− " }
+.desk-next { padding: 16px; margin-block: 20px; border-radius: 14px; background: color-mix(in srgb, var(--mint) 8%, transparent) }
+.desk-next strong { color: var(--mint); font-size: 13px }
+.desk-next button { padding-bottom: 0 }
+@media (max-width: 520px) {
+  .question-desk { margin-top: 24px; min-width: 0 }
+  .desk-composer { padding: 14px; grid-template-columns: minmax(0, 1fr) }
+  .desk-composer small { margin: 8px 0; text-align: right }
+  .desk-composer #analyze-button { justify-content: center; width: 100% }
+  .brief-dialog:has(.desk-progress) { overflow-wrap: anywhere; padding: 24px 16px; max-height: 92dvh }
+  .desk-progress ol { display: grid; gap: 6px }
+  .desk-progress li + li::before { content: none }
+  .desk-progress li { border-left: 2px solid currentColor; padding-left: 10px }
+}
