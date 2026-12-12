@@ -13,6 +13,7 @@ import { LeverageControl, OrderGuideSheet, OrderTypeControl, TradingToolsButton,
 import { bestExecutableBookPrices, estimateBookSweep, estimateNextFundingCost, estimateSizeSensitivity, executionSidesForAction, isFreshBookTimestamp, serverAnchoredSnapshotNow, type ExecutionBookLevel, type ExecutionSide } from "@/lib/execution-feasibility";
 import { describeMarketQuoteFreshness, FUTURES_LIVE_QUOTE_MAX_AGE_MS, FUTURES_PAPER_QUOTE_MAX_AGE_MS } from "@/lib/market-quote-freshness";
 import { buildPaperPortfolioAttribution, paperLastPriceAttributionCopy, type PaperFillSource, type PaperPositionSource } from "@/lib/futures-paper-attribution";
+import { summarizePaperEquity } from "@/lib/futures-paper-equity";
 import type { FuturesPaperMarketEvidence } from "@/lib/futures-paper-market-evidence";
 import DiscoveredPerpetualContext from "@/app/ui/discovered-perpetual-context";
 
@@ -241,6 +242,7 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
   const [interval,setInterval]=useState<Interval>("15m");
   const [payload,setPayload]=useState<MarketPayload|null>(null);
   const [marketRequestStartedAt,setMarketRequestStartedAt]=useState<number|null>(null);
+  const [heldQuote,setHeldQuote]=useState<{market:Pick<MarketPayload["market"],"symbol"|"lastPrice"|"providerTimestamp">;receivedAt:number;processingMs?:number;requestStartedAt:number}|null>(null);
   const [clockNow,setClockNow]=useState(0);
   const [dataError,setDataError]=useState("");
   const [depthTab,setDepthTab]=useState<"book"|"trades">("book");
@@ -283,8 +285,14 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
   const currentPayload=payload?.market.symbol===symbol?payload:null;
   const price=currentPayload?.market.lastPrice??null;
   const quantity=price?Math.max(0,Number(size)||0)*leverage/price:0;
-  const unrealized=activePosition&&price?activePosition.quantity*(price-activePosition.entry_fill)*(activePosition.direction==="long"?1:-1):0;
-  const equity=cash+(activePosition?.margin??0)+unrealized;
+  const heldSymbol=position?.symbol;
+  const equityQuote=heldSymbol&&heldQuote?.market.symbol===heldSymbol?heldQuote:null;
+  const equityEvaluatedAt=equityQuote?serverAnchoredSnapshotNow(equityQuote.receivedAt,equityQuote.requestStartedAt,clockNow,equityQuote.processingMs):null;
+  const {reservedMargin,subtotal,unrealized,equity}=summarizePaperEquity(cash,position,equityQuote?.market??null,equityEvaluatedAt);
+  const equityLabel=equity===null?(chinese?"现金与保证金小计":"Cash + reserved margin"):(chinese?"账户权益":"Account equity");
+  const unavailablePnl=chinese?"暂不可用":"Unavailable";
+  const pnlClass=unrealized===null?undefined:unrealized>=0?"positive":"negative";
+  const pnlValue=unrealized===null?unavailablePnl:usdt(unrealized);
   const fillsOnChart=useMemo(()=>fills.filter(fill=>fill.symbol===symbol).map(fill=>({side:tradeSide(fill),timestamp:new Date(fill.created_at).getTime(),price:fill.fill_price})),[fills,symbol]);
   useEffect(()=>{
     let active=true;const controller=new AbortController();
@@ -294,12 +302,20 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
         const response=await fetch("/api/futures/candles?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval),{cache:"no-store",signal:controller.signal});
         const next=await response.json() as MarketPayload&{error?:string};
         if(!response.ok)throw new Error(next.error??"Bitget market data is unavailable.");
-        if(active){setPayload(next);setMarketRequestStartedAt(requestStartedAt);setDataError("");}
+        if(active){
+          setPayload(next);setMarketRequestStartedAt(requestStartedAt);setDataError("");
+          if(next.market.symbol===heldSymbol){
+            const {symbol:quoteSymbol,lastPrice,providerTimestamp}=next.market;
+            const {receivedAt,processingMs}=next.orderbook;
+            setHeldQuote(current=>current?.market.symbol===quoteSymbol&&current.requestStartedAt>requestStartedAt
+              ?current:{market:{symbol:quoteSymbol,lastPrice,providerTimestamp},receivedAt,processingMs,requestStartedAt});
+          }
+        }
       }catch(cause){if(active&&!(cause instanceof DOMException&&cause.name==="AbortError"))setDataError(cause instanceof Error?cause.message:"Bitget market data is unavailable.");}
     };
     void refresh();const timer=window.setInterval(()=>void refresh(),8000);
     return()=>{active=false;controller.abort();window.clearInterval(timer);};
-  },[symbol,interval]);
+  },[symbol,interval,heldSymbol]);
   useEffect(()=>{
     if(!signedIn||liveMode)return;
     let active=true;const controller=new AbortController();
@@ -435,11 +451,11 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
             {([ ["positions","Positions"],["orders","Orders"],["assets","Assets"] ] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={accountTab===key} onClick={()=>setAccountTab(key)}>{label}<span>{key==="positions"?(position?1:0):key==="orders"?paperOrders.length+fills.length:2}</span></button>)}
           </div>
           {liveMode?<div className="station-live-ledger-note"><b>Live activity stays with Bitget.</b><span>Use the live ticket above for the current position snapshot. Verify completed orders, fills and balances in your Bitget account.</span><a href="https://www.bitget.com/" target="_blank" rel="noreferrer">Open Bitget ↗</a></div>:<>
-            {accountTab==="positions"?<div className="station-ledger-summary"><div><span>{chinese?"未平仓模拟持仓":"Open paper position"}</span><b>{position?.symbol===symbol?`${position.direction.toUpperCase()} · ${Number(position.quantity).toFixed(6)} ${symbol.replace("USDT","")}`:(chinese?"没有此合约的未平仓持仓":"No open position for this contract")}</b></div><div><span>{chinese?"最新成交价":"Last traded price"}</span><b>{price?usd(price,4)+" USDT":(chinese?"等待已验证报价":"Waiting for verified quote")}</b></div><div><span>{chinese?"未实现盈亏":"Unrealized P&L"}</span><b className={unrealized>=0?"positive":"negative"}>{position?.symbol===symbol?usd(unrealized):"—"}</b></div></div>:null}
+            {accountTab==="positions"?<div className="station-ledger-summary"><div><span>{chinese?"未平仓模拟持仓":"Open paper position"}</span><b>{position?.symbol===symbol?`${position.direction.toUpperCase()} · ${Number(position.quantity).toFixed(6)} ${symbol.replace("USDT","")}`:(chinese?"没有此合约的未平仓持仓":"No open position for this contract")}</b></div><div><span>{chinese?"最新成交价":"Last traded price"}</span><b>{price?usd(price,4)+" USDT":(chinese?"等待已验证报价":"Waiting for verified quote")}</b></div><div><span>{chinese?"未实现盈亏":"Unrealized P&L"}</span><b className={activePosition?pnlClass:undefined}>{activePosition?pnlValue:"—"}</b></div></div>:null}
             {accountTab==="positions"&&activePosition?<PaperPositionStress direction={activePosition.direction} quantity={activePosition.quantity} margin={activePosition.margin} mark={price} markAsOf={currentPayload?.market.providerTimestamp??null} now={marketRequestStartedAt===null?NaN:serverAnchoredSnapshotNow(currentPayload?.orderbook.receivedAt,marketRequestStartedAt,clockNow,currentPayload?.orderbook.processingMs)}/>:null}
             {accountTab==="positions"&&position?<PaperPortfolioIntelligence position={position} fill={portfolioFill} decision={portfolioDecision} lastPriceChange={portfolioLastPrice?.amount??null} lastPriceStatus={portfolioLastPrice?.status??"unavailable"} quoteSymbol={currentPayload?.market.symbol??null} quoteTimestamp={portfolioLastPrice?.providerTimestamp??null} chinese={chinese}/>:accountTab==="positions"&&signedIn?<section className="station-portfolio-intelligence" aria-label={chinese?"模拟组合情报":"Paper portfolio intelligence"}><div className="station-portfolio-head"><div><span className="station-eyebrow">{chinese?"模拟组合 · 证据归因":"PAPER PORTFOLIO · EVIDENCE ATTRIBUTION"}</span><h3>{chinese?"没有未平仓持仓":"No open paper position"}</h3></div><span className="station-portfolio-scope">{chinese?"只读":"READ ONLY"}</span></div><p className="station-portfolio-limit">{chinese?"有未平仓模拟持仓时，会在这里显示带来源的归因。":"Source-linked attribution appears here when a paper position is open."}</p></section>:null}
             {accountTab==="orders"?<><p className="workshop-paper-order-watch">Pending paper orders are checked against fresh public marks every 10 seconds while this desk is open. No background executor or Bitget order is running.</p>{paperOrders.length||fills.length?<div className="station-orders-list">{paperOrders.slice(0,12).map(order=><article key={order.id} className={`station-paper-order ${order.status}`}><div><b>{order.action==="open_long"?"BUY / LONG":"SELL / SHORT"} · {order.symbol}</b><span>{order.order_type.toUpperCase()} · {order.order_type==="limit"?usd(Number(order.limit_price),4):"Trigger "+usd(Number(order.trigger_price),4)} · {order.leverage}×</span>{order.reason?<small>{order.reason}</small>:null}</div><div><strong>{order.status.toUpperCase()}</strong>{order.status==="pending"?<button type="button" disabled={busy} onClick={()=>void cancelPaperOrder(order.id)}>Cancel</button>:order.fill_price?<small>Fill {usd(Number(order.fill_price),4)}</small>:null}</div></article>)}{fills.slice(0,4).map(fill=><div className="station-fill-row" key={fill.id}><b className={tradeSide(fill)==="B"?"buy":"sell"}>{tradeSide(fill)} · {fill.action.replaceAll("_"," ")}</b><span data-label="Contract">{fill.symbol}</span><span data-label="Fill price">{usd(fill.fill_price,4)}</span><span data-label="Quantity">{Number(fill.quantity).toFixed(5)}</span><small data-label="Time">{time(fill.created_at)}</small></div>)}</div>:<p className="station-empty">No open or completed paper orders yet.</p>}</>:null}
-            {accountTab==="assets"?<div className="station-ledger-summary"><div><span>Account equity</span><b>{usd(equity)}</b></div><div><span>Available cash</span><b>{usd(cash)}</b></div><div><span>Reserved margin</span><b>{usd(position?.margin??0)}</b></div></div>:null}
+            {accountTab==="assets"?<div className="station-ledger-summary"><div><span>{equityLabel}</span><b>{usdt(equity??subtotal)}</b>{equity===null?<small>{chinese?"需持仓合约的最新报价":"Fresh quote for held contract required"}</small>:null}</div><div><span>{chinese?"可用现金":"Available cash"}</span><b>{usdt(cash)}</b></div><div><span>{chinese?"预留保证金":"Reserved margin"}</span><b>{usdt(reservedMargin)}</b></div></div>:null}
             <p className="station-data-note">Paper ledger entries are simulated and never sent to an exchange.</p>
           </>}
         </section>
@@ -461,12 +477,13 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
           <dl className="station-order-estimates"><div><dt>Order type</dt><dd>{orderType}</dd></div><div><dt>Est. quantity</dt><dd>{quantity?quantity.toFixed(6)+" "+symbol.replace("USDT",""):"—"}</dd></div><div><dt>Fee estimate · paper 0.10%</dt><dd>{Number(size)>=10?usd(Number(size)*leverage*.001):"—"}</dd></div><div><dt>Best bid / ask</dt><dd>{bestBid&&bestAsk?bestBid.toFixed(4)+" / "+bestAsk.toFixed(4):"—"}</dd></div><div><dt>Spread</dt><dd>{spread===null?"—":spread.toFixed(2)+" bps"}</dd></div></dl>
           <p className="station-risk-note">{chinese?`模拟成交参考 Bitget 最新公开价格，预计不利滑点为 0.05%，手续费为 0.10%。初始保证金上限为 250 USDT，当前杠杆 ${leverage}×。`:`Paper fills use Bitget's latest public mark with 0.05% estimated adverse slippage and a 0.10% fee. Maximum initial margin is $250 at ${leverage}×. Liquidation is an estimate for planning; the paper account does not model real liquidation.`}</p>
           {!signedIn?<a className="station-signin" href="/login">Sign in to place paper orders</a>:isPaused?<button className="station-submit-muted" disabled>Entries paused · resume below</button>:null}
-          {position&&position.symbol===symbol?<div className="station-open-position"><div><span>OPEN {position.direction.toUpperCase()}</span><b>{Number(position.quantity).toFixed(6)} {symbol.replace("USDT","")}</b></div><div><small>Entry {usd(Number(position.entry_fill),4)}</small><small>Unrealized {usd(unrealized)}</small></div><button type="button" className="station-close-button" disabled={busy} onClick={()=>requestPaperAction("close")}>{busy?"Closing…":"Close position at market"}</button></div>:position?<p className="station-risk-note">You have an open {position.symbol} position. Close it before opening another contract.</p>:null}
+          {position&&position.symbol===symbol?<div className="station-open-position"><div><span>OPEN {position.direction.toUpperCase()}</span><b>{Number(position.quantity).toFixed(6)} {symbol.replace("USDT","")}</b></div><div><small>Entry {usd(Number(position.entry_fill),4)}</small><small>{chinese?"未实现盈亏":"Unrealized"} {pnlValue}</small></div><button type="button" className="station-close-button" disabled={busy} onClick={()=>requestPaperAction("close")}>{busy?"Closing…":"Close position at market"}</button></div>:position?<p className="station-risk-note">You have an open {position.symbol} position. Close it before opening another contract.</p>:null}
           {error?<p className="station-error" role="alert">{error}</p>:null}{notice?<p className="station-notice" role="status">{notice}</p>:null}
         </section> : <LiveTradePanel symbol={symbol} price={price} leverage={leverage} setLeverage={updateLeverage}/> }
         {!liveMode?<section className="station-panel station-account">
           <div className="station-panel-head"><div><span className="station-eyebrow">{chinese?"您的模拟账户":"YOUR PAPER ACCOUNT"}</span><h2>Risk & collateral</h2></div><button type="button" className="station-pause" onClick={()=>void setAccountPause()} disabled={busy||!signedIn}>{isPaused?"Resume entries":"Pause entries"}</button></div>
-          <div className="station-account-grid"><div><span>Equity</span><b>{usd(equity)}</b></div><div><span>Available cash</span><b>{usd(cash)}</b></div><div><span>Reserved margin</span><b>{usd(position?.margin??0)}</b></div><div><span>Unrealized P&L</span><b className={unrealized>=0?"positive":"negative"}>{usd(unrealized)}</b></div></div>
+          <div className="station-account-grid"><div><span>{equityLabel}</span><b>{usdt(equity??subtotal)}</b></div><div><span>{chinese?"可用现金":"Available cash"}</span><b>{usdt(cash)}</b></div><div><span>{chinese?"预留保证金":"Reserved margin"}</span><b>{usdt(reservedMargin)}</b></div><div><span>{chinese?"未实现盈亏":"Unrealized P&L"}</span><b className={pnlClass}>{pnlValue}</b></div></div>
+          {equity===null?<p className="station-account-foot">{chinese?`需要 ${heldSymbol} 的最新成交价才能计算完整权益和未实现盈亏。`:`A fresh ${heldSymbol} trade price is needed for full equity and unrealized P&L.`}</p>:null}
           <p className="station-account-foot">{chinese?"仅使用模拟资金 · 独立保证金 · 每日亏损熔断 200 美元 · 每天最多 5 笔成交":"Paper capital only · isolated position · daily loss circuit $200 · up to 5 fills per day"}</p>
         </section> : null}
         {!liveMode?<details className="station-panel station-agent">
