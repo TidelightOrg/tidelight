@@ -48,7 +48,6 @@
 @media(prefers-reduced-motion:reduce){.tic-package-card,.tic-package-detail-nav a{transition:none}}
 .tic-package-detail-page{max-width:none;overflow:clip}
 .tic-package-detail-nav>a[aria-current="location"]{color:var(--tic-accent);border-color:color-mix(in srgb,var(--tic-accent) 55%,var(--tic-line));font-weight:600}
-/* Reserve the platform header and, on narrow screens, the stacked section picker. */
 .tic-package-detail-layout{
   --package-header-height:76px;
   --package-nav-top:calc(var(--package-header-height) + 16px);
