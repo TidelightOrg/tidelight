@@ -45,29 +45,70 @@
   color: var(--muted);
 }
 .desk-composer:focus-within { border-color: var(--mint) }
-.desk-composer textarea {
+.desk-composer > input,
+.desk-composer > textarea {
   grid-column: 1 / -1;
-  resize: vertical;
   min-width: 0;
-  padding-right: 36px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 48px 8px 4px;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+  appearance: none;
   font: inherit;
   font-size: 18px;
   line-height: 1.5;
   background: transparent;
   color: var(--text);
-  border: 0;
 }
-.desk-composer .research-clear { position: absolute; inset: 10px 10px auto auto; transform: none }
-.desk-composer button { min-height: 44px; min-width: 44px }
+.desk-composer > input { min-height: 60px; padding-inline-end: 56px }
+.desk-composer > input::placeholder,
+.desk-composer > textarea::placeholder { color: var(--muted); opacity: 1 }
+.desk-composer > input::placeholder { font-size: 14px }
+.desk-composer > textarea { min-height: 112px; max-height: 40dvh; overflow-wrap: anywhere; resize: vertical }
+.desk-composer .research-clear {
+  position: absolute;
+  inset: 8px 8px auto auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font: 400 22px/1 var(--font);
+  cursor: pointer;
+  transform: none;
+}
+.desk-composer .research-clear:hover { color: var(--text); background: var(--panel-2); transform: none }
 .desk-composer #analyze-button {
   display: flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
   gap: 12px;
   padding: 0 16px;
+  border: 0;
+  font: 600 14px/1.2 var(--font);
+  cursor: pointer;
+  appearance: none;
   background: var(--mint);
   color: var(--bg);
   border-radius: 12px;
 }
+.desk-composer #analyze-button:hover:not(:disabled) { filter: brightness(1.04); transform: none }
+.desk-composer #analyze-button:disabled { cursor: not-allowed; opacity: .65 }
+.desk-composer:has(textarea) + .full-research-cta { min-height: 44px; font-size: 14px }
+.question-desk .prompt-examples > span:first-child { font-size: 10px; letter-spacing: .04em }
+.question-desk .prompt-examples button { min-height: 40px; padding: 8px 11px; font-size: 13px }
+.question-desk .form-error { font-size: 14px; line-height: 1.55 }
 .desk-progress ol { list-style: none; padding: 0; margin: 16px 0 }
 .desk-progress li + li::before { content: "›"; margin-right: 12px }
 .desk-detail { border-block-start: 1px solid var(--line); overflow-wrap: anywhere }

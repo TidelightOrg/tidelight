@@ -26,6 +26,13 @@ test("the Simple selector and request labels remain usable in the redesigned des
   ]);
 
   assert.match(css, /\.question-desk \.mini-company-select select\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /\.desk-composer > input\s*\{[^}]*padding-inline-end:\s*56px/s);
+  assert.match(css, /\.desk-composer > input::placeholder\s*\{[^}]*font-size:\s*14px/s);
+  assert.match(css, /\.desk-composer > textarea\s*\{[^}]*max-height:\s*40dvh/s);
+  assert.match(css, /\.desk-composer \.research-clear\s*\{[^}]*width:\s*40px[^}]*height:\s*40px/s);
+  assert.match(css, /\.desk-composer #analyze-button\s*\{[^}]*border:\s*0[^}]*appearance:\s*none/s);
+  assert.match(css, /\.desk-composer:has\(textarea\) \+ \.full-research-cta\s*\{[^}]*min-height:\s*44px[^}]*font-size:\s*14px/s);
+  assert.match(css, /\.question-desk \.prompt-examples button\s*\{[^}]*min-height:\s*40px[^}]*font-size:\s*13px/s);
   assert.match(css, /@media \(max-width: 520px\)[\s\S]*?\.question-desk \.mini-company-select,[\s\S]*?width: 100%/);
   assert.match(workspace, /nextResearchQuestion\(question, company, questionMaxLength, mode === "mini", language\)/);
   assert.match(workspace, /What new evidence could change the answer to:/);
