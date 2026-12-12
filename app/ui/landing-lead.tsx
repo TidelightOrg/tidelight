@@ -38,7 +38,7 @@ export function LandingLead() {
         </div>
         <figure className={styles.marketContext}>
           <figcaption><span>{translate("Market context")}</span><small>{translate("Illustrative")}</small></figcaption>
-          <Image src="/landing-market-context.webp" alt="" width={1440} height={480} sizes="(max-width: 700px) calc(100vw - 72px), (max-width: 980px) calc(100vw - 100px), 38vw" priority />
+          <Image src="/landing-market-context.svg" alt="" width={320} height={112} />
           <p>{translate("No actual prices or dates shown.")}</p>
         </figure>
       </div>

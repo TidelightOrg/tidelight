@@ -288,7 +288,6 @@
   .previewQuestion p { font-size: 13.5px; }
   .previewDetails { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: 14px; margin-top: 17px; }
   .sourceList li { padding-block: 7px; font-size: 12px; }
-  .marketContext img { height: clamp(60px, 18vw, 76px); object-fit: cover; }
   .workflows a { grid-template-columns: 42px minmax(0, 1fr) 22px; gap: 13px; min-height: 86px; }
   .workflowIconFrame { width: 40px; height: 40px; border-radius: 11px; }
   .workflowIcon { width: 21px; height: 21px; }
@@ -300,13 +299,16 @@
   .marketList { order: 1; width: 100%; }
 }
 
+@media (max-width: 560px) {
+  .previewDetails { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 375px) {
   .intro h1 { font-size: clamp(40px, 11.3vw, 43px); }
   .previewDetails { gap: 10px; }
   .sourceList h3,
   .marketContext figcaption { font-size: 11px; }
   .sourceList li { font-size: 11.5px; }
-  .marketContext img { height: 58px; }
 }
 
 @media (forced-colors: active) {
