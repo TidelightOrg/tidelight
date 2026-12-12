@@ -71,11 +71,13 @@ function clearResearchDraftFromSession() {
 
 function nextResearchQuestion(question: string, company: ResearchTicker, maximumLength: number, simple: boolean, language: string) {
   const chinese = language === "zh-CN";
-  const prompt = chinese ? "有哪些新证据可以改变对" : "What new evidence could change the assessment of ";
-  const suffix = chinese ? "的判断？" : "?";
-  const subject = simple ? chinese ? company : `${researchCompanies[company]} (${company})` : question.trim().replace(/[?!.。！？]+$/, "");
-  const subjectLimit = Math.max(0, maximumLength - prompt.length - suffix.length);
-  return `${prompt}${subject.slice(0, subjectLimit).trimEnd()}${suffix}`;
+  const prompt = chinese ? "哪些新证据可能改变以下问题的答案：“" : "What new evidence could change the answer to: “";
+  const suffix = chinese ? "”？" : "”?";
+  const topic = question.trim();
+  const subject = simple ? chinese ? `${company}：${topic}` : `${researchCompanies[company]} (${company}): ${topic}` : topic;
+  const subjectLimit = Math.max(0, Math.min(160, maximumLength - prompt.length - suffix.length));
+  const clippedSubject = subject.length > subjectLimit ? `${subject.slice(0, subjectLimit - 1).trimEnd()}…` : subject;
+  return `${prompt}${clippedSubject}${suffix}`;
 }
 
 export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "", initialCompany }: { qwenAvailable: boolean; initialQuestion?: string; initialCompany?: ResearchTicker }) {
@@ -111,7 +113,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const sourceStarters = getResearchSourceStarters(briefQuestion || question, company);
   const companyContext = mode === "mini" || initialCompany ? ` for ${company} (${researchCompanies[company]})` : "";
   const questionMaxLength = 500 - companyContext.length;
-  const followUpQuestion = nextResearchQuestion(briefQuestion, company, questionMaxLength, mode === "mini", language);
+  const followUpQuestion = nextResearchQuestion(question, company, questionMaxLength, mode === "mini", language);
 
   useEffect(() => () => { request.current++; }, []);
 

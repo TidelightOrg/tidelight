@@ -27,8 +27,10 @@ test("the Simple selector and request labels remain usable in the redesigned des
 
   assert.match(css, /\.question-desk \.mini-company-select select\s*\{[^}]*min-height:\s*44px/s);
   assert.match(css, /@media \(max-width: 520px\)[\s\S]*?\.question-desk \.mini-company-select,[\s\S]*?width: 100%/);
-  assert.match(workspace, /nextResearchQuestion\(briefQuestion, company, questionMaxLength, mode === "mini", language\)/);
-  assert.match(workspace, /What new evidence could change the assessment of/);
-  assert.match(workspace, /有哪些新证据可以改变对/);
+  assert.match(workspace, /nextResearchQuestion\(question, company, questionMaxLength, mode === "mini", language\)/);
+  assert.match(workspace, /What new evidence could change the answer to:/);
+  assert.match(workspace, /哪些新证据可能改变以下问题的答案/);
+  assert.match(workspace, /const topic = question\.trim\(\);/);
+  assert.match(workspace, /const subject = simple \? chinese \? `\$\{company\}：\$\{topic\}` : `\$\{researchCompanies\[company\]\} \(\$\{company\}\): \$\{topic\}` : topic;/);
   assert.doesNotMatch(workspace, /Evidence-based · Qwen synthesis|Reading source…|Checking evidence…/);
 });
