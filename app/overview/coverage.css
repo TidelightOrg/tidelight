@@ -1,0 +1,83 @@
+.dashboard-page [aria-labelledby="coverage-title"] {
+  container-type: inline-size;
+}
+
+.dashboard-page .company-grid {
+  gap: var(--terminal-gutter);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.dashboard-page .company-grid .company-card {
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  border: 1px solid var(--terminal-rule);
+  border-radius: var(--terminal-radius);
+  background: var(--terminal-surface);
+  box-shadow: none;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-page .company-grid .company-card:hover {
+  border-color: var(--terminal-accent);
+  transform: none;
+}
+
+.dashboard-page .company-card:focus-visible {
+  outline: 2px solid var(--terminal-accent);
+  outline-offset: 3px;
+}
+
+.dashboard-page .company-card > b { font-size: 16px; }
+.dashboard-page .company-card > small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dashboard-page .company-card-price {
+  flex-wrap: wrap;
+  gap: 4px;
+  font: 600 20px/1.4 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-page .company-card-price b { font-size: 13px; }
+.dashboard-page .company-card-range { margin-top: auto; padding-top: 12px; }
+.dashboard-page .company-card-range b,
+.dashboard-page .company-card-volume b { font-size: 12px; color: var(--text); }
+
+.dashboard-page :is(.company-symbol, .company-index, .company-chart-caption,
+  .company-chart-empty, .company-card-range > span, .company-card-volume,
+  .company-card-foot) {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--terminal-label);
+  letter-spacing: 0;
+}
+
+.dashboard-page .company-card:not(.is-unavailable) .company-card-foot { margin-top: 0; }
+.dashboard-page .company-card-foot {
+  flex-wrap: wrap;
+  border-color: var(--terminal-rule);
+}
+
+.dashboard-page .company-card-volume,
+.dashboard-page .company-card.is-unavailable > small { margin-bottom: 12px; }
+
+.dashboard-page .radar-feed-status,
+.dashboard-page .data-disclaimer {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.dashboard-page .radar-feed-status.live,
+.dashboard-page .data-disclaimer { color: var(--terminal-label); }
+
+@container (width < 960px) {
+  .dashboard-page .company-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+
+@container (width < 468px) {
+  .dashboard-page .company-grid { grid-template-columns: minmax(0, 1fr) !important; }
+}
