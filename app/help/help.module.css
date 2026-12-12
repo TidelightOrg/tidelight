@@ -1,0 +1,39 @@
+.help { max-width: 1040px; padding-bottom: 88px; }
+.help header, .links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--terminal-gutter);
+}
+.help header { justify-content: space-between; padding-block: 24px; }
+.help h1 { margin: 0; font-size: clamp(32px, 4vw, 44px); letter-spacing: -.04em; }
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--terminal-rule);
+  border-radius: var(--terminal-radius);
+  color: var(--text);
+  font: 600 13px var(--font);
+  text-decoration: none;
+}
+.links a:first-child { color: var(--terminal-accent); border-color: currentColor; }
+.help section {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr);
+  gap: 12px;
+  padding-block: 20px;
+  border-top: 1px solid var(--terminal-rule);
+}
+.help h2 { margin: 12px 0; font: 600 16px/1.5 var(--font); }
+.help section > div { background: var(--terminal-surface); border-radius: var(--terminal-radius); }
+.help details summary { font-size: 15px; padding: 16px; }
+.help details p { color: var(--terminal-label); font-size: 14px; padding-inline: 16px; }
+.help details[open] summary, .help summary span { color: var(--terminal-accent); }
+.help :is(summary, a):hover { background: var(--surface-subtle); }
+.help :is(summary, a):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
+@media (max-width: 760px) {
+  .help section { grid-template-columns: minmax(0, 1fr); }
+  .help h2 { margin: 0; }
+}
