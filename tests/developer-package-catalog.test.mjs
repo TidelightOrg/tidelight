@@ -184,3 +184,15 @@ test("React and CLI quickstarts can be copied into a shell", async () => {
   assert.match(cli, /tidelight research cancel "\$JOB_ID"/);
   assert.doesNotMatch(cli, /tidelight research (?:get|cancel) <job-id>/);
 });
+
+test("package hashes, focus and section tracking clear the sticky header and mobile picker", async () => {
+  const css = await readFile(new URL("app/developers/packages/packages.css", root), "utf8");
+  const nav = await readFile(new URL("app/developers/packages/package-section-nav.tsx", root), "utf8");
+  assert.match(css, /\.tic-package-detail-layout \.tic-package-detail-nav\{top:var\(--package-nav-top\)/);
+  assert.match(css, /--package-nav-top:calc\(var\(--package-header-height\) \+ 16px\)/);
+  assert.match(css, /--package-section-offset:calc\(var\(--package-nav-top\) \+ var\(--package-picker-height,/);
+  assert.match(css, /section\[id\],\s*\.tic-package-detail-content :focus\{scroll-margin-top:var\(--package-section-offset\)/);
+  assert.match(nav, /resize\.observe\(header\)/);
+  assert.match(nav, /resize\.observe\(nav\)/);
+  assert.match(nav, /getComputedStyle\(targets\[0\]\)\.scrollMarginTop/);
+});
