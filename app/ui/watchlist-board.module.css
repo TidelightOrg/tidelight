@@ -1,0 +1,47 @@
+.list {
+  container-type: inline-size;
+  background: var(--terminal-surface);
+  border: 1px solid var(--terminal-rule);
+  border-radius: var(--terminal-radius);
+}
+.row {
+  display: flex;
+  align-items: center;
+  padding-inline: var(--terminal-gutter);
+  gap: 8px;
+}
+.row + .row { border-top: 1px solid var(--terminal-rule); }
+.row:focus-within, .row:hover { background: var(--surface-subtle); }
+.context {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px var(--terminal-gutter);
+  padding: 14px 6px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.company h2 { margin: 0; color: var(--text); font: 600 15px/1.4 var(--mono); }
+.company p, .field { margin: 0; color: var(--terminal-label); font: 13px/1.5 var(--font); }
+.open { color: var(--terminal-accent); font: 600 12px/1.5 var(--font); }
+.context:is(:hover, :focus-visible) .open { text-decoration: underline; text-underline-offset: 3px; }
+.row button { width: 40px; height: 40px; font-size: 20px; }
+.row :is(a, button):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+@container (max-width: 560px) {
+  .context { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .field, .open { grid-column: 2; }
+  .row { align-items: flex-start; }
+  .row form { margin-top: 10px; }
+}
+.open::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline: 6px 2px;
+  border-block-start: 1.5px solid;
+  border-inline-end: 1.5px solid;
+  transform: rotate(45deg);
+}
