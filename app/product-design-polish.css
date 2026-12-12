@@ -318,3 +318,76 @@
 :root[data-theme="white"] .tic-mobile-system-dock a[aria-current="page"] {
   color: var(--tic-accent-readable);
 }
+
+:root {
+  --terminal-surface: #101619;
+  --terminal-rule: #2a373c;
+  --terminal-label: #a1b4bc;
+  --terminal-accent: #6be3ca;
+  --terminal-radius: 6px;
+  --terminal-gutter: 12px;
+}
+
+:root[data-theme="white"] {
+  --terminal-surface: #fcfdfb;
+  --terminal-rule: #d5dfdc;
+  --terminal-label: #50655f;
+  --terminal-accent: #00695b;
+}
+
+:root .app-shell :is(.sidebar, .main-area > .topbar, .mobile-nav, .mobile-workspace-drawer) {
+  background: var(--terminal-surface) !important;
+  border-color: var(--terminal-rule) !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 0;
+}
+
+.app-shell .main-area > .topbar::before { content: none; }
+
+.app-shell :is(.nav-group-label, .mobile-nav-group-label) {
+  display: flex;
+  align-items: center;
+  gap: var(--terminal-gutter);
+  color: var(--terminal-label);
+  font: 600 10px/1.4 var(--mono);
+  letter-spacing: .08em;
+}
+
+.app-shell :is(.nav-group-label, .mobile-nav-group-label)::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--terminal-rule);
+}
+
+.app-shell :is(.sidebar, .mobile-workspace-drawer) :is(.nav-link, .mobile-drawer-link) {
+  border-radius: var(--terminal-radius);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.app-shell .mobile-workspace-drawer .mobile-drawer-link { min-height: 44px; }
+
+:root .app-shell :is(.nav-link, .mobile-drawer-link, .mobile-nav-link)[aria-current] {
+  color: var(--terminal-accent);
+  background: color-mix(in srgb, var(--terminal-accent) 11%, var(--terminal-surface));
+  border-color: transparent;
+  box-shadow: inset 3px 0 currentColor;
+  font-weight: 650;
+}
+
+:root .app-shell .mobile-nav .mobile-nav-link[aria-current] {
+  box-shadow: inset 0 3px currentColor;
+}
+
+.app-shell :is(.nav-link, .mobile-drawer-link, .mobile-nav-link):focus-visible {
+  outline-offset: -3px;
+}
+
+.app-shell :is(.sidebar, .topbar) .brand-light { color: var(--terminal-accent); }
+
+.app-shell :is(.nav-link, .mobile-drawer-link):not(:hover, :focus-visible) .navigation-trail {
+  visibility: hidden;
+}
