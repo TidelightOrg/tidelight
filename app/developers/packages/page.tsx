@@ -27,12 +27,20 @@ const quickstarts = {
   cli: "Run commands in a terminal",
 } as const;
 
+const workflows = {
+  sdk: "M3 12h8m2-4-4 4 4 4m6-10h8v12h-8zm8 6h10m0-6v12m0-12h10m-10 12h10m-10-6h10",
+  mcp: "M2 5h9v6h5m-14 8h9v-6h5m3-6h10v10H19zM29 12h6m0-7v14m0-14h11m-11 14h11",
+  python: "M3 3h11v6H3zm5 6v5h9m0-3h12v6H17zm12 3h6v4m0-3h10v6H35z",
+  react: "M3 4h15v16H3zm0 5h15m-9 0v11m9-8h9m0-7v14m0-14h8m0-3h10v6H35zm-8 11h8m0-3h10v6H35z",
+  cli: "M4 4h40v16H4zm4 5 4 3-4 3m7 0h7m5-6h13m-13 5h9",
+} satisfies Record<keyof typeof quickstarts, string>;
+
 export default function DeveloperPackagesPage() {
   return <main className="tic tic-landing tic-packages-page">
     <PlatformNav active="packages" packageHome />
-    <header className="tic-packages-hero">
-      <div><p className="tic-eyebrow"><span className="tic-status-dot"/> OFFICIAL DEVELOPER PACKAGES</p><h1>Tidelight packages<br/><em>for your stack.</em></h1><p>TypeScript, React, Python, MCP, and CLI packages. Versions are refreshed from npm and PyPI.</p>
-        <div className="tic-package-hero-actions"><Link className="tic-button tic-primary" href="https://package.tidelight.app/dashboard">Open package dashboard <span aria-hidden="true">→</span></Link><Link className="tic-button" href="#package-directory-title">Browse packages <span aria-hidden="true">↓</span></Link></div>
+    <header className={`tic-packages-hero ${styles.hero}`}>
+      <div><p className="tic-eyebrow"><span className="tic-status-dot"/> OFFICIAL DEVELOPER PACKAGES</p><h1>Tidelight packages</h1><p>TypeScript, React, Python, MCP, and CLI packages. Versions are refreshed from npm and PyPI.</p>
+        <div className="tic-package-hero-actions"><Link className="tic-button tic-primary" href="#package-directory-title">Browse packages <span aria-hidden="true">↓</span></Link><Link className="tic-button" href="https://package.tidelight.app/dashboard">Open package dashboard <span aria-hidden="true">→</span></Link></div>
       </div>
       <nav className={styles.quickstarts} aria-labelledby="package-quickstarts-title">
         <h2 id="package-quickstarts-title">Package quickstarts</h2>
@@ -42,7 +50,9 @@ export default function DeveloperPackagesPage() {
               <a href={`https://package.tidelight.app${display.href}#quickstart`}>
                 <span aria-hidden="true"><PackageLanguageMark packageId={id} /></span>
                 <span><strong>{quickstarts[id]}</strong><code>{display.name}</code></span>
-                <span className={styles.arrow} aria-hidden="true">→</span>
+                <svg className={styles.workflow} viewBox="0 0 48 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+                  <path d={workflows[id]} />
+                </svg>
               </a>
             </li>
           ))}
@@ -50,8 +60,8 @@ export default function DeveloperPackagesPage() {
       </nav>
     </header>
     <section className="tic-package-directory" aria-labelledby="package-directory-title">
-      <div className="tic-package-section-head"><div><h2 id="package-directory-title">Available packages</h2><p>Install commands, release history, and canonical source for each package.</p></div><span className="tic-package-live-label"><i/> CURRENT RELEASES</span></div>
-      <div className="tic-package-grid">{packageCatalog.map((item, index) => <PackageRegistryCard key={item.id} packageId={item.id} name={item.display.name} summary={item.display.summary} href={item.display.href} ecosystem={item.display.ecosystem} index={index} />)}</div>
+      <div className="tic-package-section-head"><div><h2 className={styles.anchor} id="package-directory-title">Available packages</h2><p>Install commands, release history, and canonical source for each package.</p></div></div>
+      <div className={styles.directory}>{packageCatalog.map((item, index) => <PackageRegistryCard key={item.id} packageId={item.id} name={item.display.name} summary={item.display.summary} href={item.display.href} ecosystem={item.display.ecosystem} index={index} />)}</div>
     </section>
     <section className="tic-package-proof" aria-labelledby="package-proof-title">
       <div className="tic-package-proof-copy">
