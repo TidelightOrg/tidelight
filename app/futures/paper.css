@@ -150,7 +150,7 @@
   .station-stat span,.station-funding>span{font-size:7px}
   .station-stat b,.station-funding b{font-size:9px}
   .station-funding{grid-column:span 2}
-  .station-feed{grid-column:1/-1;font-size:8px}
+  .station-feed{font-size:8px}
   .station-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
   .station-main,.station-aside{display:contents}
   .station-chart-panel{grid-row:1;border-radius:12px}
@@ -362,4 +362,38 @@
   border-radius: var(--terminal-radius);
   background: var(--terminal-surface);
   font-size: 14px;
+}
+
+.futures-station .station-market-strip {
+  background: var(--terminal-surface);
+  border-color: var(--terminal-rule);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.station-market-strip > div { min-width: 0; overflow-wrap: anywhere; }
+.station-market-strip .station-feed {
+  justify-content: flex-start;
+  font: 12px/1.45 var(--font);
+  color: var(--terminal-label);
+}
+.station-market-strip :is(.station-last, .station-stat, .station-funding) > span {
+  font: 600 11px/1.4 var(--font);
+  letter-spacing: .02em;
+  color: var(--terminal-label);
+}
+.station-market-strip b { font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .station-market-strip .station-stat, .station-market-strip .station-funding { grid-column: span 2; }
+  .station-market-strip :is(.station-stat, .station-funding) b { font-size: 13px; }
+}
+
+@media (min-width: 1051px) {
+  .futures-station .station-market-strip {
+    grid-template-columns: minmax(144px, 1.4fr) minmax(128px, 1.4fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.35fr);
+  }
+}
+.station-market-strip .station-funding small {
+  white-space: normal;
+  font-size: 11px;
+  color: var(--terminal-label);
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLanguage } from "./language-provider";
 import type { BitgetInstrumentCatalog } from "@/lib/bitget-instrument-catalog";
 import "./bitget-instrument-catalog.css";
 
@@ -50,6 +51,9 @@ function includesSurface(type: string, surface: Surface) {
 }
 
 export default function BitgetInstrumentCatalog({ surface }: { surface: Surface }) {
+  const desk = surface === "stocks-perpetual-desk";
+  const zh = useLanguage().language === "zh-CN";
+  const [sort, setSort] = useState("type");
   const [payload, setPayload] = useState<BitgetInstrumentCatalog | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -78,12 +82,15 @@ export default function BitgetInstrumentCatalog({ surface }: { surface: Surface 
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return (payload?.instruments ?? []).filter(({ instrument, sourceRecord }) => {
+    const matches = (payload?.instruments ?? []).filter(({ instrument, sourceRecord }) => {
       if (!includesSurface(instrument.instrumentType, surface)) return false;
       return !needle || [instrument.nativeInstrumentId, instrument.underlying?.symbol, sourceRecord.fullName, sourceRecord.baseCoin]
         .filter(Boolean).join(" ").toLowerCase().includes(needle);
     });
-  }, [payload, query, surface]);
+    if (!desk || sort === "type") return matches;
+    const direction = sort === "ascending" ? 1 : -1;
+    return matches.sort((a, b) => direction * a.instrument.nativeInstrumentId.localeCompare(b.instrument.nativeInstrumentId, "en"));
+  }, [desk, payload, query, sort, surface]);
 
   const heading = surface === "market-map" ? "Discovered Bitget instruments" : surface === "strategy-lab" ? "Catalog context for research" : "Perpetual listing context";
 
@@ -105,9 +112,24 @@ export default function BitgetInstrumentCatalog({ surface }: { surface: Surface 
         <div><b>{count(payload.coverage.etfPerpetuals)}</b><span>US ETF perps</span></div>
         <div><b>{count(payload.coverage.unclassified)}</b><span>Unclassified stock / ETF</span></div>
       </div>
+      {desk && <label className="contract-sort">
+        {zh ? "排序方式" : "Sort contracts"}
+        <select value={sort} onChange={event => { setSort(event.target.value); setVisibleCount(8); }}>
+          <option value="type">{zh ? "产品类型，然后按代码" : "Product type, then symbol"}</option>
+          <option value="ascending">{zh ? "代码 A–Z" : "Symbol A–Z"}</option>
+          <option value="descending">{zh ? "代码 Z–A" : "Symbol Z–A"}</option>
+        </select>
+      </label>}
       <label className="bitget-catalog-search"><span>SEARCH THE DISCOVERED CATALOG</span><input value={query} onChange={event => { setQuery(event.target.value); setVisibleCount(8); }} placeholder="Symbol, underlying, or issuer" aria-label="Search discovered Bitget instruments" /></label>
       {payload.warnings.length ? <div className="bitget-catalog-warning" role="status">{payload.warnings.join(" ")}</div> : null}
-      {!rows.length ? <div className="bitget-catalog-message">{payload.status === "empty" ? "Bitget returned no instrument rows. The catalog remains read only until a non-empty feed is available." : "No discovered Bitget instruments match this search."}</div> : <div className="bitget-catalog-list">
+      {!rows.length && desk && !error && payload.status !== "unavailable" && <div className="contract-empty" role="status">
+        <EmptyContractGrid />
+        <span>{query.trim() && payload.instruments.some(row => includesSurface(row.instrument.instrumentType, surface))
+          ? (zh ? "没有符合搜索条件的合约。" : "No contracts match this search.")
+          : (zh ? "当前目录中没有永续合约。" : "No perpetual contracts in this snapshot.")}</span>
+      </div>}
+      {!rows.length && !desk ? <div className="bitget-catalog-message">{payload.status === "empty" ? "Bitget returned no instrument rows. The catalog remains read only until a non-empty feed is available." : "No discovered Bitget instruments match this search."}</div> : null}
+      {rows.length > 0 && <div className="bitget-catalog-list">
         {rows.slice(0, visibleCount).map(({ instrument, sourceRecord }) => {
           const risks = riskText({ instrument, sourceRecord });
           const status = instrument.venueStatus ?? "not reported";
@@ -124,4 +146,13 @@ export default function BitgetInstrumentCatalog({ surface }: { surface: Surface 
       <p className="bitget-catalog-footnote">Sectors are blank when Bitget provides no classification. Perpetual max leverage is venue reported; inverse tags refer only to verified underlying ETF exposure. This catalog does not change Strategy Lab or desk eligibility.</p>
     </> : null}
   </section>;
+}
+
+function EmptyContractGrid() {
+  return <svg aria-hidden="true" viewBox="0 0 112 64" width="112" height="64" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path opacity=".4" d="M5 10h67v41H5zM5 24h67M5 37h67M23 10v41M44 10v41" />
+      <path d="M10 17h8m10 0h11m-29 14h8m10 0h8m-26 13h8m10 0h11M49 17h12M49 31h8M49 44h11" />
+      <circle cx="80" cy="32" r="17" fill="var(--terminal-surface)" />
+      <path strokeWidth="3" d="m92 44 13 13M73 32h14" />
+    </svg>;
 }

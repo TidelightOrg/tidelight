@@ -35,3 +35,61 @@
 .bitget-catalog-more span{color:var(--muted);font-weight:400}
 .bitget-catalog-footnote{margin:12px 0 0;color:var(--faint);font-size:9px}
 @media(max-width:600px){.bitget-catalog{padding:14px;border-radius:13px}.bitget-catalog-head{align-items:stretch;flex-direction:column;gap:10px}.bitget-catalog-head button{align-self:flex-start}.bitget-catalog-status{align-items:flex-start;flex-direction:column}.bitget-catalog-status small{text-align:left;overflow-wrap:anywhere}.bitget-catalog-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.bitget-catalog-search{grid-template-columns:1fr;gap:7px}.bitget-catalog-details{grid-template-columns:1fr 1fr}.bitget-catalog-details>span:last-child{grid-column:1/-1}.bitget-catalog-row-main{flex-direction:column}.bitget-catalog-type{align-self:flex-start}}
+
+.bitget-catalog-stocks-perpetual-desk {
+  border-radius: 10px;
+  box-shadow: none;
+  background: var(--terminal-surface);
+  overflow-wrap: anywhere;
+}
+.contract-sort {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--terminal-label);
+  font-size: 13px;
+}
+.contract-sort select, .bitget-catalog-stocks-perpetual-desk .bitget-catalog-search input {
+  min-height: 44px;
+  max-width: 100%;
+  padding-inline: 12px;
+  border: 1px solid var(--terminal-rule);
+  border-radius: var(--terminal-radius);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+}
+.bitget-catalog-stocks-perpetual-desk :is(input, select, a, button):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.bitget-catalog-stocks-perpetual-desk .bitget-catalog-row {
+  border-radius: var(--terminal-radius);
+  border-color: var(--terminal-rule);
+}
+.bitget-catalog-stocks-perpetual-desk :is(.bitget-catalog-type, .bitget-catalog-row-main small, .bitget-catalog-details b, footer) {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.bitget-catalog-stocks-perpetual-desk :is(.bitget-catalog-details small, .bitget-catalog-search > span) {
+  font-size: 11px;
+  color: var(--terminal-label);
+}
+.bitget-catalog-stocks-perpetual-desk .bitget-catalog-type { color: var(--terminal-accent); }
+.contract-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-block: 28px;
+  border-block: 1px solid var(--terminal-rule);
+  text-align: center;
+}
+.contract-empty svg { color: var(--terminal-accent); }
+@media (max-width: 600px) {
+  .contract-sort select { width: 100%; }
+}
+.bitget-catalog-stocks-perpetual-desk :is(a, button, select, input, .bitget-catalog-row, .contract-empty) {
+  scroll-margin-block: 100px calc(160px + env(safe-area-inset-bottom));
+}
