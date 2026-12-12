@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { createEvidenceBrief } from "@/app/actions";
 import { useBriefReturn } from "@/app/ui/brief-return-provider";
@@ -81,8 +81,10 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const [sources, setSources] = useState([{ title: "", url: "", excerpt: "" }]);
   const [brief, setBrief] = useState<ResearchBrief | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const pathname = usePathname();
   const router = useRouter();
   const handoff = useBriefReturn()?.flow;
+  const handoffNavigationPending = useRef(false);
   const [isPending, startTransition] = useTransition();
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -114,8 +116,10 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   }, [briefQuestion, company, question, resumedDraft, sources]);
 
   useEffect(() => {
-    if (!isPending) handoff?.clear();
-  }, [handoff, isPending]);
+    if (!handoffNavigationPending.current || isPending) return;
+    handoffNavigationPending.current = false;
+    if (pathname !== "/flow") handoff?.clear();
+  }, [handoff, isPending, pathname]);
 
   function openBrief(nextQuestion = question) {
     const cleaned = nextQuestion.trim();
@@ -218,6 +222,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
               return;
             }
             handoff?.prepare(question, selectedCompany);
+            handoffNavigationPending.current = true;
             startTransition(() => router.push("/flow"));
           }}>Open full research with source discovery <span>↗</span></Link> : null}
           {error ? <p className="form-error" role="alert">{error}{draftSaveFailed ? <> <Link href="/login" target="_blank" rel="noreferrer">{translate("Open sign-in in another tab")}</Link>.</> : null}</p> : null}
