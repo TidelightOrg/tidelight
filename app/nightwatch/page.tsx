@@ -1,3 +1,4 @@
+import "../strategies/decision-desk.css";
 import { createClient } from "@/lib/supabase/server";
 import { getBitgetAsset, getBitgetCandles, getBitgetMarketUniverse } from "@/lib/bitget-market";
 import { issuerLogoUrl } from "@/lib/issuer-logo";

@@ -1242,6 +1242,8 @@
   "NFLX": "NFLX",
   "NIGHTWATCH": "Nightwatch",
   "NIGHTWATCH · PAPER ONLY": "夜巡 · 仅模拟",
+  "NIGHTWATCH · PAPER MODE": "Nightwatch · 模拟交易模式",
+  "Review completed 4-hour candles, inspect each decision, and track simulated fills in a private ledger.": "查看已收盘的 4 小时 K 线，逐项核对决策，并在私人账本中跟踪模拟成交。",
   "NO CURRENT DATA": "无当前数据",
   "NO EXCHANGE ORDERS": "无交换订单",
   "NO LIVE ORDERS": "无实时订单",
