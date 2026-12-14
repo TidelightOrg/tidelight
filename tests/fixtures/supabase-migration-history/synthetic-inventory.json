@@ -1,0 +1,14 @@
+[
+  { "version": "20400101000001", "name": "byte_identical", "checksum": "94b5f12ce4a97a93a27379aeb328903807c18218cd83bebcf3628f7eead8c730" },
+  { "version": "20400101000002", "name": "trailing_lf", "checksum": "bd0a55743b2253cb787e37ff84f8777f538d75704b7c3d51e30b7d00d02d3c12" },
+  { "version": "20400101000003", "name": "renamed_candidate" },
+  { "version": "20400101000004", "name": "no_local_candidate" },
+  { "version": "20400101000005", "name": "checksum_unavailable" },
+  { "version": "20400101000006", "name": "duplicate_remote", "checksum": "94b5f12ce4a97a93a27379aeb328903807c18218cd83bebcf3628f7eead8c730" },
+  { "version": "20400101000006", "name": "duplicate_remote", "checksum": "bd0a55743b2253cb787e37ff84f8777f538d75704b7c3d51e30b7d00d02d3c12" },
+  { "version": "20400101000007", "name": "ambiguous_name" },
+  { "version": "20400101000008", "name": "local_duplicate" },
+  { "version": "20400101000009", "name": "repeated_remote_name" },
+  { "version": "20400101000010", "name": "repeated_remote_name" },
+  { "version": "20400101000016", "name": "remote_name", "checksum": "5d39f025bd8576d1a52b323057750b9bc7071d5a97827ca5df1181ff1df1f312" }
+]
