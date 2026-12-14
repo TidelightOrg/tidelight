@@ -1,12 +1,13 @@
 "use client";
 
-import Image from "next/image";
+import ResearchBeacon from "./research-beacon";
+import { getSourceStarters } from "@/lib/source-starters";
 import Link from "next/link";
 import { earningsQuestion } from "./landing-earnings-question";
 import { useLanguage } from "./language-provider";
 import styles from "./landing-lead.module.css";
 
-const publicSources = ["Company filings", "Earnings-call transcripts", "Financial news"];
+const publicSources = getSourceStarters("NVDA");
 
 export function LandingLead() {
   const { language, translate } = useLanguage();
@@ -14,6 +15,7 @@ export function LandingLead() {
 
   return <section className={styles.lead} aria-labelledby="landing-title">
     <div className={styles.intro}>
+      <div className={styles.edition}>{language === "zh-CN" ? "市场研究" : "Market research"}</div>
       <h1 id="landing-title">{translate("Understand why")}<br /><span>{translate("the market moved.")}</span></h1>
       <p>{translate("Tidelight brings company news and market data together so you can see what changed, check the sources, and understand what is still uncertain.")}</p>
       <div className={styles.actions}>
@@ -34,13 +36,14 @@ export function LandingLead() {
       <div className={styles.previewDetails}>
         <div className={styles.sourceList}>
           <h3>{translate("Public sources")}</h3>
-          <ul>{publicSources.map((source) => <li key={source}>{translate(source)}</li>)}</ul>
+          <ul>{publicSources.map(({ label, url, kind }) => <li key={url}>
+            <a href={url} target="_blank" rel="noreferrer">
+              {language === "zh-CN" ? kind === "Issuer" ? "英伟达新闻中心" : "美国证监会公司文件" : label}
+              <span aria-hidden="true">↗</span>
+            </a>
+          </li>)}</ul>
         </div>
-        <figure className={styles.marketContext}>
-          <figcaption><span>{translate("Market context")}</span><small>{translate("Illustrative")}</small></figcaption>
-          <Image src="/landing-market-context.svg" alt="" width={320} height={112} />
-          <p>{translate("No actual prices or dates shown.")}</p>
-        </figure>
+        <div className={styles.coast}><ResearchBeacon /></div>
       </div>
     </section>
   </section>;
