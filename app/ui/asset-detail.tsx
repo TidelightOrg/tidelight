@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
+import "./section-index.css";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CandleInterval, MarketAsset, MarketCandle } from "@/lib/bitget-market";
@@ -96,8 +97,8 @@ export default function AssetDetail({ symbol }: { symbol: string }) {
 
   const change = asset?.change24h ?? null, lastCandle = candles.at(-1), firstCandle = candles[0], chartLoading = loadedChartKey !== `${symbol}:${interval}`;
   const changeClass = change !== null && change < 0 ? "negative" : "positive";
-  if (loading && !asset) return <div className="content-wrap inner-page asset-page"><div className="asset-loading">Loading verified Bitget market details…</div></div>;
-  if (error && !asset) return <div className="content-wrap inner-page asset-page"><Link className="asset-back" href="/markets">← Market map</Link><div className="universe-message"><b>Market details unavailable</b><span>{error}</span></div></div>;
+  if (loading && !asset) return <div className="content-wrap inner-page asset-page"><div className="asset-loading" role="status">Loading verified Bitget market details…</div></div>;
+  if (error && !asset) return <div className="content-wrap inner-page asset-page"><Link className="asset-back" href="/markets">← Market map</Link><div className="universe-message" role="alert"><b>Market details unavailable</b><span>{error}</span></div></div>;
   if (!asset) return null;
   const stock = asset.kind === "rtoken";
   const currentResearch = researchSymbol === symbol ? research : null;
@@ -111,7 +112,13 @@ export default function AssetDetail({ symbol }: { symbol: string }) {
       <div className="asset-profile-heading"><div className="eyebrow"><span className="eyebrow-line"/> TIDELIGHT · {asset.kind === "rtoken" ? "REALITY STOCK" : asset.kind === "rwa" ? "RWA MARKET" : "SPOT MARKET"}</div><h1>{asset.name}</h1><p>{asset.underlyingTicker ? `${asset.underlyingTicker} · ${asset.symbol}` : asset.symbol}<span>·</span>{asset.quoteCoin} spot pair</p></div>
       <div className="asset-profile-price"><b>${money(asset.lastPrice)}</b><span className={changeClass}>{change === null ? "Change unavailable" : `${change >= 0 ? "+" : ""}${(change * 100).toFixed(2)}% · 24h`}</span><small>BITGET · {asset.providerTimestamp ? new Date(asset.providerTimestamp).toLocaleString() : "TIMESTAMP UNAVAILABLE"}</small></div>
     </header>
-    <nav className="stock-tabs" aria-label="Instrument views" role="tablist">{tabItems.map((item) => <button key={item.id} id={`tab-${item.id}`} type="button" role="tab" aria-selected={tab === item.id} aria-controls={`panel-${item.id}`} onClick={() => setTab(item.id)}>{item.label}</button>)}<span className="stock-tab-spacer"/>{stock && <span className="stock-issuer-chip">{asset.underlyingTicker} · US EQUITY</span>}</nav>
+    <nav className="stock-tabs" aria-label="Instrument views" role="tablist">{tabItems.map((item, index) => <button key={item.id} id={`tab-${item.id}`} type="button" role="tab" onKeyDown={event => {
+      const count = tabItems.length;
+      const next = event.key === "ArrowRight" ? (index + 1) % count : event.key === "ArrowLeft" ? (index + count - 1) % count : event.key === "Home" ? 0 : event.key === "End" ? count - 1 : null;
+      if (next === null) return;
+      event.preventDefault();
+      document.getElementById(`tab-${tabItems[next].id}`)?.focus();
+    }} aria-selected={tab === item.id} aria-controls={`panel-${item.id}`} onClick={() => setTab(item.id)}>{item.label}</button>)}<span className="stock-tab-spacer"/>{stock && <span className="stock-issuer-chip">{asset.underlyingTicker} · US EQUITY</span>}</nav>
 
     {tab === "chart" && <div id="panel-chart" role="tabpanel" aria-labelledby="tab-chart" className="stock-tab-panel">
       <section className="stock-market-state"><MarketSessionIndicator session={asset.marketSession} status={asset.marketSessionStatus}/><button type="button" onClick={openSessionDetails}>Trading hours <span>↗</span></button></section>
