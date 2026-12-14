@@ -170,6 +170,123 @@ test("invalid calendar dates do not verify registry rows", () => {
   assert.equal(result.changes[0].type, "invalid_snapshot");
 });
 
+test("invalid snapshots clear current verification while preserving the last verified state", () => {
+  const active = apply({}, fixtures.missingThenReappearing.initial).entries;
+  const invalid = syntheticSnapshot({ snapshotId: "invalid-observation-date", observedAt: "2026-02-31T12:00:00.000Z" });
+  const result = apply(active, invalid);
+  const entry = result.entries[instrumentId];
+  assert.equal(entry.listingStatus, "unknown");
+  assert.equal(entry.verificationStatus, "unknown");
+  assert.equal(entry.freshness, "unknown");
+  assert.equal(entry.lastVerifiedStatus, "active");
+  assert.equal(entry.lastVerifiedAt, fixtures.missingThenReappearing.initial.observedAt);
+  assert.ok(result.changes.some(item => item.type === "verification_lost" && item.reason === "invalid_snapshot"));
+});
+
+test("snapshot omissions and outages stay within the source and declared product coverage", () => {
+  const spot = syntheticInstrument({ venueProductId: "SPOT", nativeInstrumentId: "SAME-SYMBOL" });
+  const perpetual = syntheticInstrument({ venueProductId: "PERPETUAL", nativeInstrumentId: "SAME-SYMBOL" });
+  const spotSnapshot = syntheticSnapshot({
+    snapshotId: "okx-spot",
+    sourceId: "okx-public-instruments",
+    coverage: { providerId: "example", venueId: "example-venue", venueProductId: "SPOT" },
+    instruments: [spot],
+  });
+  const spotEntries = apply({}, spotSnapshot).entries;
+  const perpetualSnapshot = syntheticSnapshot({
+    snapshotId: "okx-perpetual",
+    sourceId: "okx-public-instruments",
+    observedAt: "2026-12-14T12:01:00.000Z",
+    coverage: { providerId: "example", venueId: "example-venue", venueProductId: "PERPETUAL" },
+    instruments: [perpetual],
+  });
+  const afterPerpetual = apply(spotEntries, perpetualSnapshot).entries;
+  assert.equal(afterPerpetual[spot.id].listingStatus, "active");
+  assert.equal(afterPerpetual[perpetual.id].listingStatus, "active");
+
+  const providerBInstrument = syntheticInstrument({ providerId: "provider-b", nativeInstrumentId: "B-USD" });
+  const providerBSnapshot = syntheticSnapshot({
+    snapshotId: "provider-b-complete",
+    sourceId: "provider-b-instruments",
+    observedAt: "2026-12-14T12:02:00.000Z",
+    coverage: { providerId: "provider-b", venueId: "example-venue" },
+    instruments: [providerBInstrument],
+  });
+  const bothProviders = apply(afterPerpetual, providerBSnapshot).entries;
+  const providerBOutage = syntheticSnapshot({
+    snapshotId: "provider-b-outage",
+    sourceId: "provider-b-instruments",
+    observedAt: "2026-12-14T12:03:00.000Z",
+    outcome: "unavailable",
+    coverage: { providerId: "provider-b", venueId: "example-venue" },
+    instruments: [],
+  });
+  const afterOutage = apply(bothProviders, providerBOutage).entries;
+  assert.equal(afterOutage[spot.id].listingStatus, "active");
+  assert.equal(afterOutage[perpetual.id].listingStatus, "active");
+  assert.equal(afterOutage[providerBInstrument.id].listingStatus, "unknown");
+});
+
+test("older snapshots cannot replace newer verified listing state", () => {
+  const activeSnapshot = fixtures.missingThenReappearing.initial;
+  const active = apply({}, activeSnapshot).entries;
+  const inactiveSnapshot = syntheticSnapshot({
+    snapshotId: "newer-offline",
+    observedAt: "2026-12-14T12:15:00.000Z",
+    providerTimestamp: "2026-12-14T12:15:00.000Z",
+    instruments: [syntheticInstrument({ venueStatus: "offline" })],
+  });
+  const inactive = apply(active, inactiveSnapshot);
+  const delayedActive = applyMarketInstrumentSnapshot(inactive.entries, activeSnapshot, {
+    ...options,
+    nowMs: Date.parse("2026-12-14T12:20:00.000Z"),
+  });
+  const entry = delayedActive.entries[instrumentId];
+  assert.equal(entry.listingStatus, "inactive");
+  assert.equal(entry.lastVerifiedAt, inactiveSnapshot.observedAt);
+  assert.equal(delayedActive.changes.some(item => item.type === "reappeared"), false);
+  assert.ok(delayedActive.changes.some(item => item.type === "out_of_order_snapshot_ignored"));
+
+  const providerTimedActive = apply({}, syntheticSnapshot({
+    snapshotId: "provider-clock-12-00",
+    providerTimestamp: "2026-12-14T12:00:00.000Z",
+  })).entries;
+  const providerTimedInactive = apply(providerTimedActive, syntheticSnapshot({
+    snapshotId: "provider-clock-12-15",
+    observedAt: "2026-12-14T12:15:00.000Z",
+    providerTimestamp: "2026-12-14T12:15:00.000Z",
+    instruments: [syntheticInstrument({ venueStatus: "offline" })],
+  }));
+  const delayedProviderActive = applyMarketInstrumentSnapshot(providerTimedInactive.entries, syntheticSnapshot({
+    snapshotId: "provider-clock-regressed",
+    observedAt: "2026-12-14T12:20:00.000Z",
+    providerTimestamp: "2026-12-14T12:10:00.000Z",
+  }), { ...options, nowMs: Date.parse("2026-12-14T12:20:00.000Z") });
+  assert.equal(delayedProviderActive.entries[instrumentId].listingStatus, "inactive");
+  assert.ok(delayedProviderActive.changes.some(item => item.type === "out_of_order_snapshot_ignored"));
+});
+
+test("duplicate merges preserve a known instrument type and reject conflicts regardless of row order", () => {
+  const unknown = syntheticInstrument({ instrumentType: "unknown" });
+  const stockToken = syntheticInstrument({ instrumentType: "stock_token" });
+  const cryptoSpot = syntheticInstrument({ instrumentType: "crypto_spot" });
+  const permutations = [
+    [unknown, stockToken, cryptoSpot],
+    [unknown, cryptoSpot, stockToken],
+    [stockToken, unknown, cryptoSpot],
+    [stockToken, cryptoSpot, unknown],
+    [cryptoSpot, unknown, stockToken],
+    [cryptoSpot, stockToken, unknown],
+  ];
+  for (const values of permutations) {
+    const result = dedupeMarketInstrumentDescriptors(values);
+    assert.equal(result.instruments.length, 0);
+    assert.deepEqual(result.conflicts, [{ instrumentId, reason: "instrument type mismatch" }]);
+  }
+  const enriched = dedupeMarketInstrumentDescriptors([unknown, stockToken]);
+  assert.equal(enriched.instruments[0].instrumentType, "stock_token");
+});
+
 test("contradictory snapshot outcomes and overlapping provider statuses remain unknown", () => {
   const invalidEmpty = syntheticSnapshot({ outcome: "empty", instruments: [syntheticInstrument()] });
   const rejected = apply({}, invalidEmpty);

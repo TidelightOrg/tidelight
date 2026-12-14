@@ -13,11 +13,18 @@ export type MarketInstrumentSnapshot = {
   snapshotId: string;
   sourceId: string;
   sourceUrl: string;
+  coverage?: MarketInstrumentSnapshotCoverage;
   observedAt: string;
   providerTimestamp: string | null;
   outcome: MarketInstrumentSnapshotOutcome;
   staleAfterMs: number;
   instruments: unknown[];
+};
+
+export type MarketInstrumentSnapshotCoverage = {
+  providerId: string;
+  venueId?: string | null;
+  venueProductId?: string | null;
 };
 
 export type MarketInstrumentRegistryEntry = {
@@ -41,7 +48,7 @@ export type MarketInstrumentRegistryChange = {
   id: string;
   type: "listed" | "reappeared" | "delisted" | "inactive_observed" | "status_changed"
     | "missing" | "verification_lost" | "duplicate_identity_merged" | "identity_conflict"
-    | "invalid_instrument_ignored" | "invalid_snapshot";
+    | "invalid_instrument_ignored" | "invalid_snapshot" | "out_of_order_snapshot_ignored";
   instrumentId: string | null;
   fromStatus: MarketInstrumentListingStatus | null;
   toStatus: MarketInstrumentListingStatus | null;
@@ -165,6 +172,7 @@ function mergeDuplicateDescriptor(left: MarketInstrumentDescriptorV1, right: Mar
   }
   return {
     ...left,
+    instrumentType: left.instrumentType === "unknown" ? right.instrumentType : left.instrumentType,
     underlying: left.underlying ?? right.underlying,
     sector: left.sector ?? right.sector,
     baseUnit: left.baseUnit ?? right.baseUnit,
@@ -186,6 +194,52 @@ function mergeDuplicateDescriptor(left: MarketInstrumentDescriptorV1, right: Mar
     riskFlags: [...new Set([...left.riskFlags, ...right.riskFlags])],
     evidence: [...evidence.values()].sort((a, b) => a.observedAt.localeCompare(b.observedAt) || a.sourceUrl.localeCompare(b.sourceUrl)),
   };
+}
+
+function isValidCoverage(value: unknown): value is MarketInstrumentSnapshotCoverage {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const coverage = value as Partial<MarketInstrumentSnapshotCoverage>;
+  if (typeof coverage.providerId !== "string" || !coverage.providerId.trim()) return false;
+  if (coverage.venueId !== undefined && coverage.venueId !== null && (typeof coverage.venueId !== "string" || !coverage.venueId.trim())) return false;
+  if (coverage.venueProductId !== undefined && coverage.venueProductId !== null && (typeof coverage.venueProductId !== "string" || !coverage.venueProductId.trim())) return false;
+  return true;
+}
+
+function matchesCoverage(instrument: MarketInstrumentDescriptorV1, coverage: MarketInstrumentSnapshotCoverage | undefined): boolean {
+  if (!coverage) return true;
+  if (instrument.providerId.trim().toLowerCase() !== coverage.providerId.trim().toLowerCase()) return false;
+  if (coverage.venueId !== undefined) {
+    const instrumentVenue = instrument.venueId?.trim().toLowerCase() ?? null;
+    const coverageVenue = coverage.venueId?.trim().toLowerCase() ?? null;
+    if (instrumentVenue !== coverageVenue) return false;
+  }
+  if (coverage.venueProductId !== undefined) {
+    const instrumentProduct = instrument.venueProductId?.trim() ?? null;
+    const coverageProduct = coverage.venueProductId?.trim() ?? null;
+    if (instrumentProduct !== coverageProduct) return false;
+  }
+  return true;
+}
+
+function snapshotCoversEntry(snapshot: MarketInstrumentSnapshot, entry: MarketInstrumentRegistryEntry): boolean {
+  return entry.sourceId === snapshot.sourceId && matchesCoverage(entry.instrument, isValidCoverage(snapshot.coverage) ? snapshot.coverage : undefined);
+}
+
+function isOlderSnapshot(snapshot: MarketInstrumentSnapshot, entry: MarketInstrumentRegistryEntry, compareProviderClock: boolean): boolean {
+  if (entry.sourceId !== snapshot.sourceId) return false;
+  const incomingObservedAt = timestampMs(snapshot.observedAt);
+  const previousObservedAt = timestampMs(entry.observedAt);
+  const previousVerifiedAt = timestampMs(entry.lastVerifiedAt);
+  if (incomingObservedAt !== null && previousObservedAt !== null && incomingObservedAt < previousObservedAt) return true;
+  if (incomingObservedAt !== null && previousVerifiedAt !== null && incomingObservedAt < previousVerifiedAt) return true;
+  if (!compareProviderClock) return false;
+  const incomingProviderTimestamp = timestampMs(snapshot.providerTimestamp);
+  if (incomingProviderTimestamp === null) return false;
+  const previousProviderTimestamp = timestampMs(entry.providerTimestamp);
+  const previousVerifiedProviderTimestamp = timestampMs(entry.lastVerifiedProviderTimestamp);
+  if (previousProviderTimestamp !== null && incomingProviderTimestamp < previousProviderTimestamp) return true;
+  if (previousVerifiedProviderTimestamp !== null && incomingProviderTimestamp < previousVerifiedProviderTimestamp) return true;
+  return false;
 }
 
 export function dedupeMarketInstrumentDescriptors(values: readonly unknown[]): MarketInstrumentDedupeResult {
@@ -232,6 +286,7 @@ function snapshotIsValid(snapshot: MarketInstrumentSnapshot): boolean {
     && (snapshot.providerTimestamp === null || timestampMs(snapshot.providerTimestamp) !== null)
     && SNAPSHOT_OUTCOMES.has(snapshot.outcome)
     && Number.isSafeInteger(snapshot.staleAfterMs) && snapshot.staleAfterMs > 0
+    && (snapshot.coverage === undefined || isValidCoverage(snapshot.coverage))
     && Array.isArray(snapshot.instruments)
     && (snapshot.outcome !== "empty" || snapshot.instruments.length === 0);
 }
@@ -373,34 +428,56 @@ export function applyMarketInstrumentSnapshot(
   if (!snapshotIsValid(snapshot) || !Number.isSafeInteger(options.nowMs) || options.nowMs <= 0) {
     changes.push(change(snapshot, "invalid_snapshot", null, null, null, "invalid_snapshot"));
     audit.invalidCount = audit.inputCount;
+    for (const [instrumentId, prior] of Object.entries(entries)) {
+      if (!snapshotCoversEntry(snapshot, prior)) continue;
+      entries[instrumentId] = unknownEntry(prior, snapshot, "unknown", "unknown", "invalid_snapshot");
+      if (prior.verificationStatus === "verified" || prior.listingStatus !== "unknown") {
+        changes.push(change(snapshot, "verification_lost", instrumentId, prior.listingStatus, "unknown", "invalid_snapshot"));
+      }
+    }
     return { entries, audit, changes };
   }
 
-  const deduped = dedupeMarketInstrumentDescriptors(snapshot.instruments);
-  audit.invalidCount = deduped.invalidCount;
+  const outsideCoverage = snapshot.instruments.filter(value => isMarketInstrumentDescriptorV1(value) && !matchesCoverage(value, snapshot.coverage));
+  const scopedValues = snapshot.instruments.filter(value => !isMarketInstrumentDescriptorV1(value) || matchesCoverage(value, snapshot.coverage));
+  const deduped = dedupeMarketInstrumentDescriptors(scopedValues);
+  audit.invalidCount = deduped.invalidCount + outsideCoverage.length;
   audit.duplicateCount = deduped.duplicates.reduce((sum, duplicate) => sum + duplicate.count - 1, 0);
   audit.conflictCount = deduped.conflicts.length;
   const canUseRows = freshness.canUseRows;
+  const outOfOrderIds = new Set(Object.entries(entries)
+    .filter(([, entry]) => snapshotCoversEntry(snapshot, entry) && isOlderSnapshot(snapshot, entry, canUseRows))
+    .map(([instrumentId]) => instrumentId));
+
+  for (const instrumentId of outOfOrderIds) {
+    const prior = entries[instrumentId];
+    changes.push(change(snapshot, "out_of_order_snapshot_ignored", instrumentId, prior.listingStatus, prior.listingStatus, "snapshot_older_than_current_source_observation"));
+  }
 
   for (const duplicate of deduped.duplicates) {
     changes.push(change(snapshot, "duplicate_identity_merged", duplicate.instrumentId, null, null, `${duplicate.count} identical product identities were merged with provenance retained.`));
   }
   for (const conflict of deduped.conflicts) {
+    if (outOfOrderIds.has(conflict.instrumentId)) continue;
     changes.push(change(snapshot, "identity_conflict", conflict.instrumentId, entries[conflict.instrumentId]?.listingStatus ?? null, "unknown", conflict.reason));
     const prior = entries[conflict.instrumentId];
     if (prior && canUseRows) entries[conflict.instrumentId] = unknownEntry(prior, snapshot, freshness.freshness, freshness.providerFreshness, "identity_conflict");
   }
-  if (deduped.invalidCount > 0) {
-    changes.push(change(snapshot, "invalid_instrument_ignored", null, null, null, `${deduped.invalidCount} invalid descriptor(s) were ignored.`));
+  if (audit.invalidCount > 0) {
+    changes.push(change(snapshot, "invalid_instrument_ignored", null, null, null, `${audit.invalidCount} invalid or out-of-scope descriptor(s) were ignored.`));
   }
 
   const conflictIds = new Set(deduped.conflicts.map(conflict => conflict.instrumentId));
-  const observedIds = new Set(canUseRows ? [...deduped.instruments.map(instrument => instrument.id), ...conflictIds] : []);
-  const canVerifyAbsence = freshness.canVerifyAbsence && freshness.freshness === "fresh" && deduped.invalidCount === 0;
+  const observedIds = new Set([
+    ...outOfOrderIds,
+    ...(canUseRows ? [...deduped.instruments.map(instrument => instrument.id), ...conflictIds] : []),
+  ]);
+  const canVerifyAbsence = freshness.canVerifyAbsence && freshness.freshness === "fresh" && audit.invalidCount === 0;
 
   if (canUseRows) {
-    audit.acceptedCount = deduped.instruments.length;
+    audit.acceptedCount = deduped.instruments.filter(instrument => !outOfOrderIds.has(instrument.id)).length;
     for (const instrument of deduped.instruments) {
+      if (outOfOrderIds.has(instrument.id)) continue;
       const previous = entries[instrument.id];
       if (previous && descriptorConflict(previous.instrument, instrument, false)) {
         const reason = descriptorConflict(previous.instrument, instrument, false)!;
@@ -445,7 +522,9 @@ export function applyMarketInstrumentSnapshot(
   }
 
   for (const [instrumentId, prior] of Object.entries(entries)) {
+    if (!snapshotCoversEntry(snapshot, prior)) continue;
     if (observedIds.has(instrumentId)) continue;
+    if (outOfOrderIds.has(instrumentId)) continue;
     if (canVerifyAbsence) {
       if (options.absenceMeansInactive === true) {
         entries[instrumentId] = {
@@ -489,7 +568,7 @@ export function applyMarketInstrumentSnapshot(
     }
 
     const reason = freshness.reason
-      ?? (snapshot.outcome === "partial" ? "partial_response" : deduped.invalidCount > 0 ? "invalid_instrument_records" : "snapshot_unverified");
+      ?? (snapshot.outcome === "partial" ? "partial_response" : audit.invalidCount > 0 ? "invalid_instrument_records" : "snapshot_unverified");
     const next = unknownEntry(prior, snapshot, freshness.freshness, freshness.providerFreshness, reason);
     entries[instrumentId] = next;
     if (prior.verificationStatus === "verified" || prior.listingStatus !== "unknown") {
