@@ -18,7 +18,8 @@
 .section-index small { color: var(--mint); font: 12px var(--mono) }
 .section-index a:is(:hover,:focus-visible) { box-shadow: inset 0 -2px var(--mint) }
 .section-index a:focus-visible, .stock-workspace .stock-tabs button:focus-visible { outline: 2px solid var(--mint); outline-offset: -2px }
-.section-index ~ :is([id], section) { scroll-margin-top: 110px }
+.section-index ~ :is([id], section),
+.markets-page :is(#universe-title, #bitget-catalog-title-market-map) { scroll-margin-top: 110px }
 .app-shell[data-experience="mini"] .section-index {
   gap: 8px;
   border: none;
