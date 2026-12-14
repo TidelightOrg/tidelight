@@ -76,6 +76,7 @@ export type FundingComparisonCompatibility =
         | "settlement_cadence_mismatch"
         | "settlement_time_unknown"
         | "settlement_time_mismatch"
+        | "settlement_period_ended"
         | "source_permission_not_cleared"
         | "provider_timestamp_missing"
         | "stale_observation"
@@ -170,6 +171,9 @@ export function assessFundingRateComparison(input: {
   }
   if (left.schedule.settlementTimeMs !== right.schedule.settlementTimeMs) {
     return { status: "unavailable", reason: "settlement_time_mismatch" };
+  }
+  if (left.schedule.settlementTimeMs <= input.evaluatedAtMs) {
+    return { status: "unavailable", reason: "settlement_period_ended" };
   }
   if (!hasCurrentComparisonPermission(left, input.evaluatedAtMs)
     || !hasCurrentComparisonPermission(right, input.evaluatedAtMs)) {
