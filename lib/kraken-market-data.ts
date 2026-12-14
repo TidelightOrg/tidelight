@@ -1,31 +1,37 @@
 import type { DistributionPermissionStatus, MarketSessionPhase, SourceAwareMarketQuote } from "./source-aware-market-data.ts";
+import {
+  type KrakenInstrumentCatalogEntry,
+  parseKrakenAssetPairsPayload,
+} from "./kraken-instrument-catalog.ts";
 
-export const KRAKEN_ASSET_PAIRS_ENDPOINT = "https://api.kraken.com/0/public/AssetPairs";
+export {
+  KRAKEN_ASSET_PAIRS_ENDPOINT,
+  KRAKEN_ASSET_PAIRS_DOCS,
+  KRAKEN_ASSET_PAIRS_REQUEST_URL,
+  KRAKEN_INSTRUMENT_SOURCE_ID,
+  KRAKEN_INSTRUMENT_STALE_AFTER_MS,
+  KRAKEN_ACTIVE_LISTING_STATUSES,
+  KRAKEN_INACTIVE_LISTING_STATUSES,
+  KRAKEN_ABSENCE_MEANS_INACTIVE,
+  KRAKEN_COMMERCIAL_PERMISSION,
+  isKrakenMarketDataClearedForCommercialUse,
+  getKrakenInstrumentSnapshot,
+  parseKrakenAssetPairsPayload,
+} from "./kraken-instrument-catalog.ts";
+export type {
+  KrakenAssetPairSourceRecord,
+  KrakenInstrumentCatalogEntry,
+  KrakenInstrumentCatalogResult,
+  KrakenInstrumentCatalogStatus,
+  KrakenInstrumentRequestScope,
+  KrakenCommercialPermission,
+} from "./kraken-instrument-catalog.ts";
+
 export const KRAKEN_TICKER_ENDPOINT = "https://api.kraken.com/0/public/Ticker";
-export const KRAKEN_ASSET_PAIRS_DOCS = "https://docs.kraken.com/api-reference/market-data/get-tradable-asset-pairs";
 export const KRAKEN_TICKER_DOCS = "https://docs.kraken.com/api-reference/market-data/get-ticker-information";
 export const KRAKEN_API_TERMS_DOCS = "https://docs-legacy.kraken.com/api/docs/guides/global-intro/";
 
-export type KrakenTokenizedAssetPair = {
-  id: string;
-  instrumentType: "tokenized_asset";
-  venueId: "kraken";
-  venueProductId: string;
-  nativeInstrumentId: string;
-  underlying: null;
-  quoteCurrency: string;
-  settlementCurrency: null;
-  riskFlags: ["tokenized_asset"];
-  venueStatus: string | null;
-  availabilityState: "available" | "unavailable" | "unknown";
-  evidence: Array<{
-    kind: "venue_listing";
-    sourceUrl: string;
-    observedAt: string;
-    providerTimestamp: null;
-    effectiveAt: null;
-  }>;
-};
+export type KrakenTokenizedAssetPair = KrakenInstrumentCatalogEntry;
 
 export type KrakenTickerQuote = SourceAwareMarketQuote & {
   sourceId: "kraken_spot_rest";
@@ -35,56 +41,19 @@ export type KrakenTickerQuote = SourceAwareMarketQuote & {
   providerTimestampMs: null;
   session: MarketSessionPhase;
   distributionPermission: DistributionPermissionStatus;
-  availabilityState: "available" | "unavailable" | "unknown";
+  availabilityState: "unknown";
   bid: number | null;
   ask: number | null;
   midpoint: number | null;
   volume24h: number | null;
 };
 
-export type KrakenCommercialPermission = "prior_permission_required" | "approved" | "denied";
-
-export const KRAKEN_COMMERCIAL_PERMISSION: KrakenCommercialPermission = "prior_permission_required";
-
-export function isKrakenMarketDataClearedForCommercialUse(permission: KrakenCommercialPermission = KRAKEN_COMMERCIAL_PERMISSION) {
-  return permission === "approved";
-}
-
 export function parseKrakenTokenizedAssetPairs(payload: unknown, observedAtMs: number): KrakenTokenizedAssetPair[] {
-  if (!isRecord(payload) || !Array.isArray(payload.error) || payload.error.length > 0 || !isRecord(payload.result)) {
+  const result = parseKrakenAssetPairsPayload({ payload, observedAtMs });
+  if (result.status === "unavailable" || result.status === "rate_limited") {
     throw new Error("Kraken AssetPairs response is invalid or reports an API error.");
   }
-  if (!Number.isSafeInteger(observedAtMs) || observedAtMs <= 0) throw new Error("Kraken pair observation time must be a positive UTC timestamp.");
-
-  const observedAt = new Date(observedAtMs).toISOString();
-  return Object.entries(payload.result).flatMap(([pairKey, raw]): KrakenTokenizedAssetPair[] => {
-    if (!isRecord(raw) || raw.aclass_base !== "tokenized_asset") return [];
-    const nativeInstrumentId = stringValue(raw.base);
-    const quoteCurrency = normalizeCurrency(raw.quote);
-    const venueProductId = stringValue(raw.wsname) ?? stringValue(raw.altname) ?? pairKey;
-    const rawVenueStatus = stringValue(raw.status);
-    if (!nativeInstrumentId || !quoteCurrency || !venueProductId) return [];
-    return [{
-      id: `kraken:tokenized_asset:${pairKey}`,
-      instrumentType: "tokenized_asset",
-      venueId: "kraken",
-      venueProductId,
-      nativeInstrumentId,
-      underlying: null,
-      quoteCurrency,
-      settlementCurrency: null,
-      riskFlags: ["tokenized_asset"],
-      venueStatus: rawVenueStatus,
-      availabilityState: availabilityFromVenueStatus(rawVenueStatus),
-      evidence: [{
-        kind: "venue_listing",
-        sourceUrl: `${KRAKEN_ASSET_PAIRS_ENDPOINT}?aclass_base=tokenized_asset&assetVersion=1`,
-        observedAt,
-        providerTimestamp: null,
-        effectiveAt: null,
-      }],
-    }];
-  });
+  return result.instruments;
 }
 
 export function parseKrakenTickerQuote(input: {
@@ -97,9 +66,12 @@ export function parseKrakenTickerQuote(input: {
     throw new Error("Kraken Ticker response is invalid or reports an API error.");
   }
   if (!Number.isSafeInteger(observedAtMs) || observedAtMs <= 0) throw new Error("Kraken quote observation time must be a positive UTC timestamp.");
-  const ticker = Object.values(payload.result).find((value) => isRecord(value) && (value.pair === pair.venueProductId || value.wsname === pair.venueProductId))
-    ?? payload.result[pair.venueProductId]
-    ?? payload.result[pair.venueProductId.replace("/", "")];
+  const quoteCurrency = pair.instrument.quoteCurrency;
+  if (!quoteCurrency) throw new Error("Kraken pair quote currency is unknown.");
+  const tickerKey = pair.sourceRecord.wsname ?? pair.sourceRecord.altname ?? pair.sourceRecord.resultKey;
+  const ticker = Object.values(payload.result).find((value) => isRecord(value) && (value.pair === tickerKey || value.wsname === tickerKey))
+    ?? payload.result[tickerKey]
+    ?? payload.result[tickerKey.replace("/", "")];
   if (!isRecord(ticker)) throw new Error("Kraken Ticker response did not include the requested pair.");
 
   const lastTrade = tupleValue(ticker.c, 0);
@@ -108,29 +80,22 @@ export function parseKrakenTickerQuote(input: {
   const ask = positiveTupleValue(ticker.a, 0);
   return {
     sourceId: "kraken_spot_rest",
-    sourceUrl: `${KRAKEN_TICKER_ENDPOINT}?asset_class=tokenized_asset&pair=${encodeURIComponent(pair.venueProductId)}`,
-    instrumentId: pair.id,
+    sourceUrl: `${KRAKEN_TICKER_ENDPOINT}?asset_class=tokenized_asset&pair=${encodeURIComponent(tickerKey)}`,
+    instrumentId: pair.instrument.id,
     underlying: null,
     price: lastTrade,
     priceBasis: "last_trade",
-    quoteCurrency: pair.quoteCurrency,
+    quoteCurrency,
     observedAtMs,
     providerTimestampMs: null,
     session: "unknown",
     distributionPermission: "pending",
-    availabilityState: pair.availabilityState,
+    availabilityState: "unknown",
     bid,
     ask,
     midpoint: bid !== null && ask !== null ? (bid + ask) / 2 : null,
     volume24h: tupleValue(ticker.v, 1),
   };
-}
-
-function availabilityFromVenueStatus(rawStatus: string | null): "available" | "unavailable" | "unknown" {
-  const status = rawStatus?.toLowerCase();
-  if (status === "online") return "available";
-  if (status === "offline" || status === "delisted" || status === "suspended" || status === "maintenance") return "unavailable";
-  return "unknown";
 }
 
 function tupleValue(value: unknown, index: number): number | null {
@@ -143,20 +108,6 @@ function tupleValue(value: unknown, index: number): number | null {
 function positiveTupleValue(value: unknown, index: number): number | null {
   const numeric = tupleValue(value, index);
   return numeric !== null && numeric > 0 ? numeric : null;
-}
-
-function normalizeCurrency(value: unknown): string | null {
-  const currency = stringValue(value)?.toUpperCase();
-  if (!currency) return null;
-  if (currency === "ZUSD") return "USD";
-  if (currency === "ZEUR") return "EUR";
-  if (currency === "ZGBP") return "GBP";
-  if (currency === "ZJPY") return "JPY";
-  return currency;
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
