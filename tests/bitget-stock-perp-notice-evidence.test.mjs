@@ -172,6 +172,10 @@ test("synthetic announced estimate is distinct from a final settlement observati
   const after = evaluateBitgetStockPerpNotices([estimated], Date.parse("2026-12-15T01:05:00.000Z"));
   assert.equal(after.status, "available");
   assert.equal(after.notices[0].status, "settlement_unobserved");
+
+  const malformedFinal = dividendNotice();
+  malformedFinal.settlement.amount = { status: "final_issuer_amount", value: { bad: true }, currency: 42 };
+  assert.equal(evaluateBitgetStockPerpNotices([malformedFinal], Date.parse("2026-12-14T14:00:00.000Z")).status, "invalid_notice");
 });
 
 test("settlement is verified only with distinct, matching settlement-record evidence", () => {
@@ -179,6 +183,11 @@ test("settlement is verified only with distinct, matching settlement-record evid
   const valid = evaluateBitgetStockPerpNotices([notice], Date.parse("2026-12-15T01:05:00.000Z"));
   assert.equal(valid.status, "available");
   assert.equal(valid.notices[0].status, "reconciliation_verified");
+
+  const futureEvidence = reconciledNotice();
+  const historical = evaluateBitgetStockPerpNotices([futureEvidence], Date.parse("2026-12-15T01:02:00.000Z"));
+  assert.equal(historical.status, "available");
+  assert.equal(historical.notices[0].status, "reconciliation_unverified");
 
   const wrongContract = reconciledNotice();
   wrongContract.reconciliation.contractSymbol = "NVDUSDT";

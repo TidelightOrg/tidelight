@@ -139,7 +139,7 @@ function validContract(value: unknown): value is BitgetStockPerpContractIdentity
     && (value.underlyingAssetId === null || isNonEmpty(value.underlyingAssetId));
 }
 
-function validReconciliation(value: unknown, notice: BitgetDividendFundingSettlementNotice): value is VerifiedSettlementReconciliation {
+function validReconciliation(value: unknown, notice: BitgetDividendFundingSettlementNotice, evaluatedAtMs: number): value is VerifiedSettlementReconciliation {
   if (!isRecord(value) || !isRecord(value.evidenceClaims)) return false;
   const source = value.source;
   if (!validSource(source)) return false;
@@ -149,6 +149,7 @@ function validReconciliation(value: unknown, notice: BitgetDividendFundingSettle
     && reconciliation.contractSymbol === notice.contract.symbol
     && Number.isSafeInteger(reconciliation.settlementAtMs)
     && Number(reconciliation.settlementAtMs) >= notice.settlement.scheduledAtMs
+    && Number(reconciliation.settlementAtMs) <= evaluatedAtMs
     && isSignedMoneyString(reconciliation.amount)
     && typeof reconciliation.currency === "string" && /^[A-Z]{3,5}$/.test(reconciliation.currency)
     && claims.status === "settled"
@@ -162,6 +163,7 @@ function validReconciliation(value: unknown, notice: BitgetDividendFundingSettle
     && source.recordId !== notice.source.recordId
     && source.url !== notice.source.url
     && isIsoTimestamp(source.retrievedAt)
+    && Date.parse(source.retrievedAt) <= evaluatedAtMs
     && Date.parse(source.retrievedAt) >= Number(reconciliation.settlementAtMs);
 }
 
@@ -179,7 +181,7 @@ function validNotice(value: unknown): value is BitgetStockPerpNotice {
     const status = amount.status;
     if (!["unknown", "not_disclosed", "estimated", "final_issuer_amount"].includes(String(status))) return false;
     if ((status === "unknown" || status === "not_disclosed") && (amount.value !== null || amount.currency !== null)) return false;
-    if ((status === "estimated" || status === "final") && (!isMoneyString(amount.value) || typeof amount.currency !== "string" || !/^[A-Z]{3,5}$/.test(amount.currency))) return false;
+    if ((status === "estimated" || status === "final_issuer_amount") && (!isMoneyString(amount.value) || typeof amount.currency !== "string" || !/^[A-Z]{3,5}$/.test(amount.currency))) return false;
     return Object.prototype.hasOwnProperty.call(value, "reconciliation")
       && (value.reconciliation === null || isRecord(value.reconciliation));
   }
@@ -225,7 +227,7 @@ function stateFor(notice: BitgetStockPerpNotice, evaluatedAtMs: number, maxAgeMs
   }
   if (evaluatedAtMs - Date.parse(retrievedAt) > maxAgeMs) return { kind: notice.kind, noticeId: notice.noticeId, status: "stale_notice", notice };
   if (notice.reconciliation !== null) {
-    return validReconciliation(notice.reconciliation, notice)
+    return validReconciliation(notice.reconciliation, notice, evaluatedAtMs)
       ? { kind: notice.kind, noticeId: notice.noticeId, status: "reconciliation_verified", notice }
       : { kind: notice.kind, noticeId: notice.noticeId, status: "reconciliation_unverified", notice };
   }
