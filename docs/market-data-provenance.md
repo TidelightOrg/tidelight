@@ -2,6 +2,18 @@
 
 Status checked 14 December 2026. The read-only Kraken catalog adapter uses the official public AssetPairs endpoint. Tests use synthetic listing fixtures; observed market prices and raw provider snapshots are not stored in the repository.
 
+## OKX funding metadata
+
+The read-only adapter uses OKX's public `GET /api/v5/public/funding-rate` and `GET /api/v5/public/funding-rate-history` endpoints for one exact native instrument ID at a time. It preserves the provider's `instId`, endpoint source, local retrieval time, provider `ts` when supplied, raw source fields, `method`, `formulaType`, settlement state, and the native rate field. It does not join funding to the shared listing registry or assign an underlying, equity identity, user eligibility, or comparability.
+
+OKX documents current `fundingRate` as the predicted rate for the upcoming settlement, not a realized rate. `nextFundingRate` is a separate next-period forecast; when present it stays separate. History `fundingRate` is retained as a historical forecast, while history `realizedRate` is explicitly labeled historical realized. Neither value asserts that any user's account was charged or credited. `settFundingRate` is retained in the provider source record but is not promoted to an applied-funding observation.
+
+Current-rate freshness uses the provider `ts` return time and a local one-minute freshness limit. Missing or invalid provider time leaves freshness unknown and rejects the current rate; stale or implausibly future provider time also rejects it. `fundingTime` and `nextFundingTime` are kept as explicit schedule evidence. An interval is populated only as their positive difference when both provider timestamps are valid. The adapter never assumes a fixed interval. Historical rows preserve their explicit `fundingTime`; their interval remains unknown because the history response supplies no next settlement time. A historical row missing `instType` retains its native ID and rates with contract type unknown.
+
+The 14 December read-only check confirmed the current endpoint's native SWAP fields on an exact public contract request. The live history response returned `fundingRate`, `realizedRate`, and `fundingTime` but omitted `instType`, although the docs describe that field; the adapter therefore keeps contract type unknown for that response. The live public SWAP instruments response contained no stock/equity-labeled product to support an equity mapping, and no such identity is inferred from the funding endpoint. OKX funding data rights remain review-required for publication; no public quote route, UI, cron, credentials, account access, or trading behavior consumes these observations. Tests use synthetic rates only; no live funding values or provider snapshots are committed.
+
+Sources: [OKX Get funding rate](https://www.okx.com/docs-v5/en/#public-data-rest-api-get-funding-rate) and [OKX Get funding rate history](https://www.okx.com/docs-v5/en/#public-data-rest-api-get-funding-rate-history).
+
 ## Kraken tokenized assets
 
 Kraken documents `GET /0/public/AssetPairs` with `aclass_base=tokenized_asset` to return tokenized-asset pairs. The adapter sends that exact unfiltered request, keeps Kraken's result key as the native instrument identity, and maps the listing into `MarketInstrumentDescriptorV1`. It also preserves `altname`, `wsname`, base and quote values and asset classes, `status`, `execution_venue`, the official source URL, and local retrieval time. Missing optional fields and the provider timestamp remain unknown. Native values such as `ZUSD` are retained exactly; no quote currency aliases are applied. The base value is retained as a unit label without inferring share size, settlement, or underlying identity.
