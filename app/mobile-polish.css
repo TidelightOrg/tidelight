@@ -49,8 +49,8 @@
   .watchlist-add input, .watchlist-add select, .watchlist-add button { min-width: 0; flex: 1 1 100%; width: 100%; }
   .asset-profile-price { padding-left: 0; }
   .asset-profile-heading h1 { font-size: clamp(25px, 8vw, 38px); }
-  .source-starters, .tide-guide-resources { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
-  .source-starters > a, .source-starters > .source-starter-card, .tide-guide-resources > a { flex: 0 0 auto; }
+  .tide-guide-resources { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+  .tide-guide-resources > a { flex: 0 0 auto; }
   input, select, textarea, button { max-width: 100%; }
   img, svg, video { max-width: 100%; }
 }
