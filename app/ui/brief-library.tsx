@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyFolio } from "./research-index";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
@@ -115,6 +116,7 @@ function BriefLibraryForm({ initial, target, scrollY }: { initial: BriefResults;
   </section>;
 
   if (!target && ready && !results.runs.length && !filtered && !search.before && !initial.search.before) return <section className="briefs-state">
+    <EmptyFolio />
     <h2>{translate("No saved briefs yet.")}</h2>
     <Link href="/research">{translate("Go to research desk")} <span aria-hidden="true">↗</span></Link>
   </section>;
