@@ -1,12 +1,13 @@
 "use client";
 
-import Image from "next/image";
+import ResearchBeacon from "./research-beacon";
+import { getSourceStarters } from "@/lib/source-starters";
 import Link from "next/link";
 import { earningsQuestion } from "./landing-earnings-question";
 import { useLanguage } from "./language-provider";
 import styles from "./landing-lead.module.css";
 
-const publicSources = ["Company filings", "Earnings-call transcripts", "Financial news"];
+const publicSources = getSourceStarters("NVDA");
 
 export function LandingLead() {
   const { language, translate } = useLanguage();
@@ -34,13 +35,14 @@ export function LandingLead() {
       <div className={styles.previewDetails}>
         <div className={styles.sourceList}>
           <h3>{translate("Public sources")}</h3>
-          <ul>{publicSources.map((source) => <li key={source}>{translate(source)}</li>)}</ul>
+          <ul>{publicSources.map(({ label, url, kind }) => <li key={url}>
+            <a href={url} target="_blank" rel="noreferrer">
+              {language === "zh-CN" ? kind === "Issuer" ? "英伟达新闻中心" : "美国证监会公司文件" : label}
+              <span aria-hidden="true">↗</span>
+            </a>
+          </li>)}</ul>
         </div>
-        <figure className={styles.marketContext}>
-          <figcaption><span>{translate("Market context")}</span><small>{translate("Illustrative")}</small></figcaption>
-          <Image src="/landing-market-context.svg" alt="" width={320} height={112} />
-          <p>{translate("No actual prices or dates shown.")}</p>
-        </figure>
+        <div className={styles.coast}><ResearchBeacon /></div>
       </div>
     </section>
   </section>;
