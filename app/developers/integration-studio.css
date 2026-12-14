@@ -1,0 +1,64 @@
+.tic .integration-studio {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  padding: clamp(14px, 2vw, 26px);
+  margin-block: 20px;
+  background: linear-gradient(90deg, var(--line-soft) 1px, transparent 1px) 0 0/24px 24px,
+    linear-gradient(var(--line-soft) 1px, transparent 1px) 0 0/24px 24px, var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--text);
+  text-align: left;
+  font: 14px/1.5 var(--font);
+  & svg { display: block; width: 100%; color: var(--muted); stroke-width: 1.4 }
+  & .lit-port { color: var(--mint); stroke-width: 3 }
+  & .studio-ports { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 10px }
+  & button, & a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    border-radius: 6px;
+    font: 600 13px/1.35 var(--font);
+    cursor: pointer;
+  }
+  & button {
+    position: static;
+    flex: 1 1 auto;
+    padding: 6px 10px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--line);
+  }
+  & button[aria-pressed="true"] { background: var(--mint); color: var(--bg) }
+  & p { margin: 22px 0 8px; color: var(--muted); font: 12px/1.5 var(--mono) }
+  & .studio-command {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--bg);
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+  }
+  & code { min-width: 0; flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.6 var(--mono) }
+  & .tic-code-copy { flex: none; width: auto; height: auto }
+  & a { color: var(--mint); margin-top: 8px; text-decoration: underline; text-underline-offset: 4px }
+  & :is(button,a):focus-visible { outline: 2px solid var(--mint); outline-offset: 2px }
+}
+.tic .tic-premium-hero:has(.integration-studio) {
+  display: grid;
+  grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr);
+  gap: 4%;
+  align-items: center;
+  height: auto;
+  min-height: 0;
+  @media (max-width: 900px) { grid-template-columns: minmax(0,1fr); gap: 0 }
+}
+@media (max-width: 520px) {
+  .tic .integration-studio .studio-command { flex-direction: column; align-items: stretch }
+  .tic .integration-studio .studio-command code { font-size: 13px }
+  .tic .integration-studio .studio-ports button { flex-basis: 29% }
+  .tic .integration-studio .studio-ports button:first-child { flex-basis: 50% }
+}
