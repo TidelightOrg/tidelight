@@ -169,6 +169,22 @@ test("current timestamps fail closed when absent, malformed, stale, or too far i
   assert.equal(future.observations.length, 0);
 });
 
+test("current freshness is measured after the response body is received", async () => {
+  const times = [now, now + 2_000];
+  const row = syntheticOkxCurrentFundingRow(now);
+  row.ts = String(now - 59_000);
+  const result = await getOkxCurrentFundingMetadata({
+    instrumentId,
+    staleAfterMs: 60_000,
+    now: () => times.shift(),
+    fetcher: async () => Response.json(syntheticOkxFundingEnvelope([row])),
+  });
+  assert.equal(result.status, "stale");
+  assert.equal(result.freshness, "stale");
+  assert.equal(result.retrievedAt, new Date(now + 2_000).toISOString());
+  assert.equal(result.observations.length, 0);
+});
+
 test("bad schedule timestamps stay unknown and never use a fixed funding interval", () => {
   const row = syntheticOkxCurrentFundingRow(now);
   const result = parseOkxCurrentFundingPayload({

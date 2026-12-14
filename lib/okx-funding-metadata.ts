@@ -259,8 +259,8 @@ async function getFunding(input: {
   staleAfterMs?: number; timeoutMs?: number;
 }): Promise<OkxFundingMetadataResult> {
   const instrumentId = checkedInstrumentId(input.instrumentId);
-  const retrievedAtMs = (input.now ?? Date.now)();
-  const retrievedAt = isoAt(retrievedAtMs);
+  const now = input.now ?? Date.now;
+  isoAt(now());
   const staleAfterMs = input.staleAfterMs ?? OKX_FUNDING_STALE_AFTER_MS;
   const timeoutMs = input.timeoutMs ?? OKX_FUNDING_REQUEST_TIMEOUT_MS;
   if (!Number.isSafeInteger(staleAfterMs) || staleAfterMs <= 0) throw new Error("OKX funding stale window must be positive.");
@@ -269,20 +269,26 @@ async function getFunding(input: {
     throw new Error("OKX funding history limit must be between 1 and 400.");
   }
   const sourceUrl = requestUrl(input.endpoint, instrumentId, input.limit);
-  const out = result({ endpoint: input.endpoint, instrumentId, retrievedAt, sourceUrl });
+  const failure = (status: OkxFundingStatus, warning: string) => {
+    const out = result({ endpoint: input.endpoint, instrumentId, retrievedAt: isoAt(now()), sourceUrl, status });
+    out.warnings.push(warning);
+    return out;
+  };
   let response: Response;
   try {
     response = await (input.fetcher ?? fetch)(sourceUrl, {
       headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
-    out.status = "unavailable"; out.warnings.push("OKX public funding request failed before a response was received."); return out;
+    return failure("unavailable", "OKX public funding request failed before a response was received.");
   }
-  if (response.status === 429) { out.status = "rate_limited"; out.warnings.push("OKX public funding endpoint rate limited the request."); return out; }
-  if (!response.ok) { out.status = "unavailable"; out.warnings.push(`OKX public funding endpoint returned HTTP ${response.status}.`); return out; }
+  if (response.status === 429) return failure("rate_limited", "OKX public funding endpoint rate limited the request.");
+  if (!response.ok) return failure("unavailable", `OKX public funding endpoint returned HTTP ${response.status}.`);
   let payload: unknown;
   try { payload = await response.json(); }
-  catch { out.status = "unavailable"; out.warnings.push("OKX public funding endpoint returned invalid JSON."); return out; }
+  catch { return failure("unavailable", "OKX public funding endpoint returned invalid JSON."); }
+  const retrievedAtMs = now();
+  isoAt(retrievedAtMs);
   return input.endpoint === "current"
     ? parseOkxCurrentFundingPayload({ instrumentId, payload, retrievedAtMs, staleAfterMs, sourceUrl })
     : parseOkxFundingHistoryPayload({ instrumentId, payload, retrievedAtMs, sourceUrl });
