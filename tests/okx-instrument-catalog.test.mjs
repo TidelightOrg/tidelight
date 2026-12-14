@@ -195,6 +195,22 @@ test("OKX public adapter fails closed for rate limits, outages, bad JSON and mal
   assert.equal(malformed.instruments.length, 0);
 });
 
+test("malformed native identities are rejected without discarding valid catalog rows", () => {
+  const malformedIdentity = parseOkxInstrumentPayload({
+    payload: syntheticOkxEnvelope([
+      syntheticOkxSpotRow,
+      { ...syntheticOkxSpotRow, instId: `BROKEN-${String.fromCharCode(0xd800)}` },
+    ]),
+    productType: "SPOT",
+    observedAtMs: now,
+  });
+  assert.equal(malformedIdentity.status, "partial");
+  assert.equal(malformedIdentity.snapshot.outcome, "partial");
+  assert.equal(malformedIdentity.rejectedRowCount, 1);
+  assert.equal(malformedIdentity.instruments.length, 1);
+  assert.equal(malformedIdentity.instruments[0].instrument.nativeInstrumentId, syntheticOkxSpotRow.instId);
+});
+
 test("OKX adapter makes a no-store public request to the documented official endpoint", async () => {
   let request;
   await getOkxInstrumentSnapshot({

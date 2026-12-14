@@ -162,9 +162,15 @@ function descriptorFor(source: OkxInstrumentSourceRecord, productType: OkxInstru
     venueProductId: productType,
     nativeInstrumentId: source.instId,
   };
+  let id: string;
+  try {
+    id = buildMarketInstrumentId(identity);
+  } catch {
+    return null;
+  }
   const instrument: MarketInstrumentDescriptorV1 = {
     schemaVersion: "tidelight.market-instrument/v1",
-    id: buildMarketInstrumentId(identity),
+    id,
     ...identity,
     instrumentType: "unknown",
     underlying: null,
