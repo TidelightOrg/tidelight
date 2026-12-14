@@ -5,6 +5,7 @@ import {
   describeSourceAwareQuoteQuality,
   compareVerifiedMarketQuotes,
 } from "../lib/source-aware-market-data.ts";
+import { buildMarketInstrumentId } from "../lib/market-instrument-schema.ts";
 import {
   KRAKEN_COMMERCIAL_PERMISSION,
   isKrakenMarketDataClearedForCommercialUse,
@@ -20,31 +21,23 @@ import {
 
 const now = 1_800_000_000_000;
 
-test("Kraken pair discovery keeps tokenized asset identity and provenance without inferring an underlying", () => {
+test("Kraken compatibility parser uses the shared descriptor and keeps native listing provenance", () => {
   const pairs = parseKrakenTokenizedAssetPairs(syntheticKrakenAssetPairsResponse, now);
   assert.equal(pairs.length, 2);
-  const pair = pairs.find(item => item.nativeInstrumentId === "TESTx");
-  assert.deepEqual(pair, {
-    id: "kraken:tokenized_asset:TESTx/USD",
-    instrumentType: "tokenized_asset",
-    venueId: "kraken",
-    venueProductId: "TESTx/USD",
-    nativeInstrumentId: "TESTx",
-    underlying: null,
-    quoteCurrency: "USD",
-    settlementCurrency: null,
-    riskFlags: ["tokenized_asset"],
-    venueStatus: "online",
-    availabilityState: "available",
-    evidence: [{
-      kind: "venue_listing",
-      sourceUrl: "https://api.kraken.com/0/public/AssetPairs?aclass_base=tokenized_asset&assetVersion=1",
-      observedAt: new Date(now).toISOString(),
-      providerTimestamp: null,
-      effectiveAt: null,
-    }],
-  });
-  assert.equal(pairs.find(item => item.nativeInstrumentId === "MYSTERY")?.availabilityState, "unknown");
+  const pair = pairs.find(item => item.sourceRecord.base === "TESTx");
+  assert.equal(pair.instrument.id, buildMarketInstrumentId({
+    providerId: "kraken", venueId: "kraken", venueProductId: "tokenized_asset", nativeInstrumentId: "TESTx/USD",
+  }));
+  assert.equal(pair.instrument.nativeInstrumentId, "TESTx/USD");
+  assert.equal(pair.instrument.venueProductId, "tokenized_asset");
+  assert.equal(pair.instrument.instrumentType, "unknown");
+  assert.equal(pair.instrument.underlying, null);
+  assert.equal(pair.instrument.quoteCurrency, "USD");
+  assert.equal(pair.sourceRecord.altname, "TESTxUSD");
+  assert.equal(pair.sourceRecord.wsname, "TESTx/USD");
+  assert.equal(pair.sourceRecord.sourceUrl, "https://api.kraken.com/0/public/AssetPairs?aclass_base=tokenized_asset");
+  assert.equal(pair.sourceRecord.providerTimestamp, null);
+  assert.equal(pairs.find(item => item.sourceRecord.base === "MYSTERY")?.instrument.venueStatus, null);
 });
 
 test("Kraken ticker parsing preserves price basis and does not invent a provider timestamp", () => {
@@ -58,7 +51,7 @@ test("Kraken ticker parsing preserves price basis and does not invent a provider
   assert.equal(quote.volume24h, 43.5);
   assert.equal(quote.providerTimestampMs, null);
   assert.equal(quote.session, "unknown");
-  assert.equal(quote.availabilityState, "available");
+  assert.equal(quote.availabilityState, "unknown");
   assert.match(quote.sourceUrl, /asset_class=tokenized_asset/);
 });
 

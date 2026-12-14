@@ -1,14 +1,16 @@
 # Market data provenance and release gates
 
-Status checked 11 December 2026. The adapter code is read-only and has no network fetch path. Tests use synthetic fixtures; observed market prices and provider payloads are not stored in the repository.
+Status checked 14 December 2026. The read-only Kraken catalog adapter uses the official public AssetPairs endpoint. Tests use synthetic listing fixtures; observed market prices and raw provider snapshots are not stored in the repository.
 
 ## Kraken tokenized assets
 
-Kraken documents `GET /0/public/AssetPairs` with `aclass_base=tokenized_asset` for tokenized asset pairs and `GET /0/public/Ticker` with `asset_class=tokenized_asset` for tokenized-pair ticker data. A current read-only check of the official public endpoints returned tokenized pairs including `AAPLx/USD` with venue status `online`; a ticker request for that pair returned the documented bid, ask, last-trade, and volume fields. The pair parser records Kraken's venue identity and listing provenance, leaves the underlying unresolved, and does not infer a provider timestamp or market session. Kraken's Ticker response does not include a timestamp for the last trade.
+Kraken documents `GET /0/public/AssetPairs` with `aclass_base=tokenized_asset` to return tokenized-asset pairs. The adapter sends that exact unfiltered request, keeps Kraken's result key as the native instrument identity, and maps the listing into `MarketInstrumentDescriptorV1`. It also preserves `altname`, `wsname`, base and quote values and asset classes, `status`, `execution_venue`, the official source URL, and local retrieval time. Missing optional fields and the provider timestamp remain unknown. Native values such as `ZUSD` are retained exactly; no quote currency aliases are applied. The base value is retained as a unit label without inferring share size, settlement, or underlying identity.
 
-Kraken's API guide says prior permission is required for certain non-personal commercial uses of data from public endpoints, including market data, and directs requests to `marketdata@kraken.com`. Until that written permission and scope are recorded, Kraken values must not be distributed through Tidelight's public UI, API, or research products. The technical parser is retained for fixture-level contract validation only.
+Only a nonempty response where every row is valid and the request was not filtered can be a complete snapshot. Currency-only or malformed rows make the response partial. Empty, stale, rate-limited, filtered, or unavailable snapshots cannot mark omitted instruments inactive. Registry identity uses provider, venue, product, and the exact AssetPairs result key. Kraken documents `online`, `cancel_only`, `post_only`, `limit_only`, and `reduce_only` as provider states that establish a catalog listing; the original state is retained. This listing classification does not say a product is available to a user's account or that new orders can be placed. Kraken's API docs do not document a delisted status, so unknown states stay unknown and an omitted product becomes `missing`, never delisted. No listing dates, lot sizes, user-region assumptions, or product totals are recorded.
 
-Kraken support describes xStocks as tokenized representations, and its current market-hours guidance includes different availability for selected products. The guidance is not a verified per-instrument session record. This adapter therefore reports `Market session unknown`; a session engine must supply an evidenced phase before the app can label regular, extended, overnight, or closed hours.
+Kraken's API guide says prior permission is required for certain non-personal commercial uses of data from public endpoints, including market data, and directs requests to `marketdata@kraken.com`. Until that written permission and scope are recorded, Kraken values must not be distributed through Tidelight's public UI, API, or research products. The adapter reads listing metadata only; it does not request ticker prices or expose a live market route.
+
+Kraken's market-hours guidance lists AAPLx among selected xStocks that can trade 24/7 in certain regions, while also stating that availability differs by region and asset. No region is established by an AssetPairs response or its `execution_venue` field. Kraken therefore remains unsupported in the production session calendar and reports an unknown session. A synthetic session test exercises the documented weekend exception only with explicit eligible-region evidence supplied to the generic calendar evaluator; an unverified region stays unknown.
 
 Sources:
 
@@ -17,6 +19,7 @@ Sources:
 - [Kraken xStocks availability](https://support.kraken.com/articles/xstocks-availability)
 - [Kraken API terms guide](https://docs-legacy.kraken.com/api/docs/guides/global-intro/)
 - [Kraken market hours](https://support.kraken.com/articles/market-hours-explained)
+- [Kraken xStocks 24/7 trading announcement](https://blog.kraken.com/product/xstocks/24-7-on-kraken-pro)
 
 ## DIA reference
 
@@ -58,8 +61,8 @@ Cross-venue discrepancy checks run only when both observations have a verified u
 
 The fixtures use synthetic venues, symbols, and prices only. No real spread, liquidity, or slippage values are committed or presented as observed market data. A live comparison still needs confirmed provider market-data permissions, supported depth endpoints, exact instrument mappings and units, and current session evidence for every compared venue. Kraken commercial permission and Bitget's unlinked redistribution scope remain blockers; the app has no live cross-venue order-book route.
 
-## Shared instrument schema follow-up
+## Shared instrument schema
 
-The local Kraken read model follows the agreed descriptor fields (`id`, instrument type, venue/product/native IDs, nullable underlying, quote/settlement currency, venue status, risk flags, and provenance evidence) so this branch remains typecheckable against current `main`. It intentionally reports the underlying and settlement currency as unknown and defaults availability/session to unknown when source evidence is missing. After `MarketInstrumentDescriptorV1` clears review, replace the local shape with the shared export and verify round-trip schema validation; this migration must not infer product equivalence or expand data-use permission.
+Kraken now uses the shared `MarketInstrumentDescriptorV1` and the registry snapshot lifecycle. Its source record retains the native AssetPairs listing fields and retrieval provenance. Each catalog result carries `prior_permission_required`, and the commercial-use check remains false unless prior approval is explicitly supplied. There is no public Kraken quote route, ticker polling, quote publication, account access, or market-session claim. Registry verification does not expand Kraken's data-use permission.
 
 This work makes no live order, account, custody, issuance, or redemption changes.
