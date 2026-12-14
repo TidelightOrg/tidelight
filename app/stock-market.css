@@ -71,6 +71,8 @@
 
 .sec-filing-cutoff{margin:10px 0;padding:9px 11px;border-left:2px solid var(--brand-teal);border-radius:4px;background:var(--panel);color:var(--muted);font-size:9px;line-height:1.55}
 
+.dividend-coverage-note{max-width:82ch;margin:12px 0 0;padding:9px 11px;border:1px solid var(--line-soft);border-radius:6px;background:var(--panel-2);color:var(--text);font-size:10px;line-height:1.6}
+
 .stock-workspace .stock-hero .asset-profile-heading p{font-size:10px}
 .stock-workspace .stock-hero .asset-profile-price>span{font-size:9px}
 .stock-workspace .stock-hero .asset-profile-price small{max-width:180px;font-size:9px;line-height:1.4}
