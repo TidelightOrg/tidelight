@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { CompanyResearch } from "@/lib/sec-fundamentals";
+import { labelVenueSessionSources } from "@/lib/venue-market-sessions";
 import {
   findDiscoveredInstrument,
   resolveResearchSessionContext,
@@ -109,6 +110,7 @@ export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTi
 
   const catalogEvidence = instrument?.evidence.filter((item) => item.kind === "catalog") ?? [];
   const session = context.session;
+  const calendarSources = labelVenueSessionSources(context.provenance.calendar?.sourceUrls ?? []);
 
   return <section className={styles.card} aria-labelledby={`session-context-${symbol}`}>
     <div className={styles.header}>
@@ -140,7 +142,7 @@ export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTi
       <span>Sources</span>
       {context.provenance.issuer.sourceUrl && <a href={context.provenance.issuer.sourceUrl} target="_blank" rel="noreferrer">SEC issuer record · CIK {context.provenance.issuer.cik} ↗</a>}
       {context.provenance.venueMapping && <a href={context.provenance.venueMapping} target="_blank" rel="noreferrer">ISO 10383 MIC mapping ↗</a>}
-      {context.provenance.calendar?.sourceUrls.map((url) => <a href={url} target="_blank" rel="noreferrer" key={url}>{new URL(url).hostname.replace(/^www\./, "")} session evidence ↗</a>)}
+      {calendarSources.map((source, index) => <a href={source.url} target="_blank" rel="noreferrer" aria-label={source.accessibleName} key={`${source.id}-${index}`}>{source.label} ↗</a>)}
       {catalogEvidence.map((evidence) => <a href={evidence.sourceUrl} target="_blank" rel="noreferrer" key={`${evidence.sourceUrl}-${evidence.observedAt}`}>Bitget instrument discovery ↗</a>)}
       {!context.provenance.issuer.sourceUrl && catalog?.sourceUrls?.instruments && <a href={catalog.sourceUrls.instruments} target="_blank" rel="noreferrer">Bitget instrument endpoint ↗</a>}
     </div>
