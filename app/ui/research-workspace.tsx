@@ -84,6 +84,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const { mode } = useExperience();
   const { translate, language } = useLanguage();
   const copy = (en: string, zh: string) => language === "zh-CN" ? zh : en;
+  const focusSourceOnEdit = useRef(false);
   const progress = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const [question, setQuestion] = useState(initialQuestion);
@@ -189,6 +190,17 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
     }
   }
 
+  function editSources() {
+    focusSourceOnEdit.current = true;
+    setBrief(null);
+  }
+
+  function focusSourceEditor(fields: HTMLDivElement | null) {
+    if (!fields || !focusSourceOnEdit.current) return;
+    focusSourceOnEdit.current = false;
+    fields.querySelector("input")?.focus();
+  }
+
   async function analyzeSource() {
     if (!briefQuestion) return;
     setIsAnalyzing(true);
@@ -228,18 +240,17 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
           {mode === "mini" ? <label className="mini-company-select">COMPANY<select aria-label="Choose a company" value={company} onChange={(event) => { setCompany(event.target.value as ResearchTicker); setError(""); }}><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="MSFT">Microsoft · MSFT</option><option value="AMZN">Amazon · AMZN</option><option value="AAPL">Apple · AAPL</option></select></label> : null}
           <form className="desk-composer" onSubmit={(event) => { event.preventDefault(); openBrief(); }}>
             <label className="sr-only" htmlFor="research-question">Ask a research question</label>
-            {mode === "mini" ? <input id="research-question" type="text" maxLength={questionMaxLength} value={question}
+            <textarea id="research-question" maxLength={questionMaxLength} value={question}
+              rows={mode === "mini" ? 5 : question.length > 100 ? 6 : 3}
               onChange={event => { handoff?.clear(); setQuestion(event.target.value); setError(""); }}
-              placeholder="What does this news mean for the company?" autoComplete="off" /> :
-              <textarea id="research-question" maxLength={questionMaxLength} value={question} rows={question.length > 100 ? 6 : 3}
-                onChange={event => { handoff?.clear(); setQuestion(event.target.value); setError(""); }}
-                onKeyDown={event => {
-                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    event.currentTarget.form?.requestSubmit();
-                  }
-                }}
-                placeholder="What could this weekend’s chip restrictions mean for NVDA?" autoComplete="off" />}
+              onKeyDown={event => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+              placeholder={mode === "mini" ? "What does this news mean for the company?" : "What could this weekend’s chip restrictions mean for NVDA?"}
+              autoComplete="off" />
             {question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { handoff?.clear(); setQuestion(""); setError(""); }}>×</button> : null}
             <small>{question.length} / {questionMaxLength}</small>
             <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : mode === "mini" ? "Choose a source to read" : "Analyze"}</span><b>↗</b></button>
@@ -279,7 +290,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
 
           {resumedDraft && !brief ? <p className="research-resume-note" role="status">{translate("Your question and source are back. Continue when you’re ready.")}</p> : null}
           <p className="brief-intro">{mode === "mini" ? "Add a link to a public company release, SEC filing, or supported publisher. We’ll read the page and check every displayed quote against its text." : "Add source passages to ground the analysis. Tidelight stores them, checks each displayed claim against a matching quote, and links back to the originals. Market prices are shown separately from this source-only brief."}</p>
-          {sourceStarters.length ? <div className="source-starters"><span>{translate(mode === "mini" ? "Start with an official source" : "Official source starters")}</span>{sourceStarters.map((starter) => {
+          {sourceStarters.length ? <div className="source-starters"><h3>{translate(mode === "mini" ? "Start with an official source" : "Official source starters")}</h3>{sourceStarters.map((starter) => {
             if (mode !== "mini") return <a key={starter.url} href={starter.url} target="_blank" rel="noreferrer"><small>{starter.kind}</small>{starter.label} ↗</a>;
             if (!validatePublicSourceUrl(starter.url, company)) return <a key={starter.url} href={starter.url} target="_blank" rel="noreferrer" aria-label={`${translate("Open source")}: ${starter.label}`}><small>{starter.kind}</small>{starter.label} ↗</a>;
             const alreadyAdded = sources.some((source) => source.url.trim() === starter.url);
@@ -287,7 +298,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
             const actionLabel = alreadyAdded ? "Added" : hasRoom ? "Use this source" : "Remove a source to add another";
             return <div className="source-starter-card" key={starter.url}><button type="button" className="source-starter-use" aria-label={`${translate(actionLabel)}: ${starter.label}`} onClick={() => handleSourceStarter(starter)} disabled={alreadyAdded || !hasRoom}><small>{starter.kind}</small>{starter.label}<span>{translate(actionLabel)}</span></button><a className="source-starter-open" href={starter.url} target="_blank" rel="noreferrer" aria-label={`${translate("Open source")}: ${starter.label}`}>{translate("Open source")} ↗</a></div>;
           })}</div> : null}
-          <div id="research-source-fields" className="source-fields">{sources.map((source, index) => <div className="source-entry" key={index}><div className="source-entry-head"><b>{mode === "mini" ? `Public source ${String(index + 1).padStart(2, "0")}` : `Source ${String(index + 1).padStart(2, "0")}`}</b>{sources.length > 1 ? <button type="button" onClick={() => setSources((current) => current.filter((_, item) => item !== index))}>Remove</button> : null}</div>{mode === "mini" ? <><label>Link to the original<input value={source.url} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value } : item))} placeholder="https://…" type="url" inputMode="url" required /></label><small className="source-helper">{translate("We can read company, SEC, Fed, BLS, and selected news pages.")}</small></> : <><label>Source title<input value={source.title} maxLength={200} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} placeholder="Official filing, release, or article title" /></label><label>Source link<input value={source.url} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value } : item))} placeholder="https://…" type="url" inputMode="url" /></label><label>Passage to analyze<textarea value={source.excerpt} maxLength={6000} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, excerpt: event.target.value } : item))} placeholder="Paste an excerpt from the source (80–6,000 characters)." rows={5} /><span className="source-count">{source.excerpt.length.toLocaleString()} / 6,000</span></label></>}</div>)}{mode === "mini" ? <button type="button" className="add-source-button" onClick={() => setSources((current) => current.length < 3 ? [...current, { title: "", url: "", excerpt: "" }] : current)} disabled={sources.length >= 3}>＋ Add public source <span>{sources.length} / 3</span></button> : <button type="button" className="add-source-button" onClick={() => setSources((current) => current.length < 5 ? [...current, { title: "", url: "", excerpt: "" }] : current)} disabled={sources.length >= 5}>＋ Add another source <span>{sources.length} / 5</span></button>}</div>
+          <div ref={focusSourceEditor} id="research-source-fields" className="source-fields">{sources.map((source, index) => <div className="source-entry" key={index}><div className="source-entry-head"><b>{mode === "mini" ? `Public source ${String(index + 1).padStart(2, "0")}` : `Source ${String(index + 1).padStart(2, "0")}`}</b>{sources.length > 1 ? <button type="button" onClick={() => setSources((current) => current.filter((_, item) => item !== index))}>Remove</button> : null}</div>{mode === "mini" ? <><label>Link to the original<input value={source.url} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value } : item))} placeholder="https://…" type="url" inputMode="url" required /></label><small className="source-helper">{translate("We can read company, SEC, Fed, BLS, and selected news pages.")}</small></> : <><label>Source title<input value={source.title} maxLength={200} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} placeholder="Official filing, release, or article title" /></label><label>Source link<input value={source.url} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value } : item))} placeholder="https://…" type="url" inputMode="url" /></label><label>Passage to analyze<textarea value={source.excerpt} maxLength={6000} onChange={(event) => setSources((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, excerpt: event.target.value } : item))} placeholder="Paste an excerpt from the source (80–6,000 characters)." rows={5} /><span className="source-count">{source.excerpt.length.toLocaleString()} / 6,000</span></label></>}</div>)}{mode === "mini" ? <button type="button" className="add-source-button" onClick={() => setSources((current) => current.length < 3 ? [...current, { title: "", url: "", excerpt: "" }] : current)} disabled={sources.length >= 3}>＋ Add public source <span>{sources.length} / 3</span></button> : <button type="button" className="add-source-button" onClick={() => setSources((current) => current.length < 5 ? [...current, { title: "", url: "", excerpt: "" }] : current)} disabled={sources.length >= 5}>＋ Add another source <span>{sources.length} / 5</span></button>}</div>
           </> : null}
           {brief ? <div className="generated-brief">
             {brief.answer_status === "insufficient_evidence" ? <div className="evidence-unknown-banner" role="status"><b>{mode === "mini" ? "ANSWER UNKNOWN" : "INSUFFICIENT EVIDENCE"}</b><span>{mode === "mini" ? "We could not find a quote in the source that matches this question." : "The answer remains unknown from the supplied passages; this does not establish either side."}</span></div> : null}
@@ -320,7 +331,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
             {brief.research_run_id ? <ResearchReplayShare researchRunId={brief.research_run_id} /> : null}
           </div> : null}
           {!qwenAvailable ? <p className="provider-warning" role="status">Qwen is not configured on this deployment yet. The button stays disabled, and no research is presented as AI-generated.</p> : null}
-          <div className="brief-bottom"><span>◉ {brief?.research_run_id ? copy("Saved to your private research", "已保存到私人研究") : qwenAvailable ? copy("Source-based research", "基于来源的研究") : copy("Generation unavailable · setup needed", "生成不可用 · 需要配置")}</span><button className="save-brief-button" onClick={() => brief ? setBrief(null) : void analyzeSource()} disabled={isAnalyzing || !qwenAvailable}>{isAnalyzing ? copy("Research request pending…", "研究请求处理中…") : brief ? copy("Edit sources", "编辑来源") : qwenAvailable ? mode === "mini" ? copy("Read source & explain", "阅读来源并解释") : copy("Build cited brief", "生成引用简报") : copy("Qwen setup needed", "需要配置 Qwen")}</button><button onClick={closeBrief}>{copy("Back to workspace", "返回工作区")} <span>↗</span></button></div>
+          <div className="brief-bottom"><span>◉ {brief?.research_run_id ? copy("Saved to your private research", "已保存到私人研究") : qwenAvailable ? copy("Source-based research", "基于来源的研究") : copy("Generation unavailable · setup needed", "生成不可用 · 需要配置")}</span><button className="save-brief-button" onClick={() => brief ? editSources() : void analyzeSource()} disabled={isAnalyzing || !qwenAvailable}>{isAnalyzing ? copy("Research request pending…", "研究请求处理中…") : brief ? copy("Edit sources", "编辑来源") : qwenAvailable ? mode === "mini" ? copy("Read source & explain", "阅读来源并解释") : copy("Build cited brief", "生成引用简报") : copy("Qwen setup needed", "需要配置 Qwen")}</button><button onClick={closeBrief}>{copy("Back to workspace", "返回工作区")} <span>↗</span></button></div>
           {error ? <p className="form-error" role="alert">{error}{draftSaveFailed && <Link href="/login" target="_blank" rel="noreferrer">{translate("Open sign-in in another tab")}</Link>}</p> : null}
         </section>
       </div> : null}

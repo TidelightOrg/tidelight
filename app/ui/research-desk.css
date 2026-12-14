@@ -14,7 +14,7 @@
 }
 .desk-mark > :first-child { width: 32px; height: 32px }
 .question-desk h1 {
-  margin: 20px 0 28px;
+  margin: 16px 0;
   font-size: clamp(30px, 4vw, 44px);
   line-height: 1.08;
   letter-spacing: -.045em;
@@ -45,7 +45,6 @@
   color: var(--muted);
 }
 .desk-composer:focus-within { border-color: var(--focus-ring); box-shadow: 0 0 0 3px var(--focus-halo) }
-.desk-composer > input,
 .desk-composer > textarea {
   grid-column: 1 / -1;
   min-width: 0;
@@ -63,10 +62,13 @@
   background: transparent;
   color: var(--text);
 }
-.desk-composer > input { min-height: 60px; padding-inline-end: 56px }
-.desk-composer > input::placeholder,
+.question-desk:has(.mini-company-select) .desk-composer > textarea {
+  field-sizing: content;
+  min-height: 76px;
+  padding-inline-end: 56px;
+}
 .desk-composer > textarea::placeholder { color: var(--muted); opacity: 1 }
-.desk-composer > input::placeholder { font-size: 14px }
+.question-desk:has(.mini-company-select) .desk-composer > textarea::placeholder { font-size: 14px }
 .desk-composer > textarea { min-height: 112px; max-height: 40dvh; overflow-wrap: anywhere; resize: vertical }
 .desk-composer .research-clear {
   position: absolute;
@@ -109,6 +111,18 @@
 .question-desk .prompt-examples > span:first-child { font-size: 10px; letter-spacing: .04em }
 .question-desk .prompt-examples button { min-height: 40px; padding: 8px 11px; font-size: 13px }
 .question-desk .form-error { font-size: 14px; line-height: 1.55 }
+.brief-dialog:has(.desk-progress) > #brief-title {
+  margin: 0 0 16px;
+  padding-inline-end: 40px;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+}
+.brief-dialog:has(.desk-progress) .source-starters > h3 {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font: 600 13px/1.5 var(--font);
+}
 .desk-progress ol { list-style: none; padding: 0; margin: 16px 0 }
 .desk-progress li + li::before { content: "›"; margin-right: 12px }
 .desk-detail { border-block-start: 1px solid var(--line); overflow-wrap: anywhere }

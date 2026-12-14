@@ -26,8 +26,10 @@ test("the Simple selector and request labels remain usable in the redesigned des
   ]);
 
   assert.match(css, /\.question-desk \.mini-company-select select\s*\{[^}]*min-height:\s*44px/s);
-  assert.match(css, /\.desk-composer > input\s*\{[^}]*padding-inline-end:\s*56px/s);
-  assert.match(css, /\.desk-composer > input::placeholder\s*\{[^}]*font-size:\s*14px/s);
+  assert.match(workspace, /<textarea id="research-question"/);
+  assert.doesNotMatch(workspace, /<input id="research-question"/);
+  assert.match(css, /\.desk-composer > textarea\s*\{[^}]*field-sizing:\s*content[^}]*padding-inline-end:\s*56px/s);
+  assert.match(css, /\.desk-composer > textarea::placeholder\s*\{[^}]*font-size:\s*14px/s);
   assert.match(css, /\.desk-composer > textarea\s*\{[^}]*max-height:\s*40dvh/s);
   assert.match(css, /\.desk-composer \.research-clear\s*\{[^}]*width:\s*40px[^}]*height:\s*40px/s);
   assert.match(css, /\.desk-composer #analyze-button\s*\{[^}]*border:\s*0[^}]*appearance:\s*none/s);
@@ -40,4 +42,22 @@ test("the Simple selector and request labels remain usable in the redesigned des
   assert.match(workspace, /const topic = question\.trim\(\);/);
   assert.match(workspace, /const subject = simple \? chinese \? `\$\{company\}：\$\{topic\}` : `\$\{researchCompanies\[company\]\} \(\$\{company\}\): \$\{topic\}` : topic;/);
   assert.doesNotMatch(workspace, /Evidence-based · Qwen synthesis|Reading source…|Checking evidence…/);
+});
+
+test("mobile source choices wrap below the heading and editing restores input focus", async () => {
+  const read = path => readFile(new URL(path, import.meta.url), "utf8");
+  const [workspace, desk, mobile, globals] = await Promise.all([
+    read("../app/ui/research-workspace.tsx"),
+    read("../app/ui/research-desk.css"),
+    read("../app/mobile-polish.css"),
+    read("../app/globals.css"),
+  ]);
+
+  assert.match(workspace, /className="source-starters"><h3>/);
+  assert.match(desk, /\.source-starters > h3\s*\{[^}]*flex-basis:\s*100%/);
+  assert.match(globals, /\.source-starters\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.doesNotMatch(mobile, /\.source-starters[^{}]*\{[^}]*flex-wrap:\s*nowrap/);
+  assert.match(workspace, /brief \? editSources\(\) : void analyzeSource\(\)/);
+  assert.match(workspace, /ref=\{focusSourceEditor\} id="research-source-fields"/);
+  assert.match(workspace, /fields\.querySelector\("input"\)\?\.focus\(\)/);
 });
