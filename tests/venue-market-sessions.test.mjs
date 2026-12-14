@@ -14,10 +14,10 @@ test("unsupported venue labels and dates beyond verified coverage remain unknown
   assert.equal(broadMarketLabel.status, "unknown");
   assert.equal(broadMarketLabel.reason, "unsupported-venue");
   assert.equal(broadMarketLabel.calendarId, null);
-  const beyondCoverage = evaluateVenueMarketSession("XNAS", at("2027-01-04T15:00:00.000Z"));
+  const beyondCoverage = evaluateVenueMarketSession("XNAS", at("2028-01-04T15:00:00.000Z"));
   assert.equal(beyondCoverage.status, "unknown");
   assert.equal(beyondCoverage.reason, "outside-effective-dates");
-  assert.equal(beyondCoverage.calendarId, "nasdaq-stock-market-us-2026-overnight-launch");
+  assert.equal(beyondCoverage.calendarId, "nasdaq-stock-market-us-verified-2026-2027");
 });
 
 test("the 2026 venue holiday and early-close fixtures match the cited calendars", () => {
@@ -25,12 +25,102 @@ test("the 2026 venue holiday and early-close fixtures match the cited calendars"
   const xnas = getVenueMarketSessionCalendar("XNAS", at("2026-12-24T17:00:00.000Z"));
   assert.ok(arcx);
   assert.ok(xnas);
-  assert.deepEqual(Object.keys(arcx.holidays), ["2026-12-25"]);
-  assert.deepEqual(Object.keys(arcx.earlyCloses), ["2026-12-24"]);
-  assert.deepEqual(Object.keys(xnas.holidays), ["2026-12-25"]);
-  assert.deepEqual(Object.keys(xnas.earlyCloses), ["2026-12-24"]);
+  assert.deepEqual(Object.keys(arcx.holidays).filter(date => date.startsWith("2026-")), ["2026-12-25"]);
+  assert.deepEqual(Object.keys(arcx.earlyCloses).filter(date => date.startsWith("2026-")), ["2026-12-24"]);
+  assert.deepEqual(Object.keys(xnas.holidays).filter(date => date.startsWith("2026-")), ["2026-12-25"]);
+  assert.deepEqual(Object.keys(xnas.earlyCloses).filter(date => date.startsWith("2026-")), ["2026-12-24"]);
   assert.equal(arcx.effectiveFrom, "2026-12-06");
   assert.equal(xnas.effectiveFrom, "2026-12-06");
+});
+
+test("2027 holiday dates and early closes are sourced separately for Arca and Nasdaq", () => {
+  const arcx = getVenueMarketSessionCalendar("ARCX");
+  const xnas = getVenueMarketSessionCalendar("XNAS");
+  assert.ok(arcx);
+  assert.ok(xnas);
+  const expectedHolidays = [
+    "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31",
+    "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24",
+  ];
+  assert.deepEqual(Object.keys(arcx.holidays).filter(date => date.startsWith("2027-")), expectedHolidays);
+  assert.deepEqual(Object.keys(xnas.holidays).filter(date => date.startsWith("2027-")), expectedHolidays);
+  assert.deepEqual(Object.keys(arcx.earlyCloses), ["2026-12-24", "2027-11-26"]);
+  assert.deepEqual(Object.keys(xnas.earlyCloses), ["2026-12-24", "2027-11-26"]);
+  assert.equal(arcx.effectiveThrough, "2027-12-31");
+  assert.equal(xnas.effectiveThrough, "2027-12-31");
+  assert.ok(xnas.sourceUrls.includes("https://www.nasdaq.com/docs/2027-trading-calendar"));
+});
+
+test("the verified 2026-to-2027 boundary handles New Year's Eve and New Year's Day per venue", () => {
+  const arcaNewYearsEveLate = evaluateVenueMarketSession("ARCX", at("2027-01-01T00:00:00.000Z"));
+  const nasdaqNewYearsEveLate = evaluateVenueMarketSession("XNAS", at("2027-01-01T00:00:00.000Z"));
+  const arcaHolidayOvernight = evaluateVenueMarketSession("ARCX", at("2027-01-01T02:00:00.000Z"));
+  const nasdaqHolidayOvernight = evaluateVenueMarketSession("XNAS", at("2027-01-01T02:00:00.000Z"));
+  const arcaHolidayCore = evaluateVenueMarketSession("ARCX", at("2027-01-01T14:30:00.000Z"));
+  const nasdaqHolidayCore = evaluateVenueMarketSession("XNAS", at("2027-01-01T14:30:00.000Z"));
+  const arcaFirstResume = evaluateVenueMarketSession("ARCX", at("2027-01-04T02:00:00.000Z"));
+  const nasdaqFirstResume = evaluateVenueMarketSession("XNAS", at("2027-01-04T02:00:00.000Z"));
+  const arca2028Boundary = evaluateVenueMarketSession("ARCX", at("2028-01-01T14:30:00.000Z"));
+  const nasdaq2028Boundary = evaluateVenueMarketSession("XNAS", at("2028-01-01T14:30:00.000Z"));
+
+  assert.equal(arcaNewYearsEveLate.session?.id, "late");
+  assert.equal(nasdaqNewYearsEveLate.status, "unknown");
+  assert.equal(nasdaqNewYearsEveLate.reason, "hours-unverified");
+  assert.equal(arcaHolidayOvernight.status, "closed");
+  assert.equal(nasdaqHolidayOvernight.status, "unknown");
+  assert.equal(nasdaqHolidayOvernight.reason, "hours-unverified");
+  assert.equal(arcaHolidayCore.status, "closed");
+  assert.equal(nasdaqHolidayCore.status, "closed");
+  assert.equal(arcaFirstResume.session?.kind, "overnight");
+  assert.equal(nasdaqFirstResume.session?.kind, "overnight");
+  assert.equal(arca2028Boundary.status, "unknown");
+  assert.equal(arca2028Boundary.reason, "outside-effective-dates");
+  assert.equal(nasdaq2028Boundary.status, "unknown");
+  assert.equal(nasdaq2028Boundary.reason, "outside-effective-dates");
+});
+
+test("2027 holiday and early-close windows preserve Arca hours and fail closed for Nasdaq extras", () => {
+  const arcaGoodFridayCore = evaluateVenueMarketSession("ARCX", at("2027-03-26T14:30:00.000Z"));
+  const nasdaqGoodFridayCore = evaluateVenueMarketSession("XNAS", at("2027-03-26T14:30:00.000Z"));
+  const arcaThanksgivingLate = evaluateVenueMarketSession("ARCX", at("2027-11-26T18:30:00.000Z"));
+  const arcaThanksgivingAfterLate = evaluateVenueMarketSession("ARCX", at("2027-11-26T22:00:00.000Z"));
+  const nasdaqThanksgivingLate = evaluateVenueMarketSession("XNAS", at("2027-11-26T18:30:00.000Z"));
+  const nasdaqChristmasEveAfterClose = evaluateVenueMarketSession("XNAS", at("2027-12-24T22:00:00.000Z"));
+  const arcaChristmasEveLate = evaluateVenueMarketSession("ARCX", at("2027-12-24T00:00:00.000Z"));
+  const nasdaqChristmasEveLate = evaluateVenueMarketSession("XNAS", at("2027-12-24T00:00:00.000Z"));
+  const arcaEveOvernight = evaluateVenueMarketSession("ARCX", at("2027-12-24T02:00:00.000Z"));
+  const nasdaqEveOvernight = evaluateVenueMarketSession("XNAS", at("2027-12-24T02:00:00.000Z"));
+  const nasdaqHolidayNight = evaluateVenueMarketSession("XNAS", at("2027-12-25T02:00:00.000Z"));
+  assert.equal(arcaGoodFridayCore.status, "closed");
+  assert.equal(nasdaqGoodFridayCore.status, "closed");
+  assert.equal(arcaThanksgivingLate.session?.id, "late");
+  assert.equal(arcaThanksgivingAfterLate.status, "closed");
+  assert.equal(nasdaqThanksgivingLate.status, "unknown");
+  assert.equal(nasdaqChristmasEveAfterClose.status, "unknown");
+  assert.equal(arcaChristmasEveLate.session?.id, "late");
+  assert.equal(nasdaqChristmasEveLate.status, "unknown");
+  assert.equal(arcaEveOvernight.status, "closed");
+  assert.equal(nasdaqEveOvernight.status, "unknown");
+  assert.equal(nasdaqHolidayNight.status, "unknown");
+});
+
+test("2027 daylight-saving changes keep each venue's local session wall time", () => {
+  const springXnasOpen = evaluateVenueMarketSession("XNAS", at("2027-03-15T13:30:00.000Z"));
+  const autumnXnasOpen = evaluateVenueMarketSession("XNAS", at("2027-11-08T14:30:00.000Z"));
+  const springArcaOpen = evaluateVenueMarketSession("ARCX", at("2027-03-15T13:30:00.000Z"));
+  const autumnArcaOpen = evaluateVenueMarketSession("ARCX", at("2027-11-08T14:30:00.000Z"));
+  const springBeforeXnasOpen = evaluateVenueMarketSession("XNAS", at("2027-03-15T13:29:00.000Z"));
+  const autumnBeforeXnasOpen = evaluateVenueMarketSession("XNAS", at("2027-11-08T14:29:00.000Z"));
+  assert.equal(springXnasOpen.session?.id, "us-trading");
+  assert.equal(autumnXnasOpen.session?.id, "us-trading");
+  assert.equal(springBeforeXnasOpen.session?.id, "global-overnight");
+  assert.equal(autumnBeforeXnasOpen.session?.id, "global-overnight");
+  assert.equal(springArcaOpen.session?.id, "core");
+  assert.equal(autumnArcaOpen.session?.id, "core");
+  assert.equal(springArcaOpen.session?.startsOn, "2027-03-15");
+  assert.equal(autumnArcaOpen.session?.startsOn, "2027-11-08");
+  assert.equal(springXnasOpen.timeZone, "America/New_York");
+  assert.equal(autumnXnasOpen.timeZone, "America/New_York");
 });
 
 test("the live Bitget Reality snapshot is retained as provider data, not assigned a venue calendar", async () => {
@@ -96,15 +186,15 @@ test("both expanded overnight schedules start on December 6 from their own venue
   const nasdaqFirstOvernight = evaluateVenueMarketSession("XNAS", at("2026-12-07T02:00:00.000Z"));
   assert.equal(beforeLaunch.status, "unknown");
   assert.equal(beforeLaunch.reason, "outside-effective-dates");
-  assert.equal(beforeLaunch.calendarId, "nyse-arca-equities-us-2026-overnight-launch");
+  assert.equal(beforeLaunch.calendarId, "nyse-arca-equities-us-verified-2026-2027");
   assert.equal(nasdaqBeforeLaunch.status, "unknown");
   assert.equal(nasdaqBeforeLaunch.reason, "outside-effective-dates");
-  assert.equal(nasdaqBeforeLaunch.calendarId, "nasdaq-stock-market-us-2026-overnight-launch");
+  assert.equal(nasdaqBeforeLaunch.calendarId, "nasdaq-stock-market-us-verified-2026-2027");
   assert.equal(firstOvernight.status, "open");
-  assert.equal(firstOvernight.calendarId, "nyse-arca-equities-us-2026-overnight-launch");
+  assert.equal(firstOvernight.calendarId, "nyse-arca-equities-us-verified-2026-2027");
   assert.equal(firstOvernight.session?.startsOn, "2026-12-06");
   assert.equal(nasdaqFirstOvernight.status, "open");
-  assert.equal(nasdaqFirstOvernight.calendarId, "nasdaq-stock-market-us-2026-overnight-launch");
+  assert.equal(nasdaqFirstOvernight.calendarId, "nasdaq-stock-market-us-verified-2026-2027");
   assert.equal(nasdaqFirstOvernight.session?.id, "global-overnight");
 });
 
