@@ -1,3 +1,4 @@
+import { MonitorRetry, ResearchIndex } from "@/app/ui/research-index";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -33,7 +34,8 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
   const { data: runs } = runIds.length ? await supabase.from("research_runs").select("id,question,summary,created_at,completed_at").eq("user_id", user.id).in("id", runIds) : { data: [] as Array<Record<string, unknown>> };
   const notice = params.notice;
   return <div className="content-wrap inner-page monitor-page">
+    <ResearchIndex current="/monitor" />
     <header className="monitor-page-head"><h1>Research Monitor</h1><Link className="monitor-head-link" href="/flow">New research <span>↗</span></Link></header>
-    {monitorError || archivedError || revisionError || observationError ? <section className="monitor-system-note" role="alert"><b>Your research memory is temporarily unavailable.</b><span>Reload in a moment. Your saved work has not been changed.</span></section> : <ResearchMonitor monitors={[...(monitors ?? []), ...(archivedMonitors ?? [])]} revisions={revisions ?? []} observations={observations ?? []} runs={(runs ?? []) as never[]} notice={notice ?? ""} archivedPage={archivedPage} archivedPageCount={archivedPageCount} />}
+    {monitorError || archivedError || revisionError || observationError ? <section className="monitor-system-note" role="alert"><b>Your research memory is temporarily unavailable.</b><span>Reload in a moment. Your saved work has not been changed.</span><MonitorRetry /></section> : <ResearchMonitor monitors={[...(monitors ?? []), ...(archivedMonitors ?? [])]} revisions={revisions ?? []} observations={observations ?? []} runs={(runs ?? []) as never[]} notice={notice ?? ""} archivedPage={archivedPage} archivedPageCount={archivedPageCount} />}
   </div>;
 }
