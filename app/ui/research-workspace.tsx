@@ -1,5 +1,7 @@
 "use client";
 
+import ResearchBeacon from "./research-beacon";
+
 import "./research-desk.css";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -264,8 +266,18 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
       <section className="question-desk" id="research" aria-labelledby="research-title">
 
         <div>
-          <div className="desk-mark"><TidelightAnimatedMark /> {copy("Research desk", "研究工作台")} <small>{mode === "mini" ? "SIMPLE" : "SOURCE-BOUNDED"}</small></div>
+          {mode === "mini" ? <>
+          <div className="desk-mark"><TidelightAnimatedMark /> {copy("Research desk", "研究工作台")} <small>SIMPLE</small></div>
           <h1 id="research-title">{copy("What do you want to understand?", "你想了解什么？")}</h1>
+
+          </> : <header className="pro-mast">
+            <div>
+              <div className="pro-folio">{copy("Pro / Research desk", "专业版 / 研究工作台")}</div>
+              <h1 id="research-title">{copy("What’s behind", "是什么在推动")}<br />{copy("the move?", "市场变化？")}</h1>
+              <p>{copy("Bring your own sources or let Tide find them. Check the quotes, affected instruments and gaps in the evidence.", "提供自己的来源，或让 Tide 查找。核对引文、受影响的标的和证据缺口。")}</p>
+            </div>
+            <ResearchBeacon />
+          </header>}
 
           {mode === "mini" ? <label className="mini-company-select">COMPANY<select aria-label="Choose a company" value={company} onChange={(event) => { setCompany(event.target.value as ResearchTicker); setError(""); }}><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="MSFT">Microsoft · MSFT</option><option value="AMZN">Amazon · AMZN</option><option value="AAPL">Apple · AAPL</option></select></label> : null}
           <form className="desk-composer" onSubmit={(event) => { event.preventDefault(); openBrief(); }}>
@@ -285,7 +297,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
               autoComplete="off" />
             {question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { handoff?.clear(); setQuestion(""); setError(""); }}>×</button> : null}
             <small>{question.length} / {questionMaxLength}</small>
-            <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : !question.trim() ? translate("Enter a research question") : mode === "mini" ? translate("Choose a source to read") : translate("Analyze")}</span><b>↗</b></button>
+            <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : !question.trim() ? translate("Enter a research question") : mode === "mini" ? translate("Choose a source to read") : translate("Analyze")}{mode !== "mini" && question.trim() ? copy(" with my sources", "我的来源") : null}</span><b>↗</b></button>
           </form>
           {mode !== "mini" ? <Link className="full-research-cta" href="/flow" onNavigate={event => {
             event.preventDefault();
