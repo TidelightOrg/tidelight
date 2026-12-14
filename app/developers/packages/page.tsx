@@ -1,3 +1,4 @@
+import { IntegrationStudio } from "../integration-studio";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { PlatformNav } from "../platform-nav";
@@ -41,6 +42,7 @@ export default function DeveloperPackagesPage() {
     <header className={`tic-packages-hero ${styles.hero}`}>
       <div><p className="tic-eyebrow"><span className="tic-status-dot"/> OFFICIAL DEVELOPER PACKAGES</p><h1>Tidelight packages</h1><p>TypeScript, React, Python, MCP, and CLI packages. Versions are refreshed from npm and PyPI.</p>
         <div className="tic-package-hero-actions"><Link className="tic-button tic-primary" href="#package-directory-title">Browse packages <span aria-hidden="true">↓</span></Link><Link className="tic-button" href="https://package.tidelight.app/dashboard">Open package dashboard <span aria-hidden="true">→</span></Link></div>
+        <IntegrationStudio />
       </div>
       <nav className={styles.quickstarts} aria-labelledby="package-quickstarts-title">
         <h2 id="package-quickstarts-title">Package quickstarts</h2>

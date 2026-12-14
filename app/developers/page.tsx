@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import { IntegrationStudio } from "./integration-studio";
 import type { Metadata } from "next";
 import { TidelightSignatureFooter } from "@/app/ui/tidelight-signature-footer";
 import { PlatformNav } from "./platform-nav";
@@ -29,18 +29,12 @@ export default function DevelopersPage() {
     <section className="tic-premium-hero">
       <div className="tic-hero-copy">
         <p className="tic-eyebrow"><span className="tic-status-dot"/> TIDELIGHT DEVELOPER PLATFORM</p>
-        <h1>Intelligence,<br/><em>ready to build on.</em></h1>
-        <p className="tic-hero-description">Bring Tidelight’s source-aware market and research capabilities into your products, services, and AI workflows.</p>
+        <h1>Build with Tidelight data</h1>
+        <p className="tic-hero-description">Choose your integration, install the package and follow its quickstart. Keep API keys in trusted server code.</p>
         <div className="tic-actions"><Link className="tic-button tic-primary" href="https://tidelight.app/developers/console">Start building <span aria-hidden="true">→</span></Link><Link className="tic-button tic-secondary" href="https://dev.tidelight.app">Explore the docs <span aria-hidden="true">↗</span></Link></div>
         <div className="tic-hero-assurances"><span><i>01</i> Evidence stays attached</span><span><i>02</i> Access stays scoped</span><span><i>03</i> Your account stays in control</span></div>
       </div>
-      <figure className="tic-hero-art tic-motion-hero">
-        <picture className="tic-motion-picture">
-          <source media="(max-width: 520px)" srcSet="/tic-motion-mobile.svg" />
-          <Image src="/tic-motion-visual.svg" alt="Conceptual workflow illustration: a research signal gains source context before reaching scoped API and MCP access. This is not a live request." width={1000} height={540} priority sizes="(max-width: 760px) 100vw, 48vw" />
-        </picture>
-        <figcaption>CONCEPTUAL WORKFLOW · NOT LIVE REQUEST ACTIVITY</figcaption>
-      </figure>
+      <IntegrationStudio />
     </section>
 
     <section className="tic-platform-strip" aria-label="Platform services">
