@@ -21,7 +21,8 @@ test("Simple view keeps an advanced destination in context and offers a translat
   assert.ok(switcher.includes('aria-label={translate("Simple workspace view")}'));
   assert.ok(switcher.includes('aria-label={translate("Full workspace view")}'));
   assert.ok(switcher.includes('resolveExperienceMode(window.localStorage.getItem("tidelight-experience"))'), "Saved experience values must remain compatible");
-  assert.ok(research.includes('mode === "mini" ? "SIMPLE" : "SOURCE-BOUNDED"'));
+  assert.match(research, /mode === "mini" \? <>\s*<div className="desk-mark">.*<small>SIMPLE<\/small>[\s\S]*?<\/> : <header className="pro-mast">/);
+  assert.ok(research.includes('copy("Pro / Research desk", "专业版 / 研究工作台")'));
   assert.ok(shell.includes('{ href: "/flow", label: "Market research", icon: "flow", technical: true }'));
   assert.ok(shell.includes('mode === "mini" && item.href === "/flow" ? { ...item, href: "/research", label: "Ask a question", technical: false }'));
   assert.ok(shell.includes('mode === "mini" && item.href === "/flow" ? "/research" : item.href'));

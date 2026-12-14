@@ -1,0 +1,70 @@
+.research-beacon {
+  --beam: #ffca73;
+  width: 100%;
+  display: block;
+  color: var(--mint);
+  mask-image: linear-gradient(90deg, transparent, black 13% 92%, transparent);
+}
+:root[data-theme="white"] .research-beacon { --beam: #b06108 }
+.question-desk:has(.pro-mast) { max-width: 960px; margin-block: clamp(24px, 5vh, 64px) }
+.pro-mast {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  align-items: center;
+  gap: 24px;
+  border-top: 1px solid var(--line);
+  padding-block: 22px 10px;
+}
+.pro-folio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 12px/1.5 var(--mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--mint);
+}
+.pro-folio::before { content: ""; width: 32px; border-top: 4px double }
+.question-desk .pro-mast h1, .agent-flow-page .pro-discovery:not(.flow-hero-active) h1 {
+  font: 500 clamp(40px, 5vw, 70px)/.99 Georgia, serif;
+  letter-spacing: -.05em;
+  margin: 20px 0 16px;
+  color: var(--text);
+}
+.pro-mast p { max-width: 47ch; font: 15px/1.55 var(--font); color: var(--muted); margin: 0 }
+.pro-mast + .desk-composer { border-top: 2px solid var(--mint); grid-template-columns: minmax(0,1fr) auto }
+.pro-mast + .desk-composer > textarea { font-size: 19px; min-height: 100px }
+.pro-mast + .desk-composer + .full-research-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: color-mix(in srgb,var(--mint) 8%,var(--panel));
+  color: var(--mint);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  text-decoration: none;
+}
+.pro-mast + .desk-composer + .full-research-cta:is(:hover,:focus-visible) { border-color: currentColor }
+.agent-flow-page .pro-discovery:not(.flow-hero-active) { background: var(--panel); border-top: 2px solid var(--mint) }
+.pro-discovery.flow-hero-active .research-beacon { display: none }
+@media (max-width: 800px) {
+  .pro-discovery .research-beacon { display: none }
+  .pro-mast { display: block; position: relative; padding-top: 14px }
+  .pro-mast .research-beacon { position: absolute; right: 0; top: 52px; width: 38% }
+  .question-desk .pro-mast h1 { font-size: clamp(26px, 7.9vw, 46px); line-height: 1.08 }
+  .pro-mast p { font-size: 14px }
+}
+@media (max-width: 520px) {
+  .pro-mast + .desk-composer { grid-template-columns: minmax(0,1fr) }
+  .pro-mast + .desk-composer > textarea { font-size: 16px }
+}
+.agent-flow-page:has(.pro-discovery) .flow-work-thread .flow-stage-meta,
+.agent-flow-page:has(.pro-discovery) .flow-work-thread .flow-stage-meta time { font-size: 12px }
+.agent-flow-page:has(.pro-discovery) .flow-work-thread .flow-stage-detail { font-size: 14px }
+.pro-discovery ~ .flow-results .flow-gates {
+  border-inline-start: 3px solid var(--amber);
+  padding-inline-start: 14px;
+}
+.pro-discovery ~ .flow-results .flow-asset-card h3 { font: 500 24px/1.2 Georgia, serif }
