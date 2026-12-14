@@ -232,7 +232,8 @@ function snapshotIsValid(snapshot: MarketInstrumentSnapshot): boolean {
     && (snapshot.providerTimestamp === null || timestampMs(snapshot.providerTimestamp) !== null)
     && SNAPSHOT_OUTCOMES.has(snapshot.outcome)
     && Number.isSafeInteger(snapshot.staleAfterMs) && snapshot.staleAfterMs > 0
-    && Array.isArray(snapshot.instruments);
+    && Array.isArray(snapshot.instruments)
+    && (snapshot.outcome !== "empty" || snapshot.instruments.length === 0);
 }
 
 function evaluateFreshness(snapshot: MarketInstrumentSnapshot, nowMs: number): {
@@ -285,8 +286,10 @@ function evaluateFreshness(snapshot: MarketInstrumentSnapshot, nowMs: number): {
 function statusFor(instrument: MarketInstrumentDescriptorV1, options: MarketInstrumentRegistryOptions): "active" | "inactive" | "unknown" {
   const venueStatus = instrument.venueStatus?.trim().toLowerCase();
   if (!venueStatus) return "unknown";
-  if (options.activeStatuses.some(status => status.trim().toLowerCase() === venueStatus)) return "active";
-  if (options.inactiveStatuses.some(status => status.trim().toLowerCase() === venueStatus)) return "inactive";
+  const active = options.activeStatuses.some(status => status.trim().toLowerCase() === venueStatus);
+  const inactive = options.inactiveStatuses.some(status => status.trim().toLowerCase() === venueStatus);
+  if (active && !inactive) return "active";
+  if (inactive && !active) return "inactive";
   return "unknown";
 }
 
@@ -377,6 +380,7 @@ export function applyMarketInstrumentSnapshot(
   audit.invalidCount = deduped.invalidCount;
   audit.duplicateCount = deduped.duplicates.reduce((sum, duplicate) => sum + duplicate.count - 1, 0);
   audit.conflictCount = deduped.conflicts.length;
+  const canUseRows = freshness.canUseRows;
 
   for (const duplicate of deduped.duplicates) {
     changes.push(change(snapshot, "duplicate_identity_merged", duplicate.instrumentId, null, null, `${duplicate.count} identical product identities were merged with provenance retained.`));
@@ -384,15 +388,14 @@ export function applyMarketInstrumentSnapshot(
   for (const conflict of deduped.conflicts) {
     changes.push(change(snapshot, "identity_conflict", conflict.instrumentId, entries[conflict.instrumentId]?.listingStatus ?? null, "unknown", conflict.reason));
     const prior = entries[conflict.instrumentId];
-    if (prior) entries[conflict.instrumentId] = unknownEntry(prior, snapshot, freshness.freshness, freshness.providerFreshness, "identity_conflict");
+    if (prior && canUseRows) entries[conflict.instrumentId] = unknownEntry(prior, snapshot, freshness.freshness, freshness.providerFreshness, "identity_conflict");
   }
   if (deduped.invalidCount > 0) {
     changes.push(change(snapshot, "invalid_instrument_ignored", null, null, null, `${deduped.invalidCount} invalid descriptor(s) were ignored.`));
   }
 
   const conflictIds = new Set(deduped.conflicts.map(conflict => conflict.instrumentId));
-  const observedIds = new Set([...deduped.instruments.map(instrument => instrument.id), ...conflictIds]);
-  const canUseRows = freshness.canUseRows;
+  const observedIds = new Set(canUseRows ? [...deduped.instruments.map(instrument => instrument.id), ...conflictIds] : []);
   const canVerifyAbsence = freshness.canVerifyAbsence && freshness.freshness === "fresh" && deduped.invalidCount === 0;
 
   if (canUseRows) {

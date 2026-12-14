@@ -81,9 +81,9 @@ export const marketInstrumentRegistryFixtures = {
   incomplete: {
     empty: syntheticSnapshot({ snapshotId: "empty", outcome: "complete", instruments: [] }),
     partial: syntheticSnapshot({ snapshotId: "partial", outcome: "partial", instruments: [] }),
-    stale: syntheticSnapshot({ snapshotId: "stale", outcome: "stale", instruments: [] }),
-    rateLimited: syntheticSnapshot({ snapshotId: "rate-limited", outcome: "rate_limited", instruments: [] }),
-    unavailable: syntheticSnapshot({ snapshotId: "unavailable", outcome: "unavailable", instruments: [] }),
+    stale: syntheticSnapshot({ snapshotId: "stale", outcome: "stale", instruments: [syntheticInstrument()] }),
+    rateLimited: syntheticSnapshot({ snapshotId: "rate-limited", outcome: "rate_limited", instruments: [syntheticInstrument()] }),
+    unavailable: syntheticSnapshot({ snapshotId: "unavailable", outcome: "unavailable", instruments: [syntheticInstrument()] }),
   },
   duplicateIdentity: [
     syntheticInstrument(),

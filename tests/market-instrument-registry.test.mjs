@@ -169,3 +169,15 @@ test("invalid calendar dates do not verify registry rows", () => {
   assert.equal(Object.keys(result.entries).length, 0);
   assert.equal(result.changes[0].type, "invalid_snapshot");
 });
+
+test("contradictory snapshot outcomes and overlapping provider statuses remain unknown", () => {
+  const invalidEmpty = syntheticSnapshot({ outcome: "empty", instruments: [syntheticInstrument()] });
+  const rejected = apply({}, invalidEmpty);
+  assert.equal(rejected.audit.freshness, "unknown");
+  assert.equal(rejected.entries[instrumentId], undefined);
+  assert.equal(rejected.changes[0].type, "invalid_snapshot");
+
+  const overlapping = apply({}, syntheticSnapshot(), { activeStatuses: ["online"], inactiveStatuses: ["online"] });
+  assert.equal(overlapping.entries[instrumentId].listingStatus, "unknown");
+  assert.equal(overlapping.entries[instrumentId].verificationStatus, "unknown");
+});
