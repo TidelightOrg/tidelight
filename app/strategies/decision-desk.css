@@ -106,3 +106,75 @@
   outline: 2px solid var(--desk-accent);
   outline-offset: -2px;
 }
+
+.strategy-page :is(#strategy-workbench-title, #strategy-method-title) {
+  scroll-margin-block-start: 110px;
+}
+
+.strategy-replay-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+  margin-block-start: 12px;
+}
+
+.strategy-replay-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text);
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+
+.strategy-replay-figure {
+  display: none;
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--desk-rule);
+  background: var(--panel);
+}
+
+.app-shell[data-experience="pro"] .strategy-page .strategy-replay-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(16px, 4vw, 48px);
+  padding-block: 20px;
+  border-top: 3px double var(--desk-accent);
+}
+
+.app-shell[data-experience="pro"] .strategy-page .strategy-replay-figure {
+  display: block;
+}
+
+.strategy-replay-figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.strategy-replay-grid { stroke: var(--desk-rule); }
+.strategy-replay-wave { stroke: var(--desk-accent); stroke-width: 2; }
+.strategy-replay-holdout { fill: color-mix(in srgb, var(--desk-accent) 12%, transparent); }
+.strategy-replay-divider { stroke: var(--desk-accent); stroke-dasharray: 3 3; }
+.strategy-replay-future { stroke-dasharray: 4 3; }
+
+.strategy-replay-figure figcaption {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 6px;
+  padding-inline: 6px;
+  color: var(--desk-label);
+  font: 600 12px/1.4 var(--font);
+}
+
+@media (max-width: 720px) {
+  .app-shell[data-experience="pro"] .strategy-page .strategy-replay-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
