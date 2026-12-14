@@ -144,3 +144,23 @@ test("missing feeds and malformed rates do not turn into zero or inferred covera
     status: "unavailable", reason: "invalid_observation",
   });
 });
+
+test("funding comparisons reject a settlement at or before evaluation", () => {
+  for (const offsetMs of [-500, 0, 1]) {
+    const settlementTimeMs = evaluatedAtMs + offsetMs;
+    const withSettlement = (observation) => ({
+      ...observation,
+      schedule: { ...observation.schedule, settlementTimeMs },
+    });
+    const result = assessFundingRateComparison({
+      left: withSettlement(compatiblePair.left),
+      right: withSettlement(compatiblePair.right),
+      evaluatedAtMs,
+    });
+    if (offsetMs <= 0) {
+      assert.deepEqual(result, { status: "unavailable", reason: "settlement_period_ended" });
+    } else {
+      assert.equal(result.status, "compatible");
+    }
+  }
+});
