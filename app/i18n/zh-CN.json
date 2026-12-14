@@ -1503,6 +1503,8 @@
   "Paste an excerpt and its original link.": "粘贴摘录及其原始链接。",
   "Paste an excerpt from the source (80–6,000 characters).": "粘贴源代码摘录（80–6,000 个字符）。",
   "Pause + duplicate lock": "暂停+重复锁定",
+  "Guest view": "访客视图",
+  "Sign in to run a check": "登录后运行检查",
   "Pause agent": "暂停代理",
   "Pause new entries": "暂停开仓",
   "Paused": "已暂停",

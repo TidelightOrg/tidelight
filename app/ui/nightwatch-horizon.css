@@ -1,0 +1,35 @@
+.nw-horizon {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) 42%;
+  align-items: center;
+  background: linear-gradient(115deg, #081e29, #124050);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+.nw-horizon > div { padding: clamp(18px, 3vw, 36px); }
+.nw-horizon div > span { color: #9cebd7; font: 600 12px/1.5 monospace; letter-spacing: .14em; text-transform: uppercase; }
+header.nw-horizon h1 { margin: 10px 0; color: #f6fffd; font: 600 clamp(28px, 4vw, 58px)/1.08 var(--display); letter-spacing: -.045em; }
+header.nw-horizon p { margin: 0; color: #c3dada; font-size: 15px; line-height: 1.55; max-width: 48ch; }
+.nw-horizon svg { width: 100%; align-self: end; }
+.nw-horizon nav { grid-column: 1/-1; display: grid; grid-template-columns: repeat(4,1fr); background: var(--line); gap: 1px; }
+.nw-horizon nav a { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; min-height: 48px; background: var(--panel); color: var(--text); font-size: 14px; font-weight: 600; }
+.nw-horizon nav a:hover { background: var(--panel-2); text-decoration: underline; }
+.nw-horizon nav a:focus-visible { outline: 3px solid currentColor; outline-offset: -5px; }
+.nightwatch-page section[id^="nw-"] { scroll-margin-top: 110px; }
+.nightwatch-page section[id^="nw-"]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.nw-horizon.nw-mini { margin: 0; }
+@media (max-width: 880px) {
+  .nw-horizon { grid-template-columns: 1fr; }
+  .nw-horizon svg { max-width: 340px; justify-self: end; }
+  .nw-horizon nav { grid-template-columns: repeat(2,1fr); }
+  .nw-horizon nav a { padding: 10px; font-size: 13px; }
+}
+@media (max-width: 480px) {
+  header.nw-mini h1 { font-size: 24px; }
+  .nw-horizon > div { padding: 16px; }
+}
+section .nw-horizon.nw-mini + div button { color: white; background: #11624e; }
+section .nw-horizon.nw-mini + div button:hover { background: #0a493d; }

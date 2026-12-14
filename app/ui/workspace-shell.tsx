@@ -1,5 +1,6 @@
 "use client";
 
+import NightwatchHorizon from "./nightwatch-horizon";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -186,7 +187,7 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
         </header>
         <div className="route-content" id="workspace-content" tabIndex={-1}>
           {proOnlyDestination ? <section className={styles.modeGate} aria-labelledby="mode-gate-title">
-            <h1 id="mode-gate-title">{translate("This workspace needs the full view.")}</h1>
+            {pathname === "/nightwatch" ? <NightwatchHorizon mini /> : <h1 id="mode-gate-title">{translate("This workspace needs the full view.")}</h1>}
             <div className={styles.modeGateActions}>
               <button type="button" onClick={() => setExperienceMode("pro")}>{translate("Switch to full view and continue")} <span aria-hidden="true">→</span></button>
               <Link href="/overview">{translate("Back to overview")}</Link>
