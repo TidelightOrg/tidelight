@@ -178,8 +178,9 @@ function isIsoTimestamp(value: unknown): value is string {
 function isValidSource(value: unknown): value is CorporateActionSource {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const candidate = value as Partial<CorporateActionSource>;
+  if (typeof candidate.url !== "string" || candidate.url.trim().length === 0) return false;
   let parsedUrl: URL;
-  try { parsedUrl = new URL(String(candidate.url)); } catch { return false; }
+  try { parsedUrl = new URL(candidate.url); } catch { return false; }
   return parsedUrl.protocol === "https:"
     && typeof candidate.organization === "string" && candidate.organization.trim().length > 0
     && (candidate.recordId === null || (typeof candidate.recordId === "string" && candidate.recordId.trim().length > 0))
@@ -194,8 +195,9 @@ function isValidIdentityEvidence(value: unknown, assetId: string | null): value 
     const candidate = item as Partial<ContractIdentityEvidence>;
     const source = candidate.source;
     if (!source || typeof source !== "object") return false;
+    if (typeof source.url !== "string" || source.url.trim().length === 0) return false;
     let parsedUrl: URL;
-    try { parsedUrl = new URL(String(source.url)); } catch { return false; }
+    try { parsedUrl = new URL(source.url); } catch { return false; }
     return parsedUrl.protocol === "https:"
       && typeof source.organization === "string" && source.organization.trim().length > 0
       && (source.recordId === null || (typeof source.recordId === "string" && source.recordId.trim().length > 0))

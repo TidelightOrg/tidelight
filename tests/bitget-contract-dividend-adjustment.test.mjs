@@ -200,3 +200,40 @@ test("a distinct source claim is required for an observation and processing is n
   };
   assert.equal(evaluateContractDividendAdjustmentNotices([retrievedTooEarly], Date.parse("2026-12-12T01:07:00.000Z")).status, "observation_unverified");
 });
+
+test("Bitget observation and unknown-identity provenance URLs reject array coercion", () => {
+  const observed = notice();
+  observed.observation = {
+    noticeId: observed.noticeId,
+    kind: "processing_started",
+    sourceClaim: "processing_started",
+    observedAt: "2026-12-12T01:03:00.000Z",
+    source: {
+      organization: "Bitget",
+      url: ["https://www.bitget.com/support/articles/synthetic-processing-observation-fixture"],
+      recordId: "synthetic-processing-observation-fixture",
+      publishedAt: null,
+      retrievedAt: "2026-12-12T01:05:00.000Z",
+      contentSha256: "b".repeat(64),
+    },
+  };
+  assert.equal(evaluateContractDividendAdjustmentNotices([observed], Date.parse("2026-12-12T01:05:00.000Z")).status, "observation_unverified");
+
+  const unknownIdentity = notice();
+  unknownIdentity.contract.underlyingAssetId = null;
+  unknownIdentity.contract.identityEvidence = [{
+    source: {
+      organization: "Synthetic identity fixture",
+      url: ["https://example.test/issuer/identity"],
+      recordId: "synthetic-identity-record",
+      publishedAt: null,
+      retrievedAt: null,
+      providerTimestamp: null,
+      requestTimeMs: null,
+      contentSha256: null,
+      digestRepresentation: "not_captured",
+    },
+    matchedClaims: ["ticker=unresolved"],
+  }];
+  assert.equal(evaluateContractDividendAdjustmentNotices([unknownIdentity], startMs - 1).status, "invalid_notice");
+});
