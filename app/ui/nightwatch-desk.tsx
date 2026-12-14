@@ -1,5 +1,6 @@
 "use client";
 
+import NightwatchHorizon from "./nightwatch-horizon";
 import Image from "next/image";
 import Link from "next/link";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
@@ -274,14 +275,10 @@ export default function NightwatchDesk({ signedIn, assets, initialRuns, initialO
 
   return <div className="content-wrap inner-page nightwatch-page">
     {mfaRequired ? <MfaChallenge onVerified={() => { setMfaRequired(false); setNotice("Authenticator verified. Retry the control you were changing."); }} /> : null}
-    <header className="decision-heading">
-      <div className="eyebrow">NIGHTWATCH · PAPER MODE</div>
-      <h1>Nightwatch</h1>
-      <p>Review completed 4-hour candles, inspect each decision, and track simulated fills in a private ledger.</p>
-    </header>
+    <NightwatchHorizon />
 
-    <section className="nw-command-bar"><div className="nw-status-line"><span className={`nw-state-dot${isPaused ? " paused" : ""}`}/><div><b>{isPaused ? "Agent is paused" : "Paper agent is standing by"}</b><small>{signedIn ? "Private paper ledger" : "Sign in to create a paper account"}</small></div></div><div className="nw-command-actions"><button type="button" className="nw-secondary-button" onClick={() => void togglePause()} disabled={changing}>{changing ? "Updating…" : isPaused ? "Resume agent" : "Pause agent"}</button><Link href="/strategies" className="nw-inline-link">Strategy lab <span>↗</span></Link><Link href="/futures" className="nw-inline-link">Stock perpetual paper desk <span>↗</span></Link></div></section>
-    <section className="nw-preferences">
+    <section className="nw-command-bar"><div className="nw-status-line"><span className={`nw-state-dot${!signedIn || isPaused ? " paused" : ""}`}/><div><b>{!signedIn ? "Guest view" : isPaused ? "Agent is paused" : "Paper agent is standing by"}</b><small>{signedIn ? "Private paper ledger" : "Sign in to create a paper account"}</small></div></div><div className="nw-command-actions"><button type="button" className="nw-secondary-button" onClick={() => void togglePause()} disabled={changing}>{!signedIn ? "Sign in" : changing ? "Updating…" : isPaused ? "Resume agent" : "Pause agent"}</button><Link href="/strategies" className="nw-inline-link">Strategy lab <span>↗</span></Link><Link href="/futures" className="nw-inline-link">Stock perpetual paper desk <span>↗</span></Link></div></section>
+    <section id="nw-controls" tabIndex={-1} className="nw-preferences">
       <div className="nw-preferences-intro">
         <h2>Review controls</h2>
         <p>Select the playbook for manual checks. Schedules can use their own settings.</p>
@@ -305,26 +302,26 @@ export default function NightwatchDesk({ signedIn, assets, initialRuns, initialO
 
     {error ? <div className="strategy-error" role="alert">{error}</div> : null}{notice ? <div className="nw-notice" role="status"><span>✓</span>{notice}</div> : null}
 
-    <section className="nw-kpi-grid" aria-label="Paper portfolio summary">
+    {signedIn && <section className="nw-kpi-grid" aria-label="Paper portfolio summary">
       <article className="nw-kpi nw-kpi-primary"><span>PAPER EQUITY</span><b>{usd(equity)}</b><small>Cash + current tokenized equity marks</small><i><TidelightAnimatedMark /></i></article>
       <article className="nw-kpi"><span>AVAILABLE CASH</span><b>{usd(cashState)}</b><small>Paper capital · start {usd(10000)}</small><i>$</i></article>
       <article className="nw-kpi"><span>OPEN EXPOSURE</span><b>{usd(positionsValue)}</b><small>{positionsState.length} open {positionsState.length === 1 ? "position" : "positions"}</small><i>⌁</i></article>
       <article className="nw-kpi"><span>REALIZED TODAY</span><b className={realizedToday < 0 ? "nw-negative" : ""}>{usd(realizedToday)}</b><small>Daily stop at −$200 · UTC day</small><i>↗</i></article>
-    </section>
+    </section>}
 
     <div className="nw-main-grid">
-      <section className="nw-panel nw-market-panel">
+      <section id="nw-market" tabIndex={-1} className="nw-panel nw-market-panel">
         <div className="nw-panel-head"><div><span className="eyebrow small-eyebrow">BITGET REALITY</span><h2>Market review</h2></div><span className="nw-source-badge"><i/> 4H</span></div>
         <div className="nw-market-select-row"><AssetSearchPicker label="MONITOR A TOKENIZED EQUITY" assets={assets} value={symbol} onChange={(nextSymbol) => setSymbol(nextSymbol)} disabled={!assets.length}/>
           <div className="nw-current-price"><span>{selected?.ticker ?? "MARKET"}</span><b>{selected ? price(selected.lastPrice) : "—"}</b><small className={(marketChange ?? 0) >= 0 ? "positive" : "negative"}>{marketChange == null ? "change unavailable" : `${marketChange >= 0 ? "+" : ""}${(marketChange * 100).toFixed(2)}% today`}</small></div>
         </div>
         <div className="nw-chart-wrap"><div className="nw-chart-label"><span>COMPLETED CLOSES</span><span>LAST 90 · 4H</span></div><MarketCurve marks={history}/></div>
         <div className="nw-rules-strip"><div><span>ENTRY</span><b>Agent confidence ≥ 66%</b></div><div><span>EXIT</span><b>Sell only to close an open paper position</b></div><div><span>MARKET GATE</span><b>Reality token only · no live orders</b></div></div>
-        <button className="nw-run-button" type="button" onClick={() => void runCheck()} disabled={running || !assets.length}>{running ? <><span className="strategy-spinner"/> Reading Bitget candles…</> : <>Run completed-candle check <span>↗</span></>}</button>
+        <button className="nw-run-button" type="button" onClick={() => void runCheck()} disabled={running || !assets.length}>{!signedIn ? "Sign in to run a check" : running ? <><span className="strategy-spinner"/> Reading Bitget candles…</> : <>Run completed-candle check <span>↗</span></>}</button>
         <p className="nw-run-caption">Uses the last completed 4-hour bar. Re-running the same bar is idempotent.</p>
       </section>
 
-      <section className="nw-panel nw-risk-panel">
+      <section id="nw-risk" tabIndex={-1} className="nw-panel nw-risk-panel">
         <div className="nw-panel-head"><div><h2>Risk controls</h2></div><div className="nw-shield">⌑</div></div>
         <details className="nw-risk-details"><summary className="nw-risk-summary"><div className="nw-risk-emblem"><span>✓</span></div><div><b>Five checks</b><small>Applied before every fill</small></div><span className="nw-risk-on">ACTIVE</span></summary>
           <ul className="nw-risk-list"><li><span>01</span><b>Asset eligibility</b><small>Verified Bitget Reality instrument</small><i>✓</i></li><li><span>02</span><b>Feed freshness</b><small>Completed candle less than 6 hours old</small><i>✓</i></li><li><span>03</span><b>Position sizing</b><small>Maximum $500 per entry · long only</small><i>✓</i></li><li><span>04</span><b>Daily circuit breaker</b><small>$200 realized loss or 5 fills per day</small><i>✓</i></li><li><span>05</span><b>Pause + duplicate lock</b><small>Owner control · one decision per candle</small><i>✓</i></li></ul>
@@ -351,7 +348,7 @@ export default function NightwatchDesk({ signedIn, assets, initialRuns, initialO
       </> : <div className="nw-empty-activity"><span>!</span><div><b>No alerts yet.</b><small>Signal and paper-fill alerts will appear here after a completed-candle check.</small></div></div>}
     </section>
 
-    <section className="nw-panel nw-activity-panel">
+    <section id="nw-history" tabIndex={-1} className="nw-panel nw-activity-panel">
       <div className="nw-panel-head"><div><h2>Decision history</h2></div><div className="nw-audit-actions">{signedIn ? <button type="button" className="nw-export-button" onClick={exportPaperEvidence} disabled={!allRuns.length && !orders.length && !positionsState.length}>Export evidence ↓</button> : null}<div className="nw-tabs"><button type="button" aria-pressed={view === "decisions"} className={view === "decisions" ? "active" : ""} onClick={() => setView("decisions")}>Decisions <span>{allRuns.length}</span></button><button type="button" aria-pressed={view === "orders"} className={view === "orders" ? "active" : ""} onClick={() => setView("orders")}>Paper fills <span>{orders.length}</span></button></div></div></div>
       {signedIn ? <div className="nw-decision-audit" aria-label="Recent agent decision review"><div><span>REVIEWED</span><b>{decisionAudit.total}</b></div><div><span>FILLED</span><b>{decisionAudit.actioned}</b></div><div><span>HELD</span><b>{decisionAudit.held}</b></div><div><span>BLOCKED</span><b>{decisionAudit.blocked}</b></div><div><span>AI UNAVAILABLE</span><b>{decisionAudit.unavailable}</b></div><small>Latest {runs.length} saved checks{localRun ? " + current check" : ""}.</small></div> : null}
       {view === "decisions" ? (allRuns.length ? <>
