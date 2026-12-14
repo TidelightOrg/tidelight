@@ -26,3 +26,50 @@
 .community-composer-actions,.community-message-compose-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}.community-draft-button,.community-draft-toggle,.community-draft-list button,.community-profile-post-actions button,.community-message-delete,.community-message-compose-actions>button{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);color:var(--text);font:500 11px var(--font);cursor:pointer}.community-draft-button:hover,.community-draft-toggle:hover,.community-draft-list button:hover,.community-profile-post-actions button:hover,.community-message-delete:hover,.community-message-compose-actions>button:hover{border-color:var(--mint);color:var(--mint)}.community-draft-button:disabled,.community-message-compose-actions button:disabled{opacity:.5;cursor:wait}.community-drafts{display:grid;gap:8px;margin-top:10px}.community-draft-toggle{justify-self:start;color:var(--mint)}.community-draft-list{display:grid;gap:6px}.community-draft-list article{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2)}.community-draft-list article>div{flex:1;min-width:0}.community-draft-list b,.community-draft-list small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.community-draft-list b{font:500 11px var(--font)}.community-draft-list small{margin-top:5px;color:var(--faint);font:9px var(--mono)}.community-profile-post-actions{display:flex;justify-content:flex-end;padding-top:8px;border-top:1px solid var(--line-soft)}.community-message-delete{min-height:27px;padding:0 9px;border-color:transparent;background:transparent;color:var(--faint);font-size:10px}.community-message-compose-actions{gap:7px}.community-message-compose-actions .community-primary{border-color:color-mix(in srgb,var(--mint) 50%,var(--mint-2));background:linear-gradient(125deg,var(--mint-2),var(--mint));color:#092018}
 @media(max-width:560px){.community-composer-foot{align-items:flex-start;flex-direction:column}.community-composer-foot>span{max-width:none}.community-composer-actions{width:100%;justify-content:space-between}.community-composer-actions>*{flex:1}.community-draft-list article{align-items:stretch;flex-wrap:wrap}.community-draft-list article>div{flex-basis:100%}.community-message-compose-actions{width:100%;justify-content:space-between}.community-message-compose-actions>*{flex:1}.community-chat-compose>div{align-items:flex-start;flex-direction:column}}
 .community-reply-actions{display:flex;align-items:center;gap:8px}.community-reply-actions>button:not(.community-comment-like){min-height:28px;padding:0 8px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--faint);font:10px var(--font);cursor:pointer}.community-reply-actions>button:not(.community-comment-like):hover{border-color:var(--line);color:var(--mint)}
+
+.community-reader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 18px;
+  margin-bottom: 20px;
+  padding: 8px 18px;
+  border-block: 1px solid var(--line);
+  background: var(--panel);
+}
+.community-reader a, .community-reading-state :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.community-reader a:first-child { font-weight: 650; }
+.community-reading-state {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: clamp(24px, 5vw, 60px) 16px;
+  background: linear-gradient(var(--comm-glow), transparent);
+  border-bottom: 1px solid var(--line);
+}
+.community-reading-state svg { width: 144px; color: var(--mint-2); }
+.community-reading-state :is(h3, p) { margin: 0; font: 550 19px/1.35 var(--display); }
+.community-reading-state button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0 18px; cursor: pointer; }
+#public-notes { scroll-margin-top: 110px; }
+.community-page :is(.community-reader a, #public-notes, .community-tabs button, .community-feed-search input, .community-reading-state a, .community-reading-state button):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .community-feed-search input { font-size: 16px; }
+}
+:root[data-theme="white"] .community-aside .community-profile-search button.community-primary {
+  background: #14634d;
+  color: white;
+}
