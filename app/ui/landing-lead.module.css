@@ -158,17 +158,6 @@
   font: 450 13px/1.4 var(--font);
 }
 
-.edition {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 22px;
-  color: var(--mint);
-  font: 600 12px var(--mono);
-  text-transform: uppercase;
-  letter-spacing: .12em;
-}
-.edition::before { content: ""; width: 38px; border-top: 4px double }
 .sourceList li { padding: 0 }
 .sourceList a {
   display: flex;
@@ -180,7 +169,7 @@
   font-size: 14px;
   text-underline-offset: 4px;
 }
-.sourceList a:focus-visible { outline: 2px solid #ffca73; outline-offset: 2px }
+.preview .sourceList a:focus-visible { outline: 2px solid #ffca73; outline-offset: 2px }
 .coast { --panel: #0d1b18; --mint: #b9f2da; width: min(100%, 320px); margin-inline: auto }
 .preview .coast svg { --beam: #ffca73 }
 @media (max-width: 560px) {

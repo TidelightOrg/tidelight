@@ -15,7 +15,6 @@ export function LandingLead() {
 
   return <section className={styles.lead} aria-labelledby="landing-title">
     <div className={styles.intro}>
-      <div className={styles.edition}>{language === "zh-CN" ? "市场研究" : "Market research"}</div>
       <h1 id="landing-title">{translate("Understand why")}<br /><span>{translate("the market moved.")}</span></h1>
       <p>{translate("Tidelight brings company news and market data together so you can see what changed, check the sources, and understand what is still uncertain.")}</p>
       <div className={styles.actions}>
