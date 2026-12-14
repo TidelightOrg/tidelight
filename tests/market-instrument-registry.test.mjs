@@ -215,6 +215,38 @@ test("future-dated snapshots cannot poison ordering clocks for later valid updat
   assert.equal(recovered.changes.some(item => item.type === "out_of_order_snapshot_ignored"), false);
 });
 
+test("future provider timestamps cannot poison ordering clocks with a valid observation time", () => {
+  const active = apply({}, fixtures.missingThenReappearing.initial).entries;
+  const futureProviderSnapshot = syntheticSnapshot({
+    snapshotId: "future-provider-timestamp",
+    observedAt: "2026-12-14T12:01:00.000Z",
+    providerTimestamp: "2027-12-14T12:01:00.000Z",
+    instruments: [syntheticInstrument({ venueStatus: "offline" })],
+  });
+  const future = applyMarketInstrumentSnapshot(active, futureProviderSnapshot, {
+    ...options,
+    nowMs: Date.parse("2026-12-14T12:01:00.000Z"),
+  });
+  assert.equal(future.entries[instrumentId].listingStatus, "unknown");
+  assert.equal(future.entries[instrumentId].reason, "invalid_provider_timestamp");
+  assert.equal(future.entries[instrumentId].observedAt, fixtures.missingThenReappearing.initial.observedAt);
+  assert.equal(future.entries[instrumentId].providerTimestamp, null);
+
+  const validInactive = syntheticSnapshot({
+    snapshotId: "valid-inactive-after-future-provider",
+    observedAt: "2026-12-14T12:02:00.000Z",
+    providerTimestamp: "2026-12-14T12:02:00.000Z",
+    instruments: [syntheticInstrument({ venueStatus: "offline" })],
+  });
+  const recovered = applyMarketInstrumentSnapshot(future.entries, validInactive, {
+    ...options,
+    nowMs: Date.parse(validInactive.observedAt),
+  });
+  assert.equal(recovered.entries[instrumentId].listingStatus, "inactive");
+  assert.ok(recovered.changes.some(item => item.type === "delisted" && item.instrumentId === instrumentId));
+  assert.equal(recovered.changes.some(item => item.type === "out_of_order_snapshot_ignored"), false);
+});
+
 test("snapshot omissions and outages stay within the source and declared product coverage", () => {
   const spot = syntheticInstrument({ venueProductId: "SPOT", nativeInstrumentId: "SAME-SYMBOL" });
   const perpetual = syntheticInstrument({ venueProductId: "PERPETUAL", nativeInstrumentId: "SAME-SYMBOL" });
