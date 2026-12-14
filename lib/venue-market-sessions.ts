@@ -98,6 +98,31 @@ const NASDAQ_HOLIDAY_ALERT_SOURCE = "https://www.nasdaq.com/holiday-trading-hour
 const NASDAQ_2027_CALENDAR_SOURCE = "https://www.nasdaq.com/docs/2027-trading-calendar";
 const NASDAQ_LAUNCH_SOURCE = "https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-77";
 
+export const VENUE_SESSION_SOURCE_RECORDS = [
+  { id: "nyse-hours-calendars", url: NYSE_ARCA_SOURCE, label: "NYSE Holidays & Trading Hours" },
+  { id: "nyse-arca-extended-hours", url: NYSE_ARCA_LAUNCH_SOURCE, label: "NYSE Arca Extended-Hours Trading" },
+  { id: "nyse-arca-extended-hours-faq", url: NYSE_ARCA_EXTENDED_HOURS_FAQ, label: "NYSE Arca Extended-Hours FAQ" },
+  { id: "nyse-arca-regulatory-interpretation", url: NYSE_ARCA_REGULATORY_MEMO, label: "NYSE Arca Regulatory Interpretation" },
+  { id: "nasdaq-trading-schedule", url: NASDAQ_SOURCE, label: "Nasdaq Trading Schedule" },
+  { id: "nasdaq-holiday-hours", url: NASDAQ_HOLIDAY_ALERT_SOURCE, label: "Nasdaq U.S. Holiday & Trading Hours" },
+  { id: "nasdaq-2027-calendar", url: NASDAQ_2027_CALENDAR_SOURCE, label: "Nasdaq 2027 Trading Calendar" },
+  { id: "nasdaq-launch-alert", url: NASDAQ_LAUNCH_SOURCE, label: "Nasdaq 23/5 Launch Alert" },
+] as const;
+
+export function labelVenueSessionSources(sourceUrls: readonly string[]) {
+  let fallbackIndex = 0;
+  return sourceUrls.map((url) => {
+    const known = VENUE_SESSION_SOURCE_RECORDS.find((source) => source.url === url);
+    const label = known?.label ?? `Additional venue-session source ${++fallbackIndex}`;
+    return {
+      id: known?.id ?? `additional-venue-session-source-${fallbackIndex}`,
+      url,
+      label,
+      accessibleName: `${label}, opens in a new tab`,
+    };
+  });
+}
+
 export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCalendar[] = [
   {
     calendarId: "nyse-arca-equities-us-verified-2026-2027",

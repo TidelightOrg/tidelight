@@ -104,9 +104,17 @@
 }
 
 .sources a {
-  color: var(--accent, #117866);
+  max-width: 100%;
+  color: var(--mint-2, #25845e);
   text-decoration: underline;
   text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.sources a:focus-visible {
+  outline: 2px solid var(--mint-2, #25845e);
+  outline-offset: 3px;
+  border-radius: 3px;
 }
 
 @media (max-width: 600px) {
