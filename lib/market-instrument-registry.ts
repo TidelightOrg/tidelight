@@ -397,6 +397,9 @@ function unknownEntry(
   providerFreshness: MarketInstrumentFreshness,
   reason: string,
 ): MarketInstrumentRegistryEntry {
+  const preserveOrderingClocks = reason === "invalid_snapshot"
+    || reason === "invalid_snapshot_time"
+    || reason === "invalid_provider_timestamp";
   return {
     ...prior,
     listingStatus: "unknown",
@@ -404,8 +407,8 @@ function unknownEntry(
     freshness,
     providerFreshness,
     reason,
-    observedAt: timestampMs(snapshot?.observedAt) === null ? prior.observedAt : snapshot.observedAt,
-    providerTimestamp: timestampMs(snapshot?.providerTimestamp) === null ? null : snapshot.providerTimestamp,
+    observedAt: preserveOrderingClocks || timestampMs(snapshot?.observedAt) === null ? prior.observedAt : snapshot.observedAt,
+    providerTimestamp: preserveOrderingClocks || timestampMs(snapshot?.providerTimestamp) === null ? prior.providerTimestamp : snapshot.providerTimestamp,
     sourceId: typeof snapshot?.sourceId === "string" ? snapshot.sourceId : prior.sourceId,
     sourceUrl: isHttpsUrl(snapshot?.sourceUrl) ? snapshot.sourceUrl : prior.sourceUrl,
     snapshotId: typeof snapshot?.snapshotId === "string" ? snapshot.snapshotId : prior.snapshotId,
