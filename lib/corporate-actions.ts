@@ -140,8 +140,9 @@ export function sha256Canonical(value: unknown): string {
 function validateSourceEvidence(value: unknown): CorporateActionSource {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Corporate action source provenance is required.");
   const source = value as Record<string, unknown>;
+  if (!isNonEmptyString(source.url)) throw new Error("Corporate action source URL is invalid.");
   let sourceUrl: URL;
-  try { sourceUrl = new URL(String(source.url)); } catch { throw new Error("Corporate action source URL is invalid."); }
+  try { sourceUrl = new URL(source.url); } catch { throw new Error("Corporate action source URL is invalid."); }
   if (sourceUrl.protocol !== "https:" || !isNonEmptyString(source.organization) || (source.recordId !== null && !isNonEmptyString(source.recordId)) || (source.publishedAt !== null && !isIsoTimestamp(source.publishedAt)) || !isIsoTimestamp(source.retrievedAt) || !isSha256(source.contentSha256)) throw new Error("Corporate action source provenance is incomplete or invalid.");
   return value as CorporateActionSource;
 }
@@ -154,8 +155,8 @@ export function validateCorporateActionEvent(value: unknown): CorporateActionEve
   if (event.nativeInstrumentId !== null && !isNonEmptyString(event.nativeInstrumentId)) throw new Error("Corporate action native instrument ID must be a non-empty identifier or null.");
   if (event.effectiveDate !== null && !isIsoDate(event.effectiveDate)) throw new Error("Corporate action effective date must be an ISO venue-local calendar date or null.");
   if (event.effectiveTimeZone !== null && !isNonEmptyString(event.effectiveTimeZone)) throw new Error("Corporate action time zone must be a named venue time zone or null.");
-  if (!["regular_open", "intraday", "close", "unknown"].includes(String(event.effectiveSession))) throw new Error("Corporate action effective session is invalid.");
-  if (!["source_exact", "venue_session_rule", "date_only", "unknown"].includes(String(event.effectiveTimeBasis))) throw new Error("Corporate action effective-time basis is invalid.");
+  if (typeof event.effectiveSession !== "string" || !["regular_open", "intraday", "close", "unknown"].includes(event.effectiveSession)) throw new Error("Corporate action effective session is invalid.");
+  if (typeof event.effectiveTimeBasis !== "string" || !["source_exact", "venue_session_rule", "date_only", "unknown"].includes(event.effectiveTimeBasis)) throw new Error("Corporate action effective-time basis is invalid.");
   const timeIsExact = event.effectiveTimeBasis === "source_exact" || event.effectiveTimeBasis === "venue_session_rule";
   if (timeIsExact && (!Number.isSafeInteger(event.effectiveAtMs) || !isIsoDate(event.effectiveDate) || !isNonEmptyString(event.effectiveTimeZone) || event.effectiveSession === "unknown")) throw new Error("An exact venue-effective instant requires an epoch timestamp, venue-local date, time zone, and session.");
   if (!timeIsExact && event.effectiveAtMs !== null) throw new Error("Date-only or unknown corporate-action times cannot carry an effective instant.");
