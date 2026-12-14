@@ -84,6 +84,25 @@ test("only OKX live rows are verified active; unknown statuses remain unknown", 
   assert.equal(unknown.entries[liveId].reason, "unrecognized_venue_status");
 });
 
+test("a live catalog row verifies venue listing only, not product or account eligibility", () => {
+  const catalog = parseOkxInstrumentPayload({
+    payload: syntheticOkxEnvelope([syntheticOkxSwapRow]),
+    productType: "SWAP",
+    observedAtMs: now,
+  });
+  const result = apply({}, catalog.snapshot);
+  const entry = result.entries[catalog.instruments[0].instrument.id];
+
+  assert.equal(entry.instrument.nativeInstrumentId, syntheticOkxSwapRow.instId);
+  assert.equal(entry.instrument.venueStatus, "live");
+  assert.equal(entry.listingStatus, "active");
+  assert.equal(entry.verificationStatus, "verified");
+  assert.equal(entry.instrument.instrumentType, "unknown");
+  assert.equal(entry.instrument.underlying, null);
+  assert.equal("accountEligibility" in entry, false);
+  assert.equal("regionEligibility" in entry, false);
+});
+
 test("OKX complete snapshot absence is missing, while empty, partial and failed reads cannot delist", () => {
   const otherSpotRow = { ...syntheticOkxSpotRow, instId: "OTHER-USD", baseCcy: "OTHER" };
   const first = parseOkxInstrumentPayload({ payload: syntheticOkxEnvelope([syntheticOkxSpotRow, otherSpotRow]), productType: "SPOT", observedAtMs: now });
