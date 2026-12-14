@@ -84,6 +84,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   const { mode } = useExperience();
   const { translate, language } = useLanguage();
   const copy = (en: string, zh: string) => language === "zh-CN" ? zh : en;
+  const questionInput = useRef<HTMLTextAreaElement>(null);
   const focusSourceOnEdit = useRef(false);
   const progress = useRef<HTMLDivElement>(null);
   const request = useRef(0);
@@ -148,7 +149,8 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
   function openBrief(nextQuestion = question) {
     const cleaned = nextQuestion.trim();
     if (!cleaned) {
-      setError("Add a question or choose a research prompt to begin.");
+      setError(translate("Add a research question above to continue."));
+      questionInput.current?.focus();
       return;
     }
     if (mode === "mini") {
@@ -240,7 +242,9 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
           {mode === "mini" ? <label className="mini-company-select">COMPANY<select aria-label="Choose a company" value={company} onChange={(event) => { setCompany(event.target.value as ResearchTicker); setError(""); }}><option value="NVDA">NVIDIA · NVDA</option><option value="TSLA">Tesla · TSLA</option><option value="MSFT">Microsoft · MSFT</option><option value="AMZN">Amazon · AMZN</option><option value="AAPL">Apple · AAPL</option></select></label> : null}
           <form className="desk-composer" onSubmit={(event) => { event.preventDefault(); openBrief(); }}>
             <label className="sr-only" htmlFor="research-question">Ask a research question</label>
-            <textarea id="research-question" maxLength={questionMaxLength} value={question}
+            <textarea id="research-question" ref={questionInput} maxLength={questionMaxLength} value={question}
+              aria-describedby={error && !briefQuestion ? "research-question-error" : undefined}
+              aria-invalid={Boolean(error && !briefQuestion)}
               rows={mode === "mini" ? 5 : question.length > 100 ? 6 : 3}
               onChange={event => { handoff?.clear(); setQuestion(event.target.value); setError(""); }}
               onKeyDown={event => {
@@ -253,7 +257,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
               autoComplete="off" />
             {question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { handoff?.clear(); setQuestion(""); setError(""); }}>×</button> : null}
             <small>{question.length} / {questionMaxLength}</small>
-            <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : mode === "mini" ? "Choose a source to read" : "Analyze"}</span><b>↗</b></button>
+            <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : !question.trim() ? translate("Enter a research question") : mode === "mini" ? translate("Choose a source to read") : translate("Analyze")}</span><b>↗</b></button>
           </form>
           {mode !== "mini" ? <Link className="full-research-cta" href="/flow" onNavigate={event => {
             event.preventDefault();
@@ -265,7 +269,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
             handoffNavigationPending.current = true;
             startTransition(() => router.push("/flow"));
           }}>Open full research with source discovery <span>↗</span></Link> : null}
-          {error && !briefQuestion ? <p className="form-error" role="alert">{error}{draftSaveFailed ? <> <Link href="/login" target="_blank" rel="noreferrer">{translate("Open sign-in in another tab")}</Link>.</> : null}</p> : null}
+          {error && !briefQuestion ? <p id="research-question-error" className="form-error" role="alert">{error}{draftSaveFailed ? <> <Link href="/login" target="_blank" rel="noreferrer">{translate("Open sign-in in another tab")}</Link>.</> : null}</p> : null}
           <div className="prompt-examples"><span>{mode === "mini" ? "EXAMPLE:" : "TRY:"}</span>{(mode === "mini" ? ["How could this announcement affect the company?"] : suggestions).map((suggestion, index) => <span className="suggestion-wrap" key={suggestion}><button type="button" onClick={() => { setQuestion(suggestion); openBrief(suggestion); }}>{mode === "mini" ? "Explain a company announcement" : ["Rate cut impact", "NVDA export rules", "Compare event exposure"][index]}</button>{mode !== "mini" && index < suggestions.length - 1 ? <i /> : null}</span>)}</div>
         </div>
       </section>

@@ -16,7 +16,7 @@ test("the Simple research button names the source-selection step and is translat
   const workspace = await readFile(new URL("../app/ui/research-workspace.tsx", import.meta.url), "utf8");
   const translations = JSON.parse(await readFile(new URL("../app/i18n/zh-CN.json", import.meta.url), "utf8"));
 
-  assert.match(workspace, /mode === "mini" \? "Choose a source to read" : "Analyze"/);
+  assert.match(workspace, /!question\.trim\(\) \? translate\("Enter a research question"\) : mode === "mini" \? translate\("Choose a source to read"\) : translate\("Analyze"\)/);
   assert.match(workspace, /researchQuestionCompanyIssue\(cleaned, company\)/);
   assert.equal(typeof translations["Choose a source to read"], "string");
   assert.equal(typeof translations["Simple research covers one company at a time. Choose one company above or switch to Full view to compare companies."], "string");
