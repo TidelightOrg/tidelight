@@ -1,0 +1,171 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  applyMarketInstrumentSnapshot,
+  dedupeMarketInstrumentDescriptors,
+} from "../lib/market-instrument-registry.ts";
+import {
+  marketInstrumentRegistryFixtures as fixtures,
+  syntheticInstrument,
+  syntheticSnapshot,
+} from "./fixtures/market-instrument-registry.mjs";
+
+const initialNow = Date.parse("2026-12-14T12:00:00.000Z");
+const options = { nowMs: initialNow, activeStatuses: ["online"], inactiveStatuses: ["offline", "delisted"] };
+const instrumentId = syntheticInstrument().id;
+
+function apply(previous, snapshot, overrides = {}) {
+  return applyMarketInstrumentSnapshot(previous, snapshot, { ...options, nowMs: Date.parse(snapshot.observedAt), ...overrides });
+}
+
+test("complete snapshot absence is recorded as missing and a fresh online row reappears", () => {
+  const first = apply({}, fixtures.missingThenReappearing.initial);
+  assert.equal(first.entries[instrumentId].listingStatus, "active");
+  assert.equal(first.entries[instrumentId].verificationStatus, "verified");
+  assert.equal(first.entries[instrumentId].providerFreshness, "unknown");
+  assert.equal(first.entries[instrumentId].instrument.baseUnit, null);
+  assert.equal(first.entries[instrumentId].instrument.priceUnit, null);
+
+  const missing = apply(first.entries, fixtures.missingThenReappearing.missing);
+  assert.equal(missing.entries[instrumentId].listingStatus, "missing");
+  assert.equal(missing.entries[instrumentId].verificationStatus, "verified");
+  assert.equal(missing.entries[instrumentId].lastVerifiedStatus, "active");
+  assert.equal(missing.entries[instrumentId].reason, "absent_from_complete_snapshot");
+  assert.equal(missing.changes.some(item => item.type === "delisted"), false);
+
+  const reappeared = apply(missing.entries, fixtures.missingThenReappearing.reappeared);
+  assert.equal(reappeared.entries[instrumentId].listingStatus, "active");
+  assert.ok(reappeared.changes.some(item => item.type === "reappeared" && item.instrumentId === instrumentId));
+});
+
+test("partial, stale, rate-limited, and unavailable snapshots never confirm absence as inactive", () => {
+  const active = apply({}, fixtures.missingThenReappearing.initial).entries;
+  for (const [key, snapshot] of Object.entries(fixtures.incomplete)) {
+    const result = apply(active, snapshot);
+    const entry = result.entries[instrumentId];
+    assert.equal(entry.listingStatus, "unknown", key);
+    assert.equal(entry.verificationStatus, "unknown", key);
+    assert.equal(entry.lastVerifiedStatus, "active", key);
+    assert.notEqual(entry.listingStatus, "inactive", key);
+    assert.equal(result.changes.some(item => item.type === "delisted"), false, key);
+  }
+  assert.equal(apply(active, fixtures.incomplete.empty).entries[instrumentId].reason, "empty_snapshot");
+  assert.equal(apply(active, fixtures.incomplete.partial).entries[instrumentId].reason, "partial_response");
+  assert.equal(apply(active, fixtures.incomplete.stale).entries[instrumentId].freshness, "stale");
+  assert.equal(apply(active, fixtures.incomplete.rateLimited).entries[instrumentId].reason, "rate_limited");
+  assert.equal(apply(active, fixtures.incomplete.unavailable).entries[instrumentId].reason, "provider_unavailable");
+});
+
+test("a fresh row in a partial snapshot is verifiable while omitted identities stay unknown", () => {
+  const active = apply({}, fixtures.missingThenReappearing.initial).entries;
+  const snapshot = syntheticSnapshot({
+    snapshotId: "partial-with-one-row",
+    outcome: "partial",
+    instruments: [syntheticInstrument()],
+  });
+  const result = apply(active, snapshot);
+  assert.equal(result.entries[instrumentId].listingStatus, "active");
+  assert.equal(result.entries[instrumentId].verificationStatus, "verified");
+  assert.equal(result.entries[fixtures.missingThenReappearing.initial.instruments[1].id].listingStatus, "unknown");
+  assert.equal(result.entries[fixtures.missingThenReappearing.initial.instruments[1].id].reason, "partial_response");
+});
+
+test("an explicit inactive provider status creates an auditable delisting transition", () => {
+  const active = apply({}, fixtures.missingThenReappearing.initial).entries;
+  const inactiveSnapshot = syntheticSnapshot({
+    snapshotId: "explicit-offline",
+    observedAt: "2026-12-14T12:05:00.000Z",
+    providerTimestamp: "2026-12-14T12:05:00.000Z",
+    instruments: [syntheticInstrument({ venueStatus: "offline" })],
+  });
+  const result = apply(active, inactiveSnapshot);
+  assert.equal(result.entries[instrumentId].listingStatus, "inactive");
+  assert.equal(result.entries[instrumentId].lastVerifiedStatus, "inactive");
+  assert.ok(result.changes.some(item => item.type === "delisted" && item.fromStatus === "active" && item.toStatus === "inactive"));
+  const activeAgain = apply(result.entries, syntheticSnapshot({
+    snapshotId: "active-again",
+    observedAt: "2026-12-14T12:10:00.000Z",
+    providerTimestamp: "2026-12-14T12:10:00.000Z",
+  }));
+  assert.ok(activeAgain.changes.some(item => item.type === "reappeared" && item.instrumentId === instrumentId));
+});
+
+test("complete-snapshot absence only means inactive when the provider policy opts in", () => {
+  const active = apply({}, fixtures.missingThenReappearing.initial).entries;
+  const inferred = apply(active, fixtures.missingThenReappearing.missing, { absenceMeansInactive: true });
+  assert.equal(inferred.entries[instrumentId].listingStatus, "inactive");
+  assert.equal(inferred.entries[instrumentId].verificationStatus, "verified");
+  assert.ok(inferred.changes.some(item => item.type === "delisted" && item.reason === "absent_from_complete_snapshot"));
+});
+
+test("duplicate product identities merge provenance once and retain an audit event", () => {
+  const deduped = dedupeMarketInstrumentDescriptors(fixtures.duplicateIdentity);
+  assert.equal(deduped.instruments.length, 1);
+  assert.deepEqual(deduped.duplicates, [{ instrumentId, count: 2 }]);
+  assert.equal(deduped.conflicts.length, 0);
+  assert.equal(deduped.instruments[0].evidence.length, 2);
+
+  const snapshot = syntheticSnapshot({ instruments: fixtures.duplicateIdentity });
+  const result = apply({}, snapshot);
+  assert.equal(Object.keys(result.entries).length, 1);
+  assert.equal(result.audit.duplicateCount, 1);
+  assert.ok(result.changes.some(item => item.type === "duplicate_identity_merged"));
+  const repeated = apply(result.entries, snapshot);
+  assert.equal(
+    repeated.changes.find(item => item.type === "duplicate_identity_merged").id,
+    result.changes.find(item => item.type === "duplicate_identity_merged").id,
+  );
+});
+
+test("venue product and exact native symbol namespace identities without collapsing products", () => {
+  const [spot, perpetual] = fixtures.productMismatch;
+  assert.notEqual(spot.id, perpetual.id);
+  const result = apply({}, syntheticSnapshot({ instruments: fixtures.productMismatch }));
+  assert.equal(Object.keys(result.entries).length, 2);
+  assert.equal(result.audit.conflictCount, 0);
+  assert.equal(result.entries[spot.id].instrument.quoteCurrency, "USD");
+  assert.equal(result.entries[perpetual.id].instrument.quoteCurrency, "USDT");
+
+  const upper = syntheticInstrument({ nativeInstrumentId: "NVDA" });
+  const lower = syntheticInstrument({ nativeInstrumentId: "nvda" });
+  assert.notEqual(upper.id, lower.id);
+});
+
+test("currency conflicts for one identity fail closed without erasing its last verified state", () => {
+  const active = apply({}, fixtures.missingThenReappearing.initial).entries;
+  const snapshot = syntheticSnapshot({ snapshotId: "currency-conflict", instruments: fixtures.currencyMismatch });
+  const result = apply(active, snapshot);
+  assert.equal(result.audit.conflictCount, 1);
+  assert.equal(result.entries[instrumentId].listingStatus, "unknown");
+  assert.equal(result.entries[instrumentId].reason, "identity_conflict");
+  assert.equal(result.entries[instrumentId].lastVerifiedStatus, "active");
+  assert.ok(result.changes.some(item => item.type === "identity_conflict" && item.reason === "quote currency mismatch"));
+});
+
+test("invalid rows prevent a complete snapshot from proving absence", () => {
+  const active = apply({}, fixtures.missingThenReappearing.initial).entries;
+  const snapshot = syntheticSnapshot({ snapshotId: "invalid-row", instruments: [{}] });
+  const result = apply(active, snapshot);
+  assert.equal(result.audit.invalidCount, 1);
+  assert.equal(result.entries[instrumentId].listingStatus, "unknown");
+  assert.equal(result.entries[instrumentId].reason, "invalid_instrument_records");
+  assert.equal(result.entries[instrumentId].lastVerifiedStatus, "active");
+});
+
+test("source and observation clocks stay separate when provider timestamps are absent", () => {
+  const result = apply({}, syntheticSnapshot({ providerTimestamp: null }));
+  const entry = result.entries[instrumentId];
+  assert.equal(entry.observedAt, "2026-12-14T12:00:00.000Z");
+  assert.equal(entry.providerTimestamp, null);
+  assert.equal(entry.freshness, "fresh");
+  assert.equal(entry.providerFreshness, "unknown");
+});
+
+test("invalid calendar dates do not verify registry rows", () => {
+  const snapshot = syntheticSnapshot({ observedAt: "2026-02-31T12:00:00.000Z" });
+  const result = apply({}, snapshot);
+  assert.equal(result.audit.freshness, "unknown");
+  assert.equal(result.audit.invalidCount, 1);
+  assert.equal(Object.keys(result.entries).length, 0);
+  assert.equal(result.changes[0].type, "invalid_snapshot");
+});

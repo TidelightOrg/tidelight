@@ -5,6 +5,7 @@ import {
   type MarketInstrumentDescriptorV1,
   type MarketInstrumentRiskFlag,
 } from "./market-instrument-schema.ts";
+import { dedupeMarketInstrumentDescriptors } from "./market-instrument-registry.ts";
 
 const API = "https://api.bitget.com/api/v3";
 const API_DOCS = "https://www.bitget.com/docs/catalog/market/market-data";
@@ -298,6 +299,8 @@ function mapInstrument(row: InstrumentRow, info: RealityStockInfo | undefined, o
     nativeInstrumentId: symbol,
     underlying,
     quoteCurrency: quoteCoin,
+    baseUnit: baseCoin,
+    priceUnit: quoteCoin,
     settlementCurrency: category === "USDT-FUTURES" ? quoteCoin : null,
     venueStatus: rawStatus,
     contract: category === "USDT-FUTURES" ? {
@@ -413,7 +416,7 @@ export async function getBitgetInstrumentCatalog(options: { fetcher?: typeof fet
   const providerTimestamp = [spotValue?.providerTimestamp, futuresValue?.providerTimestamp, realityValue?.providerTimestamp]
     .filter((value): value is number => value !== null && value !== undefined)
     .sort((left, right) => right - left)[0] ?? null;
-  const instruments = sourceRecords
+  const mappedInstruments = sourceRecords
     .map(row => {
       const symbol = upper(row?.symbol);
       const info = symbol ? stockInfoBySymbol.get(symbol) : undefined;
@@ -426,6 +429,26 @@ export async function getBitgetInstrumentCatalog(options: { fetcher?: typeof fet
         realityValue?.providerTimestamp ?? null,
       );
     })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+  const deduplicated = dedupeMarketInstrumentDescriptors(mappedInstruments.map(item => item.instrument));
+  const sourceRowsById = new Map<string, typeof mappedInstruments>();
+  for (const item of mappedInstruments) sourceRowsById.set(item.instrument.id, [...(sourceRowsById.get(item.instrument.id) ?? []), item]);
+  const instruments = deduplicated.instruments
+    .map(instrument => {
+      const matchingRows = sourceRowsById.get(instrument.id) ?? [];
+      const primary = matchingRows[0];
+      if (!primary) return null;
+      const duplicateProviderRecords = matchingRows.slice(1).map(item => item.sourceRecord.rawProviderRecord);
+      return {
+        instrument,
+        sourceRecord: duplicateProviderRecords.length === 0
+          ? primary.sourceRecord
+          : {
+            ...primary.sourceRecord,
+            rawProviderRecord: { ...primary.sourceRecord.rawProviderRecord, duplicateProviderRecords },
+          },
+      };
+    })
     .filter((item): item is NonNullable<typeof item> => item !== null)
     .sort((left, right) => {
       const order = (type: InstrumentType) => type === "reality_token" ? 0 : type === "stock_token" ? 1 : type === "us_stock_perpetual" ? 2 : type === "us_etf_perpetual" ? 3 : 4;
@@ -433,6 +456,9 @@ export async function getBitgetInstrumentCatalog(options: { fetcher?: typeof fet
     });
   const feedStatuses = [spot.status, futures.status, reality.status];
   const warnings = [...new Set([spot.warning, futures.warning, reality.warning].filter((item): item is string => Boolean(item)))];
+  if (deduplicated.duplicates.length > 0) warnings.push("Duplicate Bitget product identities were merged; duplicate raw provider records are retained for audit.");
+  for (const conflict of deduplicated.conflicts) warnings.push(`Conflicting Bitget records for ${conflict.instrumentId} were omitted: ${conflict.reason}.`);
+  if (deduplicated.invalidCount > 0) warnings.push(`${deduplicated.invalidCount} invalid Bitget instrument descriptor(s) were omitted.`);
   if (reality.status === "empty" || reality.status === "unavailable" || reality.status === "rate_limited") warnings.push("Reality identity lookup is unavailable; affected token underlyings remain unverified.");
   const coverage = {
     total: instruments.length,
@@ -448,6 +474,7 @@ export async function getBitgetInstrumentCatalog(options: { fetcher?: typeof fet
     sectorUnavailable: instruments.filter(item => item.instrument.sector === null).length,
   };
   let status = combineStatus(feedStatuses, instruments.length);
+  if (status !== "unavailable" && (deduplicated.conflicts.length > 0 || deduplicated.invalidCount > 0)) status = "partial";
   if (status === "empty" && (spotResult.status === "rejected" || futuresResult.status === "rejected")) status = "unavailable";
   const observedAt = Math.max(spotValue?.observedAt ?? 0, futuresValue?.observedAt ?? 0, realityValue?.observedAt ?? 0) || now;
   const result: BitgetInstrumentCatalog = {

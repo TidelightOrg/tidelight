@@ -68,6 +68,8 @@ test("Bitget Reality spot, stock perpetual, and ETF perpetual remain distinct wi
   const etfPerp = catalog.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "NVDLUSDT");
   const inverseEtfPerp = catalog.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "TZAUSDT");
   assert.equal(spot.instrument.instrumentType, "reality_token");
+  assert.equal(spot.instrument.baseUnit, "rNVDA");
+  assert.equal(spot.instrument.priceUnit, "USDT");
   assert.deepEqual(spot.instrument.underlying, { assetId: `isin:${ISIN_NVDA}`, symbol: "NVDA", assetClass: "equity" });
   assert.equal(stockPerp.instrument.instrumentType, "us_stock_perpetual");
   assert.equal(stockPerp.instrument.underlying.assetId, `isin:${ISIN_NVDA}`);
@@ -160,6 +162,41 @@ test("malformed provider instrument identities are skipped without failing the u
   assert.equal(catalog.status, "available");
   assert.equal(catalog.instruments.some(({ instrument }) => instrument.nativeInstrumentId.includes("\ud800")), false);
   assert.equal(catalog.coverage.stockTokens, 1);
+});
+
+test("Bitget duplicate product rows are deduplicated while raw records and an audit warning are retained", async () => {
+  resetBitgetInstrumentCatalogCache();
+  const underlyingFetcher = mockFetch(baseTime);
+  const fetcher = async url => {
+    const response = await underlyingFetcher(url);
+    const parsed = new URL(url);
+    if (!parsed.pathname.endsWith("/market/instruments") || parsed.searchParams.get("category") !== "SPOT") return response;
+    const body = await response.json();
+    body.data.push({ ...body.data[0] });
+    return Response.json(body);
+  };
+  const catalog = await getBitgetInstrumentCatalog({ fetcher, now: () => baseTime, forceRefresh: true });
+  const spotRows = catalog.instruments.filter(({ instrument }) => instrument.venueProductId === "SPOT" && instrument.nativeInstrumentId === "RNVDAUSDT");
+  assert.equal(spotRows.length, 1);
+  assert.equal(spotRows[0].sourceRecord.rawProviderRecord.duplicateProviderRecords.length, 1);
+  assert.ok(catalog.warnings.some(warning => warning.includes("Duplicate Bitget product identities")));
+});
+
+test("Bitget product rows with conflicting quote currencies fail closed for that identity", async () => {
+  resetBitgetInstrumentCatalogCache();
+  const underlyingFetcher = mockFetch(baseTime);
+  const fetcher = async url => {
+    const response = await underlyingFetcher(url);
+    const parsed = new URL(url);
+    if (!parsed.pathname.endsWith("/market/instruments") || parsed.searchParams.get("category") !== "SPOT") return response;
+    const body = await response.json();
+    body.data.push({ ...body.data[0], quoteCoin: "USDC" });
+    return Response.json(body);
+  };
+  const catalog = await getBitgetInstrumentCatalog({ fetcher, now: () => baseTime, forceRefresh: true });
+  assert.equal(catalog.status, "partial");
+  assert.equal(catalog.instruments.some(({ instrument }) => instrument.nativeInstrumentId === "RNVDAUSDT" && instrument.venueProductId === "SPOT"), false);
+  assert.ok(catalog.warnings.some(warning => warning.includes("quote currency mismatch")));
 });
 
 test("non-Reality stock tokens do not infer an underlying ticker from their symbol or base coin", async () => {
