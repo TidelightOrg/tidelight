@@ -257,6 +257,23 @@ test("Nasdaq GTS has its own overnight and evening transitions, with a daily clo
   assert.equal(night.session?.kind, "overnight");
 });
 
+test("Nasdaq's 23/5 week closes Friday at 20:00 ET and resumes Sunday at 21:00 ET", () => {
+  const fixtures = [
+    { at: "2026-12-12T00:59:00.000Z", status: "open", sessionId: "global-evening" },
+    { at: "2026-12-12T01:00:00.000Z", status: "closed", sessionId: null },
+    { at: "2026-12-12T02:00:00.000Z", status: "closed", sessionId: null },
+    { at: "2026-12-13T01:59:00.000Z", status: "closed", sessionId: null },
+    { at: "2026-12-14T01:59:00.000Z", status: "closed", sessionId: null },
+    { at: "2026-12-14T02:00:00.000Z", status: "open", sessionId: "global-overnight", startsOn: "2026-12-13" },
+  ];
+  for (const fixture of fixtures) {
+    const result = evaluateVenueMarketSession("XNAS", at(fixture.at));
+    assert.equal(result.status, fixture.status, fixture.at);
+    assert.equal(result.session?.id ?? null, fixture.sessionId, fixture.at);
+    if (fixture.startsOn) assert.equal(result.session?.startsOn, fixture.startsOn);
+  }
+});
+
 test("Nasdaq keeps holiday extended hours and early-close system hours unknown", () => {
   const holidayCore = evaluateVenueMarketSession("XNAS", at("2026-12-25T15:00:00.000Z"));
   const holidayNonCore = evaluateVenueMarketSession("XNAS", at("2026-12-25T22:00:00.000Z"));
