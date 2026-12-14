@@ -47,6 +47,14 @@ test("provider, venue, product, and native ID form a stable namespaced identity"
   assert.equal(bitget, "bitget:bitget:USDT-FUTURES:NVDAUSDT");
   assert.notEqual(bitget, kraken);
   assert.notEqual(bitget, spot);
+  assert.notEqual(
+    buildMarketInstrumentId({ providerId: "BITGET", venueId: "BITGET", venueProductId: "SPOT", nativeInstrumentId: "NVDA" }),
+    buildMarketInstrumentId({ providerId: "BITGET", venueId: "BITGET", venueProductId: "SPOT", nativeInstrumentId: "nvda" }),
+  );
+  assert.notEqual(
+    buildMarketInstrumentId({ providerId: "BITGET", venueId: "BITGET", venueProductId: "SPOT", nativeInstrumentId: "NVDA" }),
+    buildMarketInstrumentId({ providerId: "BITGET", venueId: "BITGET", venueProductId: "SPOT", nativeInstrumentId: "NVDA " }),
+  );
   assert.notEqual(buildMarketInstrumentId({ providerId: "A:B", venueId: null, venueProductId: null, nativeInstrumentId: "X:Y" }), "a:b::x:y");
   assert.throws(() => buildMarketInstrumentId({ providerId: " ", venueId: null, venueProductId: null, nativeInstrumentId: "X" }), /needs a provider/);
   assert.throws(() => buildMarketInstrumentId({ providerId: "provider", venueId: null, venueProductId: null, nativeInstrumentId: " " }), /native instrument ID/);
@@ -111,4 +119,11 @@ test("unknown contract details remain explicit and risk flags are constrained", 
   assert.equal(isMarketInstrumentDescriptorV1(descriptor({ riskFlags: ["leveraged", "leveraged"] })), false);
   assert.equal(isMarketInstrumentDescriptorV1(descriptor({ riskFlags: ["eligible_for_live_trading"] })), false);
   assert.equal(isMarketInstrumentDescriptorV1(descriptor({ instrumentType: "stock_perpetual" })), false);
+});
+
+test("optional descriptor units preserve unknown values as null and reject coercion", () => {
+  assert.equal(isMarketInstrumentDescriptorV1(descriptor({ baseUnit: null, priceUnit: null })), true);
+  assert.equal(isMarketInstrumentDescriptorV1(descriptor({ baseUnit: "rNVDA", priceUnit: "USDT" })), true);
+  assert.equal(isMarketInstrumentDescriptorV1(descriptor({ baseUnit: 12 })), false);
+  assert.equal(isMarketInstrumentDescriptorV1(descriptor({ priceUnit: ["USD"] })), false);
 });

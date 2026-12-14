@@ -72,6 +72,8 @@ export type MarketInstrumentDescriptorV1 = {
   nativeInstrumentId: string;
   underlying: MarketInstrumentUnderlying | null;
   sector: MarketInstrumentSector | null;
+  baseUnit?: string | null;
+  priceUnit?: string | null;
   quoteCurrency: string | null;
   settlementCurrency: string | null;
   venueStatus: string | null;
@@ -106,8 +108,8 @@ export function buildMarketInstrumentId(parts: MarketInstrumentIdentityParts): s
     throw new Error("Market instrument identity fields must contain well-formed Unicode.");
   }
   const providerId = cleanIdentityPart(parts.providerId).toLowerCase();
-  const nativeInstrumentId = cleanIdentityPart(parts.nativeInstrumentId);
-  if (!providerId || !nativeInstrumentId) throw new Error("A market instrument needs a provider and native instrument ID.");
+  const nativeInstrumentId = parts.nativeInstrumentId;
+  if (!providerId || !nativeInstrumentId.trim()) throw new Error("A market instrument needs a provider and native instrument ID.");
   const venueId = cleanIdentityPart(parts.venueId).toLowerCase();
   const venueProductId = cleanIdentityPart(parts.venueProductId);
   return [providerId, venueId, venueProductId, nativeInstrumentId].map(encodeURIComponent).join(":");
@@ -172,6 +174,8 @@ export function isMarketInstrumentDescriptorV1(value: unknown): value is MarketI
     nativeInstrumentId: candidate.nativeInstrumentId,
   })) return false;
   if (!isNullableNonEmptyString(candidate.quoteCurrency) || !isNullableNonEmptyString(candidate.settlementCurrency) || !isNullableNonEmptyString(candidate.venueStatus)) return false;
+  if (candidate.baseUnit !== undefined && !isNullableNonEmptyString(candidate.baseUnit)) return false;
+  if (candidate.priceUnit !== undefined && !isNullableNonEmptyString(candidate.priceUnit)) return false;
   if (candidate.underlying !== null) {
     if (!candidate.underlying || typeof candidate.underlying !== "object") return false;
     if (typeof candidate.underlying.assetId !== "string" || candidate.underlying.assetId.trim() !== candidate.underlying.assetId || !/^[a-z][a-z0-9._-]*:.+$/i.test(candidate.underlying.assetId)) return false;
