@@ -158,3 +158,14 @@ test("the synthetic fixture effective instant uses the venue-local date", () => 
   assert.equal(new Date(syntheticThreeForOneSplit.effectiveAtMs).toISOString().slice(0, 10), "2030-01-01");
   assert.ok(syntheticThreeForOneSplit.effectiveAtMs >= SYNTHETIC_BASE_MS);
 });
+
+test("source links and venue timing labels must be strings even when arrays stringify identically", () => {
+  const event = syntheticVenueRuleSplit;
+  for (const key of ["source", "effectiveTimeEvidence"]) {
+    const evidence = event[key];
+    assert.throws(() => validateCorporateActionEvent({ ...event, [key]: { ...evidence, url: [evidence.url] } }), /source URL/);
+  }
+  for (const key of ["effectiveSession", "effectiveTimeBasis"]) {
+    assert.throws(() => validateCorporateActionEvent({ ...event, [key]: [event[key]] }), /session|effective-time basis/);
+  }
+});
