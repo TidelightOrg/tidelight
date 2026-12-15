@@ -40,9 +40,17 @@ export default function JudgePage() {
           <span className="judge-kicker">AI TRADING DESK · PUBLIC EVALUATION</span>
           <h1>Follow the evidence.<br /><em>Inspect the decision.</em></h1>
           <p className="judge-lede">Trace an after-hours market question through its sources, tokenized instrument context, scenarios, and risk gates.</p>
-          <div className="judge-actions">
-            <Link className="judge-primary" href="/flow?demo=1&question=Should%20I%20review%20rNVDA%2C%20the%20tokenized%20exposure%20to%20Nvidia%2C%20after%20an%20after-hours%20earnings%20event%3F">Start public research · no sign-in <span aria-hidden="true">↗</span></Link>
-            <Link className="judge-secondary" href="/evidence">Evidence and methods <span aria-hidden="true">↗</span></Link>
+          <div className="judge-entry">
+            <div id="judge-full-note">
+              <strong>Full view required · No sign-in</strong>
+              <p>In Mini, you’ll be asked to switch on the next page. You can edit the question before running it.</p>
+            </div>
+            <Link className="judge-compose" aria-describedby="judge-full-note" prefetch={false} href="/flow?demo=1&question=Should%20I%20review%20rNVDA%2C%20the%20tokenized%20exposure%20to%20Nvidia%2C%20after%20an%20after-hours%20earnings%20event%3F">Open sample question</Link>
+            <div className="judge-read">
+              <p id="judge-read-note">Read published evidence in either view without starting a run.</p>
+              <a href="#research-title" aria-describedby="judge-read-note">Browse replays</a>
+              <Link href="/evidence">Evidence and methods</Link>
+            </div>
           </div>
         </div>
         <aside className="judge-hero-card" aria-label="Evaluation path">
@@ -103,7 +111,7 @@ export default function JudgePage() {
 
     <section className="judge-section" aria-labelledby="research-title">
       <div className="judge-section-heading">
-        <div><span className="judge-kicker">PUBLIC RESEARCH</span><h2 id="research-title">Published research replays</h2></div>
+        <div><span className="judge-kicker">PUBLIC RESEARCH</span><h2 id="research-title" tabIndex={-1}>Published research replays</h2></div>
         <p>Five snapshots used source-only fallback when AI synthesis was unavailable. None produced a directional assessment or trade handoff.</p>
       </div>
       <div className="judge-replay-grid">
@@ -116,7 +124,7 @@ export default function JudgePage() {
       </div>
       <p className="judge-section-note">Quotes describe capture-time freshness. These records do not measure token depth, spread, or premium/discount. Published links can be revoked or expire.</p>
       <div className="judge-inline-actions">
-        <Link href="/flow">Publish an eligible research run <span aria-hidden="true">↗</span></Link>
+        <Link href="/flow">Publish an eligible research run in Full view <span aria-hidden="true">↗</span></Link>
         <Link href="/evidence">Open the evidence manifest <span aria-hidden="true">↗</span></Link>
       </div>
     </section>
