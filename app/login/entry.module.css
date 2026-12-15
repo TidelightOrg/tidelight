@@ -79,3 +79,37 @@
   .print { align-items: end; mask-image: none; }
   .print svg { max-width: none; width: 530px; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); }
 }
+
+@media (max-width: 600px) {
+  .page {
+    padding: calc(22px + env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+      calc(96px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  }
+  .brand { min-height: 44px; }
+  .sheet h1 { margin-top: 26px; font-size: clamp(32px, 9vw, 40px); }
+  .sheet p { margin: 0 0 16px; }
+  .sheet button.text { min-height: 44px; }
+  .methods {
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: 20px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    border-radius: 12px;
+  }
+  .methods button { flex: 1; min-height: 44px; border: 0; border-radius: 8px; }
+  .methods button[aria-pressed="true"] {
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--mint);
+    font-weight: 650;
+  }
+  .sheet input { min-height: 52px; scroll-margin-block: 74px 118px; }
+  .sheet button[type="submit"] { min-height: 52px; font-size: 16px; }
+  .links { margin-top: 18px; gap: 0 12px; justify-content: space-between; }
+  .links a { min-width: 44px; }
+}
+@media (max-width: 600px) and (max-height: 560px) {
+  .page { padding-block: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom)); }
+  .sheet h1 { margin-top: 10px; }
+  .print { display: none; }
+}

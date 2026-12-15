@@ -55,3 +55,23 @@
 
   .header :global(.landing-mobile-menu) > summary { min-width: 44px; }
 }
+
+@media (max-width: 600px) {
+  .header { padding-top: max(8px, env(safe-area-inset-top)); }
+  .header :global(.landing-brand) { display: inline-flex; min-height: 44px; align-items: center; }
+  .header :global(.landing-mobile-menu) > summary,
+  .header :global(.landing-nav-workspace),
+  .header :global(.landing-mobile-menu-panel) a,
+  .header .menuPreferences :global(.landing-language-toggle) {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .header .menuPreferences :global(.theme-quick-option) { width: 44px; height: 44px; }
+  .header :global(.landing-mobile-menu-panel) {
+    max-height: calc(100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--panel);
+  }
+  .header :global(.landing-mobile-menu-groups) a { padding-inline: 6px; }
+}

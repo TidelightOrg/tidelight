@@ -3,6 +3,7 @@
 import { useLanguage } from "@/app/ui/language-provider";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { NavigationTrail } from "./navigation-icon";
 
 const groups = [
   ["Company events", "公司事件"],
@@ -16,7 +17,7 @@ export function LandingUseCaseMenuLinks() {
   const pathname = usePathname();
   const t = (en: string, zh: string) => language === "zh-CN" ? zh : en;
   return <>
-    <Link className="landing-mobile-menu-featured" href="/use-cases">{t("Explore use cases", "浏览使用场景")} <span aria-hidden="true">↗</span></Link>
+    <Link className="landing-mobile-menu-featured" href="/use-cases">{t("Explore use cases", "浏览使用场景")} <NavigationTrail className="landing-arrow" /></Link>
     <div className="landing-mobile-menu-groups" aria-label={t("Use case categories", "使用场景类别")}>
       {groups.map(([en, zh], index) => {
         const targetId = `use-case-group-${index}`;
