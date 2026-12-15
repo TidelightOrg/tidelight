@@ -1,3 +1,4 @@
+import "./instrument.css";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import AssetDetail from "@/app/ui/asset-detail";
