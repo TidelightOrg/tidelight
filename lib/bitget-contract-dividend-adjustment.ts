@@ -359,6 +359,10 @@ export function getContractDividendAdjustmentCardViewModel(
     evaluation,
     showDetails,
     visibleNotice: showDetails && "notice" in evaluation ? evaluation.notice : null,
-    visibleIssuerTerms: showDetails ? META_ISSUER_DIVIDEND_TERMS : null,
+    visibleIssuerTerms: showDetails
+      && "notice" in evaluation
+      && evaluation.notice.contract.underlyingAssetId !== null
+      ? META_ISSUER_DIVIDEND_TERMS
+      : null,
   } as const;
 }
