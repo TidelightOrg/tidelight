@@ -1,6 +1,6 @@
 "use client";
 
-import ResearchBeacon from "./research-beacon";
+import { TidalPrint } from "./tidal-print";
 import { getSourceStarters } from "@/lib/source-starters";
 import Link from "next/link";
 import { earningsQuestion } from "./landing-earnings-question";
@@ -15,35 +15,30 @@ export function LandingLead() {
 
   return <section className={styles.lead} aria-labelledby="landing-title">
     <div className={styles.intro}>
-      <h1 id="landing-title">{translate("Understand why")}<br /><span>{translate("the market moved.")}</span></h1>
-      <p>{translate("Tidelight brings company news and market data together so you can see what changed, check the sources, and understand what is still uncertain.")}</p>
-      <div className={styles.actions}>
-        <Link className={styles.primary} href={researchHref}>{translate("Ask a market question")} <span aria-hidden="true">→</span></Link>
-        <Link className={styles.secondary} href="/use-cases">{translate("See example questions")}</Link>
-      </div>
+      <h1 id="landing-title">{translate("Market research")} <em>{translate("you can verify.")}</em></h1>
+      <p>{translate("Ask about a company. Trace the answer to filings and news, and see which risks could change it.")}</p>
+      <Link className={styles.primary} href={researchHref}>{translate("Ask a market question")} <span aria-hidden="true">→</span></Link>
     </div>
-
-    <section className={styles.preview} aria-labelledby="landing-preview-title">
-      <div className={styles.previewHead}>
-        <span className={styles.disclosure}>{translate("Illustrative example · no live data")}</span>
-        <h2 id="landing-preview-title">{translate("From question to evidence")}</h2>
+    <div className={styles.print}><TidalPrint /></div>
+    <section className={styles.example} aria-labelledby="landing-preview-title">
+      <div>
+        <h2 id="landing-preview-title">{translate("What could change the outlook for NVIDIA?")}</h2>
+        <Link prefetch={false} href="/replay/edcb1a1e-790d-4eaa-b448-bdd6360cc426">{translate("Read the NVIDIA replay")} <span aria-hidden="true">→</span></Link>
       </div>
-      <div className={styles.previewQuestion}>
-        <span>{translate("Example question")}</span>
-        <p>{earningsQuestion[language]}</p>
-      </div>
-      <div className={styles.previewDetails}>
-        <div className={styles.sourceList}>
-          <h3>{translate("Public sources")}</h3>
-          <ul>{publicSources.map(({ label, url, kind }) => <li key={url}>
-            <a href={url} target="_blank" rel="noreferrer">
-              {language === "zh-CN" ? kind === "Issuer" ? "英伟达新闻中心" : "美国证监会公司文件" : label}
-              <span aria-hidden="true">↗</span>
+      <div>
+        <p>{translate("The review covered 20 sources. The market quote was stale, and the report gave no directional view or trade handoff.")}</p>
+        <div className={styles.links}>
+          {publicSources.map(({ label, url, kind }) => (
+            <a key={url} href={url} target="_blank" rel="noreferrer">
+              {language === "zh-CN" ? kind === "Issuer" ? "英伟达新闻中心" : "美国证监会公司文件" : label} <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
             </a>
-          </li>)}</ul>
+          ))}
         </div>
-        <div className={styles.coast}><ResearchBeacon /></div>
       </div>
     </section>
+    <div className={styles.links}>
+      <Link href="/guide">{translate("Getting started")}</Link>
+      <Link href="/use-cases">{translate("See example questions")}</Link>
+    </div>
   </section>;
 }

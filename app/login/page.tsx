@@ -1,5 +1,7 @@
 "use client";
 
+import { TidalPrint } from "../ui/tidal-print";
+import styles from "./entry.module.css";
 import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
@@ -75,7 +77,7 @@ export default function LoginPage() {
     setPasskeyBusy(true); setError("");
     try {
       const { error: passkeyError } = await createClient().auth.signInWithPasskey();
-      if (passkeyError) setError("Passkey sign-in could not be completed. Check the passkey provider setup or choose another sign-in method.");
+      if (passkeyError) setError("Passkey sign-in could not be completed. Try again or choose another sign-in method.");
       else {
         const client = createClient();
         const { data: { user } } = await client.auth.getUser();
@@ -85,7 +87,7 @@ export default function LoginPage() {
         router.replace(requestedNext()); router.refresh();
       }
     } catch {
-      setError("Passkey sign-in is unavailable on this device or provider setup. Choose another sign-in method.");
+      setError("Passkey sign-in is unavailable on this device. Choose another sign-in method.");
     } finally { setPasskeyBusy(false); }
   }
 
@@ -134,11 +136,7 @@ export default function LoginPage() {
             : "That code could not be verified. Check the 6 digits and try again."
           : normalized.includes("rate limit") || normalized.includes("too many")
             ? "Too many code requests. Wait a minute before requesting another one."
-            : normalized.includes("redirect") || normalized.includes("not allowed")
-              ? "Supabase rejected the auth redirect. Check the production URL in Supabase Auth → URL Configuration."
-              : normalized.includes("sending") || normalized.includes("smtp") || normalized.includes("email")
-                ? "Supabase Auth could not send the email. Check Auth → SMTP Settings, the sender address, and the OTP email template."
-                : `We couldn't send a sign-in code${message ? ` (${message.slice(0, 120)})` : ""}. Try again or use an email link.`
+            : "We couldn't send a sign-in code. Try again or use an email link."
         : method === "link"
           ? "We couldn't send a sign-in link. Check your email address and try again."
           : message || "We couldn't complete sign-in. Check your details and try again.");
@@ -156,14 +154,87 @@ export default function LoginPage() {
       const { error: resetError } = await createClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/auth/callback?next=${next}` });
       if (resetError) throw resetError;
       setRecoverySent(true);
-    } catch { setError("We couldn’t send a password reset link. Check your email address and Supabase Auth email settings, then try again."); }
+    } catch { setError("We couldn’t send a password reset link. Check your email address and try again."); }
     finally { setBusy(false); }
   }
 
-  return <main className="auth-page"><section className="auth-card">
-    <Link className="auth-brand" href="/"><Image src="/tidelight-mark.svg" alt="" width={42} height={42} /><span>tidelight<small>MARKET RESEARCH DESK</small></span></Link>
-    {recoverySent ? <><div className="auth-eyebrow">CHECK YOUR INBOX</div><h1>Reset link sent.</h1><p>If an account exists for <b>{email}</b>, Supabase will send a secure password reset link. Open it on this device to choose a new password.</p><button className="auth-secondary" onClick={() => setRecoverySent(false)}>Back to sign in</button></> : recoveryComplete ? <><div className="auth-eyebrow">PASSWORD UPDATED</div><h1>You’re all set.</h1><p>Your password has been changed. Sign in with your new password to continue.</p><button className="auth-secondary" onClick={() => { setRecoveryComplete(false); setMethod("password"); }}>Sign in</button></> : recovering ? <><div className="auth-eyebrow">SECURE ACCOUNT RECOVERY</div><h1>Choose a new password.</h1><p>Use at least eight characters. This change only updates your Tidelight sign-in.</p><form onSubmit={submit} className="auth-form"><label htmlFor="password">New password<input id="password" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters" /></label><button type="submit" disabled={busy}>{busy ? "Updating…" : "Update password"}<span>↗</span></button>{error ? <div className="form-error" role="alert">{error}</div> : null}</form></> : sent ? <><div className="auth-eyebrow">CHECK YOUR INBOX</div><h1>{isSignUp ? "Confirm your account." : "Your link is on its way."}</h1><p>We sent the next secure step to <b>{email}</b>. Open it on this device to continue.</p><button className="auth-secondary" onClick={() => setSent(false)}>Use a different method</button></> : codeSent ? <><div className="auth-eyebrow">CHECK YOUR INBOX</div><h1>Enter your 6-digit code.</h1><p>We sent a one-time code to <b>{email}</b>. It expires in 10 minutes and can only be used once.</p><form onSubmit={submit} className="auth-form"><label htmlFor="email-code">Email verification code</label><input id="email-code" type="text" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} pattern="[0-9]{6}" title="Enter the 6-digit code from your email" value={code} onChange={event => setCode(event.target.value)} placeholder="6-digit code" /><button type="submit" disabled={busy}>{busy ? "Verifying…" : "Verify and sign in"}<span>↗</span></button>{error ? <div className="form-error" role="alert">{error}</div> : null}<button type="button" className="auth-secondary auth-toggle" onClick={() => { setCodeSent(false); setCode(""); setError(""); }}>Use a different sign-in method</button></form></> : <><div className="auth-eyebrow">YOUR PRIVATE RESEARCH DESK</div><h1>{isSignUp ? "Create your workspace." : "Welcome back."}</h1><p>{method === "code" ? "Enter your email to sign in or create an account with a one-time code." : "Sign in to keep your watchlist, briefs, and paper ledger together."}</p>{googleEnabled ? <button type="button" className="auth-google" onClick={async () => { setError(""); const { error: authError } = await createClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(requestedNext())}` } }); if (authError) setError("Google sign-in could not start. Use email sign-in or check the provider setup."); }}>Continue with Google <span>↗</span></button> : <p className="auth-provider-note">Google sign-in is being configured. Email links are available while OAuth is set up.</p>}{passkeysEnabled ? <button type="button" className="auth-google auth-passkey" disabled={passkeyBusy} onClick={() => void signInWithPasskey()}>{passkeyBusy ? "Waiting for your passkey…" : "Continue with a passkey"}<span>⌁</span></button> : <p className="auth-passkey-note">Passkey sign-in is currently off. It will appear once Supabase Auth enables WebAuthn for tidelight.app.</p>}<div className="auth-divider"><span>or</span></div><div className={`auth-methods${emailCodesEnabled ? " auth-methods-with-code" : ""}`}><button type="button" className={method === "link" ? "selected" : ""} onClick={() => { setMethod("link"); setError(""); }}>Email link</button>{emailCodesEnabled ? <button type="button" className={method === "code" ? "selected" : ""} onClick={() => { setMethod("code"); setError(""); }}>Email code</button> : null}<button type="button" className={method === "password" ? "selected" : ""} onClick={() => { setMethod("password"); setError(""); }}>Password</button></div>{!emailCodesEnabled ? <p className="auth-provider-note">Email codes appear after a sending service and code template are configured.</p> : null}<form onSubmit={submit} className="auth-form"><label htmlFor="email">Email address</label><input id="email" type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" />{method === "password" ? <label htmlFor="password">Password<input id="password" type="password" required minLength={8} autoComplete={isSignUp ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters" /></label> : null}<button type="submit" disabled={busy}>{busy ? "Working…" : method === "link" ? "Continue with email" : method === "code" ? "Send email code" : isSignUp ? "Create account" : "Sign in with password"}<span>↗</span></button>{method === "password" ? <><button type="button" className="auth-secondary auth-toggle" onClick={() => setIsSignUp(!isSignUp)}>{isSignUp ? "Already have an account? Sign in" : "New here? Create an account"}</button>{!isSignUp ? <button type="button" className="auth-secondary auth-toggle" onClick={() => void requestPasswordReset()} disabled={busy}>Forgot password? Send a reset link</button> : null}</> : null}{error ? <div className="form-error" role="alert">{error}</div> : null}</form></>}
-    <div className="auth-legal-links"><Link href="/terms">Terms of Service</Link><Link href="/privacy">Privacy Policy</Link></div>
-    <Link className="auth-back" href="/">← Back to Tidelight</Link>
-  </section></main>;
+  const pending = busy || passkeyBusy;
+  const feedback = error ? <div className={styles.error} role="alert">{error}</div> : null;
+
+  return <main className={styles.page}>
+    <div className={styles.print}><TidalPrint /></div>
+    <section className={styles.sheet}>
+      <Link className={styles.brand} href="/"><Image src="/tidelight-mark.svg" alt="" width={36} height={36} />tidelight</Link>
+      {recoverySent ? <>
+        <h1>Reset link sent.</h1>
+        <p>If an account exists for <b>{email}</b>, you’ll receive a secure reset link. Open it on this device to choose a new password.</p>
+        <button onClick={() => setRecoverySent(false)}>Back to sign in</button>
+      </> : recoveryComplete ? <>
+        <h1>Password updated.</h1>
+        <p>Sign in with your new password to continue.</p>
+        <button onClick={() => { setRecoveryComplete(false); setMethod("password"); }}>Sign in</button>
+      </> : recovering ? <>
+        <h1>Choose a new password.</h1>
+        <form onSubmit={submit}>
+          <label htmlFor="password">New password</label>
+          <input id="password" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters" />
+          <button type="submit" disabled={busy}>{busy ? "Updating…" : "Update password"}</button>
+          {feedback}
+        </form>
+      </> : sent ? <>
+        <h1>{isSignUp ? "Confirm your account." : "Check your email."}</h1>
+        <p>Open the link sent to <b>{email}</b> on this device to continue.</p>
+        <button onClick={() => setSent(false)}>{isSignUp ? "Back to account creation" : "Use a different method"}</button>
+      </> : codeSent ? <>
+        <h1>Enter your 6-digit code.</h1>
+        <p>We sent a one-time code to <b>{email}</b>. It expires in 10 minutes and can only be used once.</p>
+        <form onSubmit={submit}>
+          <label htmlFor="email-code">Email verification code</label>
+          <input id="email-code" type="text" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} pattern="[0-9]{6}" title="Enter the 6-digit code from your email" value={code} onChange={event => setCode(event.target.value)} placeholder="6-digit code" />
+          <button type="submit" disabled={busy}>{busy ? "Verifying…" : "Verify and sign in"}</button>
+          {feedback}
+          <button type="button" className={styles.text} disabled={busy} onClick={() => { setCodeSent(false); setCode(""); setError(""); }}>Use a different sign-in method</button>
+        </form>
+      </> : <>
+        <h1 aria-live="polite">{isSignUp ? "Create your account" : "Sign in"}</h1>
+        <p>{isSignUp ? "Already have an account?" : "New to Tidelight?"}{" "}
+          <button type="button" className={styles.text} disabled={pending} onClick={() => {
+            setMethod("password");
+            setIsSignUp(!isSignUp);
+            setPassword("");
+            setError("");
+          }}>{isSignUp ? "Sign in" : "Create an account"}</button>
+        </p>
+        {!isSignUp && <div className={styles.methods} role="group" aria-label="Sign-in method">
+          <button type="button" disabled={pending} aria-pressed={method === "link"} onClick={() => { setMethod("link"); setError(""); }}>Email link</button>
+          {emailCodesEnabled && <button type="button" disabled={pending} aria-pressed={method === "code"} onClick={() => { setMethod("code"); setError(""); }}>Email code</button>}
+          <button type="button" disabled={pending} aria-pressed={method === "password"} onClick={() => { setMethod("password"); setError(""); }}>Password</button>
+        </div>}
+        <form onSubmit={submit}>
+          <label htmlFor="email">Email address</label>
+          <input id="email" type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" />
+          {method === "password" && <>
+            <label htmlFor="password">Password</label>
+            <input id="password" type="password" required minLength={8} autoComplete={isSignUp ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} placeholder={isSignUp ? "At least 8 characters" : undefined} />
+          </>}
+          <button type="submit" disabled={pending}>{busy ? "Working…" : method === "link" ? "Send sign-in link" : method === "code" ? "Send email code" : isSignUp ? "Create account" : "Sign in with password"}</button>
+          {feedback}
+          {method === "password" && !isSignUp && <button type="button" className={styles.text} onClick={() => void requestPasswordReset()} disabled={pending}>Forgot password? Send a reset link</button>}
+        </form>
+        {!isSignUp && (googleEnabled || passkeysEnabled) && <div className={styles.providers}>
+          {googleEnabled && <button type="button" disabled={pending} onClick={async () => {
+            setError("");
+            const { error: authError } = await createClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(requestedNext())}` } });
+            if (authError) setError("Google sign-in could not start. Try signing in by email.");
+          }}>Continue with Google</button>}
+          {passkeysEnabled && <button type="button" disabled={pending} onClick={() => void signInWithPasskey()}>{passkeyBusy ? "Waiting for your passkey…" : "Continue with a passkey"}</button>}
+        </div>}
+      </>}
+      <div className={styles.links}>
+        <Link href="/help">Help</Link>
+        <Link href="/terms">Terms of Service</Link>
+        <Link href="/privacy">Privacy Policy</Link>
+      </div>
+    </section>
+  </main>;
 }

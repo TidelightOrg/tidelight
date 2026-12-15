@@ -5,10 +5,10 @@ import Link from "next/link";
 import styles from "./landing-research-showcase.module.css";
 
 const stages = [
-  { id: "signal", label: "Signal desk", mark: "01", title: "What changed around the latest company update?", tag: "RESEARCH SNAPSHOT / AAPL", summary: "A company filing becomes a question worth investigating.", panel: "Frame the event", detail: "One editable prompt", kind: "question" },
-  { id: "evidence", label: "Evidence", mark: "02", title: "Trace each claim to its source.", tag: "SOURCE REVIEW / AAPL", summary: "Read the original source, date, claim, and context together.", panel: "Inspect the sources", detail: "Links · dates · claims", kind: "evidence" },
-  { id: "exposure", label: "Market context", mark: "03", title: "Separate issuer context from instrument limits.", tag: "INSTRUMENT CONTEXT / AAPL", summary: "See what market data is available, when it was observed, and what it can support.", panel: "Check market context", detail: "Provider · timestamp · session", kind: "market" },
-  { id: "review", label: "Decision review", mark: "04", title: "Keep uncertainty visible before a decision.", tag: "REVIEW GATE / AAPL", summary: "Bring counterpoints and risk into view while the decision remains yours.", panel: "Review the open questions", detail: "Counter-evidence · risks · next step", kind: "review" },
+  { id: "signal", label: "Signal desk", title: "What changed around the latest company update?", summary: "A company filing becomes a question worth investigating.", panel: "Frame the event", detail: "One editable prompt", kind: "question" },
+  { id: "evidence", label: "Evidence", title: "Trace each claim to its source.", summary: "Read the original source, date, claim, and context together.", panel: "Inspect the sources", detail: "Links · dates · claims", kind: "evidence" },
+  { id: "exposure", label: "Market context", title: "Separate issuer context from instrument limits.", summary: "See what market data is available, when it was observed, and what it can support.", panel: "Check market context", detail: "Provider · timestamp · session", kind: "market" },
+  { id: "review", label: "Decision review", title: "Keep uncertainty visible before a decision.", summary: "Bring counterpoints and risk into view while the decision remains yours.", panel: "Review the open questions", detail: "Counter-evidence · risks · next step", kind: "review" },
 ] as const;
 
 const integrations = [
@@ -95,7 +95,7 @@ export default function LandingResearchShowcase() {
   }
 
   return <section id="method" className={styles.showcase} aria-labelledby="landing-signal-path-title">
-    <div className={styles.showcaseHead}><h2 id="landing-signal-path-title">The research method</h2><p>Move from a market question to its sources, context, and decision risks in one connected research path.</p></div>
+    <div className={styles.showcaseHead}><h2 id="landing-signal-path-title">The research method</h2></div>
     <div className={styles.demo}>
       <div className={styles.demoBar}><span className={styles.live}>AAPL</span><span className={styles.disclaimer}>ILLUSTRATIVE UI <b>·</b> NO LIVE DATA</span></div>
       <div className={styles.demoTabs} role="tablist" aria-label="Research path stages" onKeyDown={(event) => handleTabKey(event, stages, stageId, (id) => setStageId(id as typeof stageId), "research-tab")}>
@@ -103,11 +103,11 @@ export default function LandingResearchShowcase() {
         {stages.map((item) => <button type="button" key={item.id} role="tab" id={`research-tab-${item.id}`} aria-selected={stageId === item.id} aria-controls="research-stage-panel" tabIndex={stageId === item.id ? 0 : -1} onClick={() => setStageId(item.id)}><span>{item.label}</span></button>)}
       </div>
       <div className={styles.demoBody} id="research-stage-panel" role="tabpanel" aria-labelledby={`research-tab-${stage.id}`}>
-        <div className={styles.story}><span className={styles.eyebrow}>{stage.tag}</span><h3>{stage.title}</h3><p>{stage.summary}</p></div>
+        <div className={styles.story}><h3>{stage.title}</h3><p>{stage.summary}</p></div>
         <div className={styles.path}>
           <span className={styles.pathRail} aria-hidden="true"/>
-          <article className={`${styles.pathCard} ${styles.primaryCard}`}><span className={styles.cardIndex}>{stage.mark} / {stage.kind.toUpperCase()}</span><div className={styles.pathCardMain}><span className={styles.stageGlyph}><StageGlyph kind={stage.kind}/></span><div><h4>{stage.panel}</h4><p>{stage.detail}</p></div><span className={styles.cardArrow}>↗</span></div></article>
-          <article className={`${styles.pathCard} ${styles.secondaryCard}`}><span className={styles.cardIndex}>NEXT IN THE THREAD</span><div className={styles.pathCardMain}><span className={styles.stageGlyph}><StageGlyph kind={stages[(stages.findIndex((item) => item.id === stage.id) + 1) % stages.length].kind}/></span><div><h4>{stages[(stages.findIndex((item) => item.id === stage.id) + 1) % stages.length].label}</h4><p>Continue with the supporting context</p></div><span className={styles.cardArrow}>→</span></div></article>
+          <article className={`${styles.pathCard} ${styles.primaryCard}`}><div className={styles.pathCardMain}><span className={styles.stageGlyph}><StageGlyph kind={stage.kind}/></span><div><h4>{stage.panel}</h4><p>{stage.detail}</p></div><span className={styles.cardArrow}>↗</span></div></article>
+          <article className={`${styles.pathCard} ${styles.secondaryCard}`}><div className={styles.pathCardMain}><span className={styles.stageGlyph}><StageGlyph kind={stages[(stages.findIndex((item) => item.id === stage.id) + 1) % stages.length].kind}/></span><div><h4>{stages[(stages.findIndex((item) => item.id === stage.id) + 1) % stages.length].label}</h4><p>Continue with the supporting context</p></div><span className={styles.cardArrow}>→</span></div></article>
         </div>
       </div>
       <div className={styles.demoFoot}>
