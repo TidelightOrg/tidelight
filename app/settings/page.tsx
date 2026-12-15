@@ -8,11 +8,10 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
 import { updateRiskProfile } from "@/app/actions";
-import { ThemePicker } from "@/app/ui/theme-provider";
+import WorkspacePreferences from "./workspace-preferences";
 import SecurityFactors from "@/app/ui/security-factors";
 import PasskeyControls from "@/app/ui/passkey-controls";
 import ProfileEditor from "@/app/ui/profile-editor";
-import { LanguagePicker } from "@/app/ui/language-provider";
 import { isTidelightOperator } from "@/lib/auth/operator-access";
 import { getServerUser } from "@/lib/supabase/auth-user";
 import { NotificationPreferences } from "@/app/ui/notifications-center";
@@ -52,7 +51,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   };
 
   return <SettingsSurface>
-    <section className="page-heading compact-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> SETTINGS</div><h1>Account &amp; <span>preferences.</span></h1><p>Manage your profile, security, notifications, and research settings.</p></div></section>
+    <h1 className="preferences-heading">Settings</h1>
     <nav className="settings-section-nav" aria-label="Settings sections">
       <a href="#account-preferences">Language</a>
       <a href="#account-appearance">Appearance</a>
@@ -68,9 +67,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         {user ? <a href="#research-lens">Research lens</a> : null}
       </p> :
       params.updated ? <p className="action-notice" role="status">Your preference has been saved.</p> : null}
+    <WorkspacePreferences />
     <div className="settings-layout">
-      <section className="settings-card language-card" id="account-preferences"><div className="settings-card-head"><span className="settings-icon mint">文</span><div><span className="eyebrow small-eyebrow">LANGUAGE / 语言</span><h2>Choose your language.</h2></div></div><p>Your language choice is saved on this device and used throughout Tidelight.</p><LanguagePicker /></section>
-      <section className="settings-card theme-card" id="account-appearance"><div className="settings-card-head"><span className="settings-icon">◐</span><div><span className="eyebrow small-eyebrow">APPEARANCE</span><h2>Your desk, your light.</h2></div></div><p>Choose Light or Dark, follow your device setting, or let Tidelight switch between themes using your local time zone.</p><ThemePicker /></section>
       <section className="settings-card account-card" id="account-profile"><div className="settings-card-head"><span className="settings-icon">◉</span><div><span className="eyebrow small-eyebrow">ACCOUNT</span><h2>Your workspace</h2></div></div>
         {user ? <><div className="account-identity"><div className="avatar large-avatar">{communityProfile?.avatar_url ? <Image src={communityProfile.avatar_url} alt="" width={48} height={48} unoptimized /> : (communityProfile?.display_name ?? user.email ?? "T").slice(0, 1).toUpperCase()}</div><div><b>{communityProfile?.display_name ?? user.email}</b><small>@{communityProfile?.handle ?? "set up a community handle"} · sign-in protected</small></div><span className="connected-pill"><i /> PRIVATE</span></div><ProfileEditor userId={user.id} initialName={communityProfile?.display_name ?? user.user_metadata?.full_name ?? user.email?.split("@")[0] ?? "Tidelight member"} initialHandle={communityProfile?.handle ?? user.id.replace(/-/g, "").slice(0, 8).toLowerCase()} initialAvatar={communityProfile?.avatar_url ?? user.user_metadata?.avatar_url ?? ""} profileExists={Boolean(communityProfile)} handleChangedAt={communityProfile?.handle_changed_at ?? null} /><div className="settings-divider" /><div className="preference-row"><div><b>Research lens</b><small>This preference is saved to your account.</small></div><form action={updateRiskProfile} className="preference-form"><select id="research-lens" name="risk_profile" defaultValue={preferences?.risk_profile ?? "balanced"} aria-label="Research lens"><option value="conservative">Conservative</option><option value="balanced">Balanced</option><option value="growth">Growth</option></select><button type="submit">Save</button></form></div></> : <div className="settings-empty"><p>You’re browsing as a guest. Sign in to save preferences and keep your research private across sessions.</p><Link className="primary-link" href="/login">Sign in <span>↗</span></Link></div>}
       </section>

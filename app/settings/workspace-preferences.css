@@ -1,0 +1,66 @@
+.settings-page .preferences-heading { margin: 8px 0 20px; font: 600 clamp(30px, 4vw, 44px)/1.15 var(--display); letter-spacing: -.04em; }
+.desk-preferences {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+  background: var(--terminal-surface);
+  border: 1px solid var(--terminal-rule);
+  border-radius: 14px;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+.desk-preferences section {
+  padding: clamp(16px, 2vw, 26px);
+  min-width: 0;
+  scroll-margin-top: calc(var(--settings-top) + var(--settings-nav-height) + 12px);
+}
+.desk-preferences h2 { font: 600 18px/1.35 var(--display); margin: 0; color: inherit; }
+.desk-preferences .preference-view {
+  grid-row: span 2;
+  border-radius: 13px 0 0 13px;
+  background: linear-gradient(145deg, #0c393e, #081f2c);
+  color: #f5fffc;
+}
+.preference-preview { display: block; width: 100%; max-width: 290px; margin: 18px auto 12px; }
+.preference-view p { margin: 0; color: #c9e5dd; line-height: 1.5; font-size: 15px; }
+.desk-preferences #account-preferences { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--terminal-rule); }
+.desk-preferences .language-choice, .desk-preferences .experience-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  margin: 0;
+}
+.settings-page .desk-preferences .preference-view .experience-switch { margin-top: 14px; width: 100%; background: transparent; }
+.settings-page .desk-preferences :is(.language-choice, .experience-switch) button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 15px;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 14px;
+  border-radius: 8px;
+}
+.settings-page .desk-preferences .preference-view .experience-switch button {
+  border: 1px solid #759b99;
+  color: #e0efee;
+  background: transparent;
+  box-shadow: none;
+}
+.settings-page .desk-preferences .preference-view .experience-switch button[aria-pressed="true"] { color: #082a29; background: #a0ebd5; border-color: #a0ebd5; }
+.settings-page .desk-preferences .theme-picker { min-width: 0; margin-top: 14px; }
+.settings-page .desk-preferences .theme-option { min-width: 0; padding: 14px; }
+.desk-preferences .theme-option-copy b { font-size: 15px; }
+.desk-preferences .theme-option-copy small { font-size: 13px; line-height: 1.45; color: var(--terminal-label); }
+.settings-page .desk-preferences :is(button, section):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.settings-page .desk-preferences .experience-switch button:focus-visible { outline-color: #fff; }
+@media (max-width: 900px) {
+  .desk-preferences { grid-template-columns: minmax(0, 1fr); }
+  .desk-preferences .preference-view { border-radius: 13px 13px 0 0; }
+  .preference-preview { max-width: 210px; margin-block: 10px; }
+}
+@media (max-width: 540px) {
+  .desk-preferences .language-choice { width: 100%; }
+  .settings-page .desk-preferences .theme-picker { grid-template-columns: minmax(0, 1fr); }
+}
