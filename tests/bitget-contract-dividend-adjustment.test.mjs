@@ -45,6 +45,7 @@ test("notice preserves provisional terms, separate date-only ex-date, and UTC+8 
   assert.equal(current.venueAdjustment.scheduledAtMs, startMs);
   assert.equal(new Date(current.venueAdjustment.scheduledAtMs).toISOString(), "2026-12-12T01:00:00.000Z");
   assert.equal(current.observation, null);
+  assert.equal(getContractDividendAdjustmentCardViewModel([current], startMs - 1).visibleIssuerTerms.amountPerShare, "0.525");
   assert.equal(META_ISSUER_DIVIDEND_TERMS.amountPerShare, "0.525");
   assert.equal(META_ISSUER_DIVIDEND_TERMS.recordDate, "2026-12-14");
   assert.equal(META_ISSUER_DIVIDEND_TERMS.recordDateTiming, "close of business");
@@ -236,4 +237,36 @@ test("Bitget observation and unknown-identity provenance URLs reject array coerc
     matchedClaims: ["ticker=unresolved"],
   }];
   assert.equal(evaluateContractDividendAdjustmentNotices([unknownIdentity], startMs - 1).status, "invalid_notice");
+});
+
+test("unresolved underlying identity withholds issuer terms and keeps evidence labels source-specific", async () => {
+  const unresolved = notice();
+  unresolved.contract.underlyingAssetId = null;
+  unresolved.contract.identityEvidence = [{
+    source: {
+      organization: "Synthetic identity catalog",
+      url: "https://example.test/synthetic/identity",
+      recordId: "synthetic-identity-record",
+      publishedAt: null,
+      retrievedAt: null,
+      providerTimestamp: null,
+      requestTimeMs: null,
+      contentSha256: null,
+      digestRepresentation: "not_captured",
+    },
+    matchedClaims: ["ticker=META"],
+  }];
+
+  const view = getContractDividendAdjustmentCardViewModel([unresolved], startMs - 1);
+  assert.equal(view.evaluation.status, "scheduled");
+  assert.equal(view.showDetails, true);
+  assert.equal(view.visibleNotice?.contract.underlyingAssetId, null);
+  assert.equal(view.visibleIssuerTerms, null);
+
+  const component = await readFile(new URL("../app/ui/bitget-dividend-adjustment-card.tsx", import.meta.url), "utf8");
+  assert.ok(component.includes("notice.contract.underlyingAssetId === null"));
+  assert.ok(component.includes("issuerTerms && <a href={META_ISSUER_DIVIDEND_TERMS.source.url}"));
+  assert.ok(component.includes('item.source.organization === "U.S. Securities and Exchange Commission"'));
+  assert.ok(component.includes('text("Identity evidence · ", "身份来源证据 · ")'));
+  assert.ok(component.includes("+ item.source.organization"));
 });

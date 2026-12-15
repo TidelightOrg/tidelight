@@ -142,6 +142,10 @@ function MetaDividendAdjustmentCard({ notices, evaluationClockMs }: { notices: u
         </div>}
       </div>
 
+      {notice.contract.underlyingAssetId === null && <p className={styles.withheld}>
+        {text("Underlying identity is unresolved; issuer-specific terms are withheld.", "标的身份尚未确认；已隐藏发行人条款。")}
+      </p>}
+
       {observation && <p className={styles.observation}>
         {observation.sourceClaim} · {text("observed at", "观察时间")}: {new Date(observation.observedAt).toISOString().replace("T", " ").replace(".000Z", " UTC")}
       </p>}
@@ -161,9 +165,13 @@ function MetaDividendAdjustmentCard({ notices, evaluationClockMs }: { notices: u
     <footer className={styles.footer}>
       <span>{text("Sources", "来源")}</span>
       <a href="https://www.bitget.com/support/articles/12560603902650" target="_blank" rel="noreferrer">{text("Bitget notice", "Bitget 公告")}</a>
-      <a href={META_ISSUER_DIVIDEND_TERMS.source.url} target="_blank" rel="noreferrer">{text("Meta issuer release", "Meta 发行人公告")}</a>
+      {issuerTerms && <a href={META_ISSUER_DIVIDEND_TERMS.source.url} target="_blank" rel="noreferrer">{text("Meta issuer release", "Meta 发行人公告")}</a>}
       {identityEvidence.map((item) => <a key={item.source.recordId} href={item.source.url} target="_blank" rel="noreferrer">
-        {item.source.organization === "Bitget" ? text("Bitget instrument identity", "Bitget 合约标识") : text("SEC issuer identity", "SEC 发行人标识")}
+        {item.source.organization === "Bitget"
+          ? text("Bitget instrument identity", "Bitget 合约标识")
+          : item.source.organization === "U.S. Securities and Exchange Commission"
+            ? text("SEC issuer identity", "SEC 发行人标识")
+            : text("Identity evidence · ", "身份来源证据 · ") + item.source.organization}
       </a>)}
       {notice?.underlyingDividend.finalTermsEvidence && <a href={notice.underlyingDividend.finalTermsEvidence.url} target="_blank" rel="noreferrer">{text("Final Bitget terms", "Bitget 最终条款")}</a>}
       {observation && <a href={observation.source.url} target="_blank" rel="noreferrer">{text("Observation source", "观察来源")}</a>}
