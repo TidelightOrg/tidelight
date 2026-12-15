@@ -48,7 +48,7 @@ export default function NvidiaQuarterlyReport() {
         </section>
         <section className={styles.section} aria-labelledby="next-report">
           <h2 id="next-report">What to check in the next report</h2>
-          <p>NVIDIA’s November 17 outlook put Q4 revenue at $130B ±3% ($126.1B–$133.9B), with GAAP gross margin of 71%–72%. Those are company forecasts, not reported results. Compare the actual results with both ranges, then look for changes in customer concentration, use of committed capacity and reporting-control remediation. An in-range revenue result alone would not resolve the margin or governance questions. <Source href={release}>NVIDIA’s earnings release</Source></p>
+          <p>NVIDIA’s November 17 outlook put Q4 revenue at $130B ±3% ($126.1B–$133.9B), with GAAP gross margin of 71%–72%. Those are company forecasts, not reported results. Q4 includes an extra week, so the revenue totals are not a like-for-like comparison with Q3. Compare the actual results with both ranges, then look for changes in customer concentration, use of committed capacity and reporting-control remediation. An in-range revenue result alone would not resolve the margin or governance questions. <Source href={release}>NVIDIA’s earnings release</Source></p>
         </section>
         <footer className={styles.footer}>
           <p>Analysis of public filings, not a live quote or a trade recommendation. Calculations use the unrounded figures in the 10-Q: $107,610M ÷ $115,844M for Data Center’s share, and $18,587M ÷ $19,623M for its share of sequential growth.</p>
