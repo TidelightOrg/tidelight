@@ -391,3 +391,18 @@
     font-size: 13px;
   }
 }
+
+@media (max-width: 640px) {
+  .tic.tic-packages-page .tic-package-breadcrumb a,
+  .tic.tic-packages-page .tic-registry-actions a,
+  .tic.tic-packages-page .tic-package-card-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .tic.tic-package-detail-page .tic-package-detail-copy > .tic-eyebrow { display: none; }
+  .tic.tic-packages-page .tic-code-copy { min-width: 44px; min-height: 44px; }
+  .tic.tic-packages-page .tic-package-detail-select-label select { font-size: 16px; }
+  .tic.tic-packages-page .tic-package-lifecycle-rail button { font-size: 14px; line-height: 1.35; }
+}

@@ -231,3 +231,20 @@ html[data-language="zh-CN"] .tic-premium-hero h1 { letter-spacing: -.02em; line-
 :root[data-theme="white"] .tic-job-status:is(.is-complete,.is-created){color:#16734b}
 :root[data-theme="white"] .tic-job-status.is-rotated{color:#25637a}
 :root[data-theme="white"] .tic-job-status:is(.is-failed,.is-cancelled,.is-revoked){color:#8b3d3d}
+
+@media (max-width: 640px) {
+  .tic .tic-platform-nav :is(.tic-brand, .tic-mobile-menu-toggle, .tic-mobile-quick-cta) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .tic .tic-platform-nav .tic-mobile-quick-cta { font-size: 13px; padding-inline: 10px; }
+  .tic .tic-mobile-system-dock a { font-size: clamp(10px, 3.1vw, 12px); letter-spacing: -.025em; }
+  .tic .tic-mobile-system-dock a:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+  .tic :is(a, button, select) { scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .tic.tic-premium-landing .tic-premium-hero { padding-top: 32px; }
+  .tic.tic-premium-landing .tic-hero-copy > .tic-eyebrow,
+  .tic.tic-premium-landing .tic-hero-assurances { display: none; }
+  .tic.tic-premium-landing .tic-hero-copy .tic-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .tic.tic-premium-landing .tic-hero-copy .tic-button,
+  .tic.tic-packages-page .tic-button { min-height: 48px; font-size: 15px; }
+}
