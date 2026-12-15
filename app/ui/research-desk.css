@@ -151,3 +151,53 @@
   .desk-progress li + li::before { content: none }
   .desk-progress li { border-left: 2px solid currentColor; padding-left: 10px }
 }
+
+@media (max-width: 620px) {
+  .question-desk .mini-company-select select,
+  .brief-dialog:has(.desk-progress) .source-entry :is(input, textarea) {
+    font-size: 16px;
+    min-height: 44px;
+    scroll-margin-block: 16px;
+  }
+  .question-desk .prompt-examples {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .question-desk .prompt-examples > span:first-child, .question-desk .prompt-examples i { display: none }
+  .question-desk .prompt-examples .suggestion-wrap button {
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    padding: 10px 0;
+    color: var(--mint);
+    text-align: start;
+    font: 550 15px/1.45 var(--font);
+    white-space: normal;
+  }
+  .question-desk .prompt-examples button:focus-visible,
+  .brief-dialog:has(.desk-progress) :is(a, button):focus-visible {
+    outline: 2px solid var(--mint);
+    outline-offset: -2px;
+  }
+  .brief-dialog:has(.desk-progress) {
+    scroll-padding-block: 16px max(16px, env(safe-area-inset-bottom));
+  }
+  .brief-dialog:has(.desk-progress) .dialog-close { width: 44px; height: 44px; top: 8px; right: 8px }
+  .brief-dialog:has(.desk-progress) .source-starters > a {
+    width: 100%;
+    min-height: 44px;
+    font: 550 14px/1.45 var(--font);
+  }
+  .brief-dialog:has(.desk-progress) .source-starters > a small,
+  .brief-dialog:has(.desk-progress) .source-entry :is(label, b) { font-size: 12px }
+  .brief-dialog:has(.desk-progress) .source-entry label + label { margin-top: 12px }
+  .brief-dialog:has(.desk-progress) :is(.source-entry-head button, .add-source-button, .brief-bottom button, .brief-bottom a) {
+    min-height: 44px;
+    font-size: 14px;
+    white-space: normal;
+  }
+}
