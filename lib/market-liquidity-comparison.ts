@@ -142,6 +142,7 @@ function estimateSlippage(levels: OrderBookLevel[], side: "buy" | "sell", target
   let remaining = targetBaseQuantity;
   let totalQuote = 0;
   let filledBase = 0;
+  let vwap: number | null = null;
   let levelsUsed = 0;
   const fillTolerance = targetBaseQuantity * SLIPPAGE_FILL_RELATIVE_TOLERANCE;
   for (const level of levels) {
@@ -150,7 +151,13 @@ function estimateSlippage(levels: OrderBookLevel[], side: "buy" | "sell", target
     const quoteValue = quantity * level.price;
     if (!Number.isFinite(quoteValue) || !Number.isFinite(totalQuote + quoteValue)) return { slippageBps: null, levelsUsed, invalid: true };
     totalQuote += quoteValue;
-    filledBase += quantity;
+    const nextFilledBase = filledBase + quantity;
+    const quantityWeight = quantity / nextFilledBase;
+    // A weighted mean avoids deriving a zero VWAP when a positive quote notional underflows.
+    const nextVwap: number = vwap === null ? level.price : vwap + (level.price - vwap) * quantityWeight;
+    if (!Number.isFinite(nextFilledBase) || nextFilledBase <= 0 || !Number.isFinite(nextVwap)) return { slippageBps: null, levelsUsed, invalid: true };
+    filledBase = nextFilledBase;
+    vwap = nextVwap;
     remaining -= quantity;
     levelsUsed += 1;
   }
@@ -158,8 +165,7 @@ function estimateSlippage(levels: OrderBookLevel[], side: "buy" | "sell", target
     remaining = 0;
     filledBase = targetBaseQuantity;
   }
-  if (remaining > 0 || filledBase <= 0) return { slippageBps: null, levelsUsed, invalid: false };
-  const vwap = totalQuote / filledBase;
+  if (remaining > 0 || filledBase <= 0 || vwap === null) return { slippageBps: null, levelsUsed, invalid: false };
   const slippageBps = side === "buy" ? (vwap - midpoint) / midpoint * 10_000 : (midpoint - vwap) / midpoint * 10_000;
   if (!Number.isFinite(vwap) || !Number.isFinite(slippageBps)) return { slippageBps: null, levelsUsed, invalid: true };
   return { slippageBps, levelsUsed, invalid: false };
