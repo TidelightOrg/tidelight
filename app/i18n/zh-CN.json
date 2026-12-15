@@ -1,4 +1,10 @@
 {
+  "What do you need?": "您需要什么帮助？",
+  "Try the guide’s sample question. In Mini, check a public source. In Full, compare sources.": "试试指南中的示例问题。在 Mini 模式中核对公开来源，在 Full 模式中对比多个来源。",
+  "Check service status": "查看服务状态",
+  "See which services are reporting issues and review recent incidents.": "查看哪些服务出现问题，并查阅近期事件。",
+  "Return to sign-in": "返回登录",
+  "Sign-in interrupted? Wait a moment and retry. If your link expired, request a new one and open it on this device.": "登录中断？请稍候重试。若链接已过期，请申请新链接并在此设备上打开。",
   "Observation time": "观测时间",
   "Check when the provider observed the quote.": "查看提供方记录报价的时间。",
   "Compare a claim with the source and its quoted passage.": "对照来源和引文核实观点。",
