@@ -178,3 +178,59 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+@media (max-width: 720px) {
+  .strategy-page .validation-set {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
+    color: var(--desk-label);
+    font-size: 11px;
+    gap: 8px;
+  }
+  .strategy-page .validation-set :is(span, .validation-matrix-button) { grid-column: 1 / -1; }
+  .strategy-page .validation-set button {
+    border-radius: 8px;
+    color: var(--text);
+    font: 500 13px/1.35 var(--font);
+    min-height: 44px;
+  }
+  .strategy-page .bitget-catalog-head button,
+  .strategy-page :is(.alpha-market-switch button, .strategy-run-button, .strategy-signin .primary-link),
+  .nightwatch-page :is(.nw-secondary-button, .nw-summary-button, .nw-tabs button, .nw-run-button) {
+    min-height: 44px;
+    font-size: 14px;
+    white-space: normal;
+  }
+  .strategy-page :is(.strategy-controls input, .strategy-controls select, .alpha-hypothesis-card textarea),
+  .nightwatch-page .nw-monitor-select select {
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+  .nightwatch-page .nw-command-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .nightwatch-page .nw-command-actions .nw-secondary-button { grid-column: 1 / -1; }
+  .nightwatch-page .nw-method-actions { flex-wrap: wrap; gap: 6px 16px; }
+  .nightwatch-page .nw-method-actions a,
+  .nightwatch-page :is(.nw-inline-link, .nw-inline-link[type="button"]) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font: 550 13px/1.35 var(--font);
+    color: var(--desk-accent);
+  }
+  .nightwatch-page .nw-status-line b { font-size: 15px; }
+  .nightwatch-page :is(.nw-status-line small, .nw-monitor-select small, .nw-preferences-intro p, .nw-method-footer p) {
+    color: var(--desk-label);
+    font: 400 14px/1.5 var(--font);
+  }
+  .nightwatch-page .nw-preference-plan .nw-monitor-select {
+    font-size: 11px;
+    color: var(--desk-label);
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
