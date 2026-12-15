@@ -153,7 +153,6 @@ function estimateSlippage(levels: OrderBookLevel[], side: "buy" | "sell", target
     totalQuote += quoteValue;
     const nextFilledBase = filledBase + quantity;
     const quantityWeight = quantity / nextFilledBase;
-    // A weighted mean avoids deriving a zero VWAP when a positive quote notional underflows.
     const nextVwap: number = vwap === null ? level.price : vwap + (level.price - vwap) * quantityWeight;
     if (!Number.isFinite(nextFilledBase) || nextFilledBase <= 0 || !Number.isFinite(nextVwap)) return { slippageBps: null, levelsUsed, invalid: true };
     filledBase = nextFilledBase;
