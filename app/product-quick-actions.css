@@ -45,3 +45,50 @@
 .product-quick-actions.is-footer-visible{display:none}
 
 @media(max-width:800px){body:has(.landing-page) :is(.product-quick-actions,.tide-guide){display:none}}
+
+.support-tools { display: contents; }
+
+@media (max-width: 780px) {
+  .support-tools {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .support-tools :is(.tide-guide, .product-quick-actions) {
+    position: static;
+    z-index: auto;
+    margin-block: 12px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .support-tools .is-footer-visible:not(.is-dense-workspace) { display: flex; }
+  .support-tools .tide-guide-launcher,
+  .support-tools .product-quick-actions,
+  .support-tools .product-quick-actions button {
+    touch-action: manipulation;
+    cursor: pointer;
+  }
+
+  .support-tools .product-quick-actions button,
+  .support-tools .tide-guide-head button,
+  .support-tools .tide-guide-launcher {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .support-tools .tide-guide.is-open .tide-guide-panel {
+    position: fixed;
+    z-index: 95;
+    inset: auto 0 calc(88px + env(safe-area-inset-bottom));
+    margin-inline: auto;
+    width: min(390px, 100% - 20px);
+    min-height: 0;
+    height: min(580px, 100dvh - 98px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  }
+
+  .support-tools .tide-guide-head :is(.tide-guide-kicker, p) { display: none; }
+  .support-tools .tide-guide-composer input,
+  .support-tools .feedback-dialog :is(input, textarea) { font-size: 16px; }
+}

@@ -223,6 +223,7 @@ export default function SupportCompanion() {
     return () => window.removeEventListener("resize", clamp);
   }, [clampPosition]);
   function startDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (window.matchMedia("(max-width: 780px)").matches) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const bounds = viewportBounds();
@@ -323,6 +324,6 @@ export default function SupportCompanion() {
       <form className="tide-guide-composer" onSubmit={(event) => { event.preventDefault(); if (view === "research") void research(draft); else void ask(draft, Date.now()); }}><label htmlFor="tide-guide-question" className="sr-only">{view === "research" ? "Ask the Tidelight research agents" : "Ask Tide a question"}</label><input id="tide-guide-question" ref={inputRef} value={draft} maxLength={view === "research" ? 500 : 800} onChange={(event) => setDraft(event.target.value)} placeholder={view === "research" ? "Ask about a supported market…" : "Ask about Tidelight…"} disabled={view === "research" ? intelligence.busy : busy} /><button type="submit" disabled={!draft.trim() || (view === "research" ? intelligence.busy : busy)} aria-label="Send question">↗</button></form>
       <small className="tide-guide-note">{view === "research" ? "Research interpretation, not a trade instruction. All trading actions require your review." : "Product guidance. Check sources and confirm trading choices yourself."}</small>
     </section> : null}
-    <button ref={launcherRef} type="button" className="tide-guide-launcher" aria-label={open ? "Close Tide guide" : "Ask Tide for help"} aria-expanded={open} aria-controls={open ? panelId : undefined} aria-describedby="tide-guide-move-hint" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={() => { if (draggedRef.current) { draggedRef.current = false; return; } if (!open) window.dispatchEvent(new Event("tidelight:close-navigation")); returnFocusRef.current = launcherRef.current; setOpen((previous) => !previous); }}><TideGuideMark /><span>{open ? "Close guide" : "Ask Tide"}</span><i aria-hidden="true">⋮⋮</i></button><span id="tide-guide-move-hint" className="sr-only">Drag this button anywhere on the screen to move it.</span>
+    <button ref={launcherRef} type="button" className="tide-guide-launcher" aria-label={open ? "Close Tide guide" : "Ask Tide for help"} aria-expanded={open} aria-controls={open ? panelId : undefined} aria-describedby="tide-guide-move-hint" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onClick={() => { if (draggedRef.current) { draggedRef.current = false; return; } if (!open) window.dispatchEvent(new Event("tidelight:close-navigation")); returnFocusRef.current = launcherRef.current; setOpen((previous) => !previous); }}><TideGuideMark /><span>{open ? "Close guide" : "Ask Tide"}</span><i aria-hidden="true">⋮⋮</i></button><span id="tide-guide-move-hint" className="sr-only">On desktop, drag this button to move it.</span>
   </div>;
 }

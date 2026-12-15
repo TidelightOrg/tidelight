@@ -51,6 +51,7 @@ export default function ProductQuickActions() {
   }, [pathname]);
 
   function startDrag(event: ReactPointerEvent<HTMLElement>) {
+    if (window.matchMedia("(max-width: 780px)").matches) return;
     if (event.button !== 0 || (event.target as HTMLElement).closest("button") === null) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     drag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, left: bounds.left, top: bounds.top, moved: false };
@@ -120,7 +121,7 @@ export default function ProductQuickActions() {
     <nav
       className={`product-quick-actions${pathname === "/" ? " is-landing" : ""}${position && !denseWorkspace ? " is-positioned" : ""}${denseWorkspace ? " is-dense-workspace" : ""}${footerVisible && !open ? " is-footer-visible" : ""}`}
       aria-label="Product help and feedback"
-      title="Drag to move these controls"
+      title="On desktop, drag to move these controls"
       style={position && !denseWorkspace ? { left: position.left, top: position.top, right: "auto", bottom: "auto" } : undefined}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
