@@ -13,7 +13,7 @@ export default async function AccountPage() {
   const name = profile?.display_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Tidelight guest";
   const groups: AccountGroup[] = [
     { id: "my-info", title: "My info", intro: "Your Tidelight identity and connected workspace.", rows: [
-      { label: "Profile picture", detail: "Update the photo shown on your community profile", href: "/settings#account-profile", icon: "◉", value: "↗" },
+      { label: "Profile picture", detail: "Update the photo shown on your community profile", href: "/settings#account-profile", icon: "◉" },
       { label: "Nickname & handle", detail: "Your display name and community username", href: "/settings#account-profile", icon: "▤", value: profile?.handle ? `@${profile.handle}` : "Set up" },
       ...(user ? [{ label: "Tidelight UID", detail: "Private account reference · tap to copy", icon: "ID", value: user.id }] : []),
       { label: "Identity verification", detail: "Tidelight does not hold customer funds or provide exchange KYC", href: "/settings#account-connections", icon: "✓", state: "Not required" },
@@ -21,7 +21,7 @@ export default async function AccountPage() {
       { label: "Trading fees", detail: "Execution fees are set by Bitget and shown by the exchange", href: "/trading", icon: "%", value: "Bitget" },
       { label: "Subaccounts", detail: "Tidelight does not create exchange subaccounts", icon: "♧", state: "Bitget only" },
       { label: "Linked accounts", detail: "Tidelight community identity and sign-in methods", href: "/settings#account-profile", icon: "@", value: "Manage" },
-      { label: "Community profile", detail: "Posts, follows, and public profile details", href: "/community", icon: "♧", value: "↗" },
+      { label: "Community profile", detail: "Posts, follows, and public profile details", href: "/community", icon: "♧" },
     ] },
     { id: "security", title: "Security", intro: "Protect sign-in, account data, and any trading action you authorize.", rows: [
       { label: "Sign-in email", detail: "Your verified account identity", icon: "✉", value: user?.email ?? "Guest" },
