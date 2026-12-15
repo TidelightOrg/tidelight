@@ -5,7 +5,8 @@
 .hero {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.8fr);
+  overflow-wrap: anywhere;
   gap: 38px;
   align-items: center;
   min-height: 330px;
@@ -48,14 +49,13 @@
 
 .hero h1 span,
 .truth h2 span {
-  color: var(--mint);
+  color: var(--terminal-accent);
 }
 
 .heroCopy > p {
   max-width: 610px;
   color: var(--muted);
-  font-size: 15px;
-  line-height: 1.75;
+  font: 500 12px/1.6 var(--mono);
 }
 
 .heroActions {
@@ -86,52 +86,32 @@
   color: var(--mint);
 }
 
-.promise {
+.question {
+  margin: 24px 0 0;
+  padding: 10px 0 10px 18px;
+  border-inline-start: 3px solid var(--terminal-accent);
+  font: 500 clamp(17px, 2vw, 22px)/1.5 var(--display);
+  color: var(--text);
+}
+
+.paths {
   position: relative;
   z-index: 1;
-  display: grid;
-  justify-items: start;
-  padding: 21px;
-  border: 1px solid color-mix(in srgb, var(--mint) 22%, var(--line));
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--panel-2) 78%, transparent);
+  min-width: 0;
+  border-radius: 14px;
+  background: #0b3037;
+  color: #f4fffc;
+  padding: 16px 20px;
 }
 
-.promiseIcon {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  margin-bottom: 16px;
-  border: 1px solid color-mix(in srgb, var(--mint) 34%, var(--line));
-  border-radius: 50%;
-  color: var(--mint);
-  font-size: 22px;
-}
-
-.promise > b {
-  margin-top: 10px;
-  color: var(--text);
-  font-size: 21px;
-  line-height: 1.25;
-  letter-spacing: -0.5px;
-}
-
-.promise > p {
-  margin: 10px 0 16px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.65;
-}
-
-.promiseTag {
-  padding: 7px 9px;
-  border: 1px solid color-mix(in srgb, var(--mint) 26%, var(--line));
-  border-radius: 30px;
-  color: var(--mint);
-  font: 10px/1.4 var(--mono);
-  letter-spacing: 0.4px;
-}
+.paths svg { display: block; width: 100%; max-width: 340px; margin: auto; }
+.paths p { font-size: 14px; line-height: 1.55; margin: 8px 0 16px; color: #cef0e8; }
+.paths details { border-top: 1px solid #45676b; }
+.paths summary { padding: 13px 0; min-height: 48px; cursor: pointer; font-weight: 600; color: #f4fffc; }
+.paths small { margin-inline-start: 8px; color: #94ead4; font-size: 13px; }
+.paths summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.paths summary:focus-visible, .heroActions a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.heroActions :global(.primary-link):focus-visible { outline-color: var(--text); }
 
 .quickstart,
 .useCases {
@@ -459,7 +439,7 @@
 
 @media (max-width: 720px) {
   .hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding: 27px 21px;
     gap: 18px;
   }
@@ -469,13 +449,9 @@
     letter-spacing: -1.8px;
   }
 
-  .heroCopy > p {
-    font-size: 14px;
-  }
+  .heroActions :global(.primary-link) { white-space: normal; padding: 10px 12px; }
 
-  .promise {
-    max-width: 480px;
-  }
+  .paths svg { max-width: 230px; }
 
   .sectionHead {
     align-items: flex-start;
