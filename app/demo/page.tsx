@@ -9,23 +9,62 @@ const steps = [
 ];
 
 const rehearsalStages = [
-  { label: "EVENT", title: "A company update arrives", body: "A researcher frames the event and chooses the question to investigate." },
-  { label: "EVIDENCE", title: "Sources are checked", body: "Captured publishers, timestamps, excerpts, and counter-evidence remain visible." },
-  { label: "EXPOSURE", title: "The Reality market is mapped", body: "The linked instrument and quote freshness are shown before any scenario." },
-  { label: "SCENARIO", title: "Risk and invalidation stay explicit", body: "A simulated read can remain mixed or on hold when the evidence is not directional." },
-  { label: "DECISION", title: "A human keeps the final say", body: "No order is placed. A paper review appears only when the real gates qualify." },
+  { label: "EVENT", title: "Identify the reporting period", body: "Start with the issuer’s release. Check the quarter and publication date before comparing it with an earlier report." },
+  { label: "EVIDENCE", title: "Trace the claim to a passage", body: "Open the original filing. Read the lines around the quote and look for a qualification or a conflicting figure." },
+  { label: "EXPOSURE", title: "Check the instrument", body: "Match the issuer to the specific Reality instrument. Check the quote timestamp before drawing a market conclusion." },
+  { label: "SCENARIO", title: "Test a competing explanation", body: "Could a one-time item explain the change? Identify what would disprove your interpretation." },
+  { label: "DECISION", title: "Decide what remains open", body: "Separate reported facts from assumptions. If the sources disagree, keep the question open and name the evidence you still need." },
 ];
 
-import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
+function EvidenceFold() {
+  return <svg className="demo-fold" viewBox="0 0 400 224" fill="none" aria-hidden="true">
+    <g stroke="#89cdbc" opacity=".4" strokeDasharray="2 6">
+      <path d="M12 56H388M12 112H388M12 168H388M100 12V212M200 12V212M300 12V212"/>
+    </g>
+    <g stroke="#092e32" strokeLinejoin="round">
+      <path d="M48 72 154 36V172L48 208Z" fill="#f4f2db"/>
+      <path d="M154 36 252 68V204L154 172Z" fill="#94cbbb"/>
+      <path d="M252 68 352 32V168L252 204Z" fill="#deeee0"/>
+    </g>
+    <g stroke="#315c59" strokeWidth="4">
+      <path d="M67 93l66-22M67 105l43-14M67 157l66-22M67 169l35-12"/>
+      <path d="M173 78l60 20M173 90l39 13M173 137l60 20M173 149l29 10" opacity=".7"/>
+      <path d="M270 103l60-22M270 115l35-13M270 159l61-22"/>
+    </g>
+    <path d="M63 131l75-25M267 139l69-25" stroke="#ffbf62" strokeWidth="16"/>
+    <path d="M68 129l65-22M272 137l59-21" stroke="#634319" strokeWidth="3"/>
+    <path d="M136 106C191 87 208 160 268 139" stroke="#123f40" strokeWidth="2" strokeDasharray="5 4"/>
+    {[ [136,106], [268,139] ].map(([x,y]) => <circle key={x} cx={x} cy={y} r="6" fill="#ffbf62" stroke="#123f40" strokeWidth="3"/>)}
+  </svg>;
+}
 
 export default function DemoPage() {
   return <div className="content-wrap inner-page demo-page">
-    <header className="page-heading demo-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> TIDELIGHT / THE PRODUCT WALKTHROUGH</div><h1>One event.<br/><span>A decision you can inspect.</span></h1><p>Follow the evidence from the first question to a guarded paper decision. Each step links to a working product surface and leaves the next action with the researcher.</p></div><div className="heading-note"><span className="note-star"><TidelightAnimatedMark /></span><b>See the signal between sessions.</b><small>Three workflows. One evidence trail.</small></div></header>
+    <header className="demo-opening">
+      <div>
+        <span>SIMULATED JUDGE REHEARSAL</span>
+        <h1 id="judge-rehearsal-title">Follow a claim back to its source.</h1>
+        <p>Sample question</p>
+        <blockquote>What changed in the latest earnings report, and what remains uncertain?</blockquote>
+      </div>
+      <EvidenceFold />
+    </header>
+    <section className="demo-trace" aria-labelledby="judge-rehearsal-title">
+      <p>This walkthrough uses no live market data, no live order, no fabricated performance result and no invented paper fill.</p>
+      <ol>{rehearsalStages.map((stage, index) => <li key={stage.label}>
+        <details open={index === 0}>
+          <summary>
+            <span aria-hidden="true">0{index + 1}</span>
+            <strong>{stage.title}</strong>
+          </summary>
+          <p>{stage.body}</p>
+        </details>
+      </li>)}</ol>
+    </section>
     <div className="demo-judge-banner"><span><b>PUBLIC JUDGE MODE</b><small>Five-minute, no-login product evaluation</small></span><Link className="primary-link" href="/judge">Open Judge Mode <span>↗</span></Link></div><section className="demo-flow" aria-label="Tidelight guided walkthrough">{steps.map((step) => <article key={step.number}><div className="demo-step-index">{step.number}<span/></div><div className="demo-step-copy"><span className="eyebrow small-eyebrow">{step.track}</span><h2>{step.title}</h2><p>{step.body}</p><Link href={step.href}>{step.action} <span>↗</span></Link></div></article>)}</section>
     <section className="demo-architecture"><div><span className="eyebrow small-eyebrow">WHAT RUNS WHERE</span><h2>Small, explicit trust boundaries.</h2><p>Public Bitget endpoints provide market data. Server-side Qwen synthesis receives bounded source text. Supabase stores signed-in user records under row-level policies. The browser never receives provider secrets. Nightwatch is paper-only; The scheduler evaluates due paper checks on its configured cadence and records each result.</p></div><div className="architecture-layers"><div><b>Researcher</b><small>Question · selected sources · explicit handoffs</small></div><i>↓</i><div><b>Tidelight application</b><small>Quote checks · deterministic backtests · paper guardrails</small></div><i>↓</i><div><b>Providers & private ledger</b><small>Bitget public feed · Qwen server key · Supabase owner-scoped data</small></div></div></section>
     <section className="demo-proof-grid"><article><span>01 / RESEARCH</span><b>What can be checked now</b><p>Captured excerpts, quote-matched claims, source URLs, retrieval timestamps, and counter-evidence found in submitted passages.</p></article><article><span>02 / VALIDATION</span><b>What can be reproduced</b><p>Completed candle arrays, deterministic SMA 20/50 logic, explicit fee and slippage assumptions, windows, and hashes.</p></article><article><span>03 / PAPER AGENT</span><b>What remains deliberately bounded</b><p>Manual or opt-in scheduled checks, private audit records, stale-feed rejection, position and daily limits, and no live exchange execution.</p></article></section>
-    <section className="judge-rehearsal" aria-labelledby="judge-rehearsal-title"><div className="judge-rehearsal-intro"><span className="eyebrow small-eyebrow">SIMULATED JUDGE REHEARSAL</span><h2 id="judge-rehearsal-title">See the proof path in under three minutes.</h2><p>This is a guided product rehearsal for evaluators. It uses no live market data, no live order, fabricated performance result, or invented paper fill. The linked evaluator route runs the real source-bound workflow when you want live evidence.</p><Link className="primary-link" href="/flow?demo=1&amp;question=Compare%20NVDA%20and%20TSLA%20using%20recent%20evidence%20and%20show%20the%20risks">Run the real evaluator path <span>↗</span></Link></div><ol className="judge-rehearsal-steps">{rehearsalStages.map((stage, index) => <li key={stage.label}><span>{String(index + 1).padStart(2, "0")}</span><div><b>{stage.label}</b><strong>{stage.title}</strong><small>{stage.body}</small></div></li>)}</ol></section>
     <div className="demo-caveat"><span>i</span><p>Research quality, provider availability, and simulated strategy outcomes depend on the captured inputs. This walkthrough does not claim audited alpha, a provider SLA, institutional certification, or investment advice.</p></div>
-    <div className="demo-final-cta"><div><span className="eyebrow small-eyebrow">START THE JOURNEY</span><h2>Bring a question. Keep the evidence.</h2></div><div className="demo-final-actions"><Link className="primary-link" href="/flow?demo=1&amp;question=Compare%20NVDA%20and%20TSLA%20using%20recent%20evidence%20and%20show%20the%20risks">Run the evaluator path <span>↗</span></Link><Link href="/research">Open Research Desk <span>→</span></Link><Link href="/guide">Read the usage guide <span>→</span></Link></div></div>
+    <div className="demo-final-cta"><div><span className="eyebrow small-eyebrow">START THE JOURNEY</span><h2>Bring a question. Keep the evidence.</h2></div><div className="demo-final-actions"><Link className="primary-link" href="/flow?demo=1&amp;question=Compare%20NVDA%20and%20TSLA%20using%20recent%20evidence%20and%20show%20the%20risks">Run the real evaluator path <span>↗</span></Link><Link href="/research">Open Research Desk <span>→</span></Link><Link href="/guide">Read the usage guide <span>→</span></Link></div></div>
   </div>;
 }
