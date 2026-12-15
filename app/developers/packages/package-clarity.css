@@ -393,6 +393,7 @@
 }
 
 @media (max-width: 640px) {
+  .tic.tic-packages-page .tic-package-breadcrumb { align-items: center; }
   .tic.tic-packages-page .tic-package-breadcrumb a,
   .tic.tic-packages-page .tic-registry-actions a,
   .tic.tic-packages-page .tic-package-card-link {
