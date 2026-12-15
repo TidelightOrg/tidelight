@@ -105,7 +105,7 @@ export function compareVerifiedMarketQuotes(input: {
   }
   if (!isValidPrice(left.price) || !isValidPrice(right.price)) return { status: "not_comparable", reason: "invalid_price" };
   if (left.distributionPermission !== "approved" || right.distributionPermission !== "approved") return { status: "not_comparable", reason: "source_permission_not_cleared" };
-  if (!isVerifiedUnderlying(left.underlying) || !isVerifiedUnderlying(right.underlying)) return { status: "not_comparable", reason: "underlying_not_verified" };
+  if (!isVerifiedUnderlyingReference(left.underlying) || !isVerifiedUnderlyingReference(right.underlying)) return { status: "not_comparable", reason: "underlying_not_verified" };
   if (left.underlying.assetId !== right.underlying.assetId) return { status: "not_comparable", reason: "different_underlying" };
   if (!isNonEmptyString(left.quoteCurrency) || !isNonEmptyString(right.quoteCurrency) || !isNonEmptyString(left.priceBasis) || !isNonEmptyString(right.priceBasis)) return { status: "not_comparable", reason: "invalid_identity" };
   if (left.quoteCurrency !== right.quoteCurrency) return { status: "not_comparable", reason: "quote_currency_mismatch" };
@@ -134,9 +134,18 @@ function isValidTimestamp(value: number | null): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
-function isVerifiedUnderlying(value: VerifiedUnderlyingReference | null): value is VerifiedUnderlyingReference {
+export function isVerifiedUnderlyingReference(value: VerifiedUnderlyingReference | null): value is VerifiedUnderlyingReference {
   return value !== null && typeof value.assetId === "string" && value.verified && value.assetId.trim().length > 0
-    && Array.isArray(value.evidenceUrls) && value.evidenceUrls.length > 0 && value.evidenceUrls.every(isNonEmptyString);
+    && Array.isArray(value.evidenceUrls) && value.evidenceUrls.length > 0 && value.evidenceUrls.every(isHttpsEvidenceUrl);
+}
+
+function isHttpsEvidenceUrl(value: unknown): value is string {
+  if (!isNonEmptyString(value)) return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 function isNonEmptyString(value: unknown): value is string {
