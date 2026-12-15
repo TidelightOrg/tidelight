@@ -27,7 +27,7 @@ export default function DiaQuoteComparisonPage() {
       <span className={styles.resultMark} aria-hidden="true">—</span>
       <div>
         <h2 id="result-title">No comparable quote pair</h2>
-        <p>No DIA prices are shown because a timestamped reference feed, exact product mapping, and permission to redistribute the quotes have not all been verified.</p>
+        <p>No DIA prices are shown because a timestamped reference feed, exact product mapping, and permission to redistribute the quotes have not all been verified. A recent retrieval does not establish quote freshness; a provider timestamp is required.</p>
         <div className={styles.quality} aria-label="Current quote status">
           <span><b>Quote freshness</b>Unverified</span>
           <span><b>Market session</b>Unknown</span>
