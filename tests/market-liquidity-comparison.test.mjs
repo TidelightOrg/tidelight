@@ -39,6 +39,37 @@ test("fractional book levels that sum to the target quantity remain fully fillab
   assert.equal(result.left.metrics.bidLevelsUsed, 10);
 });
 
+test("subnormal target quantities preserve bid and ask slippage on approved synthetic venues", () => {
+  const subnormalBookA = {
+    ...syntheticBookA,
+    bids: [{ price: 0.25, quantity: 1 }],
+    asks: [{ price: 0.4, quantity: 1 }],
+  };
+  const subnormalBookB = {
+    ...syntheticBookB,
+    bids: [{ price: 0.25, quantity: 1 }],
+    asks: [{ price: 0.4, quantity: 1 }],
+  };
+  const result = compareVenueLiquidity({
+    ...common,
+    depthBandBps: 3_000,
+    targetBaseQuantity: Number.MIN_VALUE,
+    left: subnormalBookA,
+    right: subnormalBookB,
+  });
+
+  assert.equal(result.status, "available");
+  if (result.status !== "available") return;
+  const expectedBuySlippageBps = (0.4 - 0.325) / 0.325 * 10_000;
+  const expectedSellSlippageBps = (0.325 - 0.25) / 0.325 * 10_000;
+  for (const venue of [result.left, result.right]) {
+    assert.ok(Math.abs(venue.metrics.buySlippageBps - expectedBuySlippageBps) < 1e-9);
+    assert.ok(Math.abs(venue.metrics.sellSlippageBps - expectedSellSlippageBps) < 1e-9);
+    assert.ok(venue.metrics.bidDepthQuote > 0);
+    assert.ok(venue.metrics.askDepthQuote > 0);
+  }
+});
+
 test("liquidity math stays finite for large prices and refuses overflowing quote notionals", () => {
   const highPriceBook = {
     ...syntheticBookA,
