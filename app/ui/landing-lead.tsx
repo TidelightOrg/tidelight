@@ -23,10 +23,10 @@ export function LandingLead() {
     <section className={styles.example} aria-labelledby="landing-preview-title">
       <div>
         <h2 id="landing-preview-title">{translate("What could change the outlook for NVIDIA?")}</h2>
-        <Link prefetch={false} href="/evidence">{translate("See public evidence")} <span aria-hidden="true">→</span></Link>
+        <Link prefetch={false} href="/replay/nvidia-fy27-q3">{translate("Read the NVIDIA report")} <span aria-hidden="true">→</span></Link>
       </div>
       <div>
-        <p>{translate("Compare NVIDIA’s announcements with its SEC filings. See what Tidelight has verified, what it hasn’t, and how to check the evidence.")}</p>
+        <p>{translate("See what drove NVIDIA’s Q3 FY2027 results and what to watch next, with links to the original sources.")}</p>
         <div className={styles.links}>
           {publicSources.map(({ label, url, kind }) => (
             <a key={url} href={url} target="_blank" rel="noreferrer">
