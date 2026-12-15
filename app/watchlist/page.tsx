@@ -20,17 +20,17 @@ export default async function WatchlistPage({ searchParams }: { searchParams: Pr
   const auth = await getServerAuthState();
   const authUnavailable = isAuthVerificationUnavailable(auth);
   const user = authUnavailable ? null : await getServerUser(auth);
-  const { data } = user
+  const { data, error } = user
     ? await supabase.from("watchlist_items").select("id, symbol, company_name, notes, created_at").order("created_at", { ascending: true })
-    : { data: null };
+    : { data: null, error: null };
   const watchlist = authUnavailable ? [] : data?.length ? data.map((item) => ({ ...item, ...companies.find((company) => company.symbol === item.symbol) })) : user ? [] : companies.slice(0, 4);
 
   return <div className="content-wrap inner-page watchlist-page">
-    <section className="page-heading compact-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> YOUR COMPANY RADAR</div><h1>Keep a closer <span>watch.</span></h1><p>Build a personal map of the companies behind the stories you follow.</p></div></section>
-    {params.added ? <p className="action-notice">Added to your watchlist.</p> : null}{params.removed ? <p className="action-notice">Removed from your watchlist.</p> : null}
+    <section className="page-heading compact-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> YOUR COMPANY RADAR</div><h1>Watchlist</h1><p>Build a personal map of the companies behind the stories you follow.</p></div></section>
+    {user && params.added ? <p className="action-notice">Added to your watchlist.</p> : null}{user && params.removed ? <p className="action-notice">Removed from your watchlist.</p> : null}
     {params.error === "market" ? <p className="action-error" role="alert">We couldn’t verify that pair on Bitget Spot. Check the exact symbol on the Market map and try again.</p> : params.error === "auth" && !authUnavailable ? <p className="action-error" role="alert">Tidelight couldn’t verify your account just now. Your watchlist wasn’t changed. Try again.</p> : params.error && params.error !== "auth" ? <p className="action-error" role="alert">That update didn’t go through. Please try again.</p> : null}
     {user ? <p>Follow NVIDIA, Apple, Microsoft, Amazon, or Tesla to get verified earnings updates in <Link href="/notifications">Notifications</Link>.</p> : null}
-    <WatchlistBoard items={watchlist} signedIn={Boolean(user)} authUnavailable={authUnavailable} suggestedSymbol={params.symbol?.toUpperCase().match(/^[A-Z0-9]{2,32}$/) ? params.symbol.toUpperCase() : ""} />
+    {error ? <p className="action-error" role="alert">Your watchlist couldn’t load. <Link href="/watchlist" prefetch={false}>Try again</Link></p> : <WatchlistBoard items={watchlist} signedIn={Boolean(user)} authUnavailable={authUnavailable} suggestedSymbol={params.symbol?.toUpperCase().match(/^[A-Z0-9]{2,32}$/) ? params.symbol.toUpperCase() : ""} />}
     <div className="route-footnote"><span>i</span> Market coverage and current Bitget public spot quotes are available in the Market map. Saved company radar items remain private to your signed-in workspace.</div>
   </div>;
 }
