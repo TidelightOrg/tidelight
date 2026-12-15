@@ -284,6 +284,35 @@ test("keeps empty feeds unavailable", () => {
   });
 });
 
+test("session evidence accepts its inclusive end and rejects a quote one millisecond beyond it", () => {
+  const pair = validPair();
+  const sessionEndMs = now + 10_000;
+  const atSessionEnd = observation => ({
+    ...observation,
+    observedAtMs: sessionEndMs,
+    providerTimestampMs: sessionEndMs,
+    sessionEvidence: { ...observation.sessionEvidence, effectiveUntilMs: sessionEndMs },
+  });
+
+  const atBoundary = compareExactMarketQuotes({
+    left: atSessionEnd(pair.left),
+    right: atSessionEnd(pair.right),
+    evaluatedAtMs: sessionEndMs,
+  });
+  assert.equal(atBoundary.status, "available");
+  if (atBoundary.status === "available") assert.equal(atBoundary.timestampSkewMs, 0);
+
+  const outsideBoundary = compareExactMarketQuotes({
+    left: atSessionEnd(pair.left),
+    right: {
+      ...atSessionEnd(pair.right),
+      providerTimestampMs: sessionEndMs + 1,
+    },
+    evaluatedAtMs: sessionEndMs,
+  });
+  assert.deepEqual(outsideBoundary, { status: "unavailable", reason: "market_session_unknown" });
+});
+
 test("keeps pending or denied redistribution permission fail-closed", () => {
   const pair = validPair();
   assert.deepEqual(compareExactMarketQuotes({
