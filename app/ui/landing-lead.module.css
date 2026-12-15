@@ -178,3 +178,26 @@
   .primary,
   .workflows a { border: 1px solid ButtonText; }
 }
+
+@media (max-width: 600px) {
+  .lead { padding-block: 36px 18px; }
+  .intro { text-align: start; }
+  .intro h1 { font-size: clamp(37px, 11.5vw, 58px); line-height: 1.02; }
+  .intro em { display: block; font-size: 1.1em; }
+  .intro p { margin: 18px 0 22px; text-wrap: pretty; font-size: 17px; }
+  .primary { width: 100%; justify-content: space-between; padding-inline: 18px; }
+  .print { margin: 12px -16px 0; }
+  .print svg { width: 650px; }
+  .example { display: flex; flex-direction: column; gap: 14px; padding-block: 24px; }
+  .example h2 { font-size: clamp(28px, 7.8vw, 38px); text-wrap: pretty; }
+  .example h2 + a { margin-top: 8px; }
+  .example .links { display: grid; gap: 0; }
+  .example .links a {
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+    text-decoration: none;
+    min-height: 48px;
+  }
+  .marketList a { font-size: 14px; }
+  .marketList small { font-size: 12px; }
+}
