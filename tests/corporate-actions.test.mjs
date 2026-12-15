@@ -71,6 +71,27 @@ test("identical action IDs are deduplicated and conflicting records are rejected
   assert.throws(() => applySplitAdjustmentsToHistory(candles, [syntheticThreeForOneSplit, conflicting], context), /has conflicting records/);
 });
 
+test("corporate-action audit preserves action and venue-time lineage and rejects a reused ID with changed timing evidence", () => {
+  const candles = Array.from({ length: 4 }, (_, index) => candle(index));
+  const adjusted = applySplitAdjustmentsToHistory(candles, [syntheticVenueRuleSplit], context);
+  assert.equal(adjusted.audit[0].sourceSha256, syntheticVenueRuleSplit.source.contentSha256);
+  assert.equal(adjusted.audit[0].effectiveTimeSourceSha256, syntheticVenueRuleSplit.effectiveTimeEvidence.contentSha256);
+
+  const changedTimingEvidence = {
+    ...syntheticVenueRuleSplit,
+    effectiveTimeEvidence: {
+      ...syntheticVenueRuleSplit.effectiveTimeEvidence,
+      recordId: "fixture-session-close",
+      url: "https://example.test/venue-session/session-close",
+      contentSha256: "d".repeat(64),
+    },
+  };
+  assert.throws(
+    () => applySplitAdjustmentsToHistory(candles, [syntheticVenueRuleSplit, changedTimingEvidence], context),
+    /has conflicting records/,
+  );
+});
+
 test("dividend cash actions remain distinct from splits and ordinary funding", () => {
   const original = [candle(0), candle(1), candle(2), candle(3)];
   const result = applySplitAdjustmentsToHistory(original, [syntheticCashDividend], context);
