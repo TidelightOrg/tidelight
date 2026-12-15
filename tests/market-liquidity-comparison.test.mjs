@@ -39,6 +39,39 @@ test("fractional book levels that sum to the target quantity remain fully fillab
   assert.equal(result.left.metrics.bidLevelsUsed, 10);
 });
 
+test("liquidity math stays finite for large prices and refuses overflowing quote notionals", () => {
+  const highPriceBook = {
+    ...syntheticBookA,
+    bids: [{ price: 1e308, quantity: 1 }],
+    asks: [{ price: 1.1e308, quantity: 1 }],
+  };
+  const highPriceResult = compareVenueLiquidity({
+    ...common,
+    targetBaseQuantity: 1,
+    left: highPriceBook,
+    right: syntheticBookB,
+  });
+  assert.equal(highPriceResult.status, "available");
+  if (highPriceResult.status === "available") {
+    assert.ok(Number.isFinite(highPriceResult.left.metrics.midpoint));
+    assert.ok(Math.abs(highPriceResult.left.metrics.midpoint / 1.05e308 - 1) < 1e-15);
+    assert.ok(Math.abs(highPriceResult.left.metrics.spreadBps - 952.3809523809524) < 1e-6);
+    assert.ok(Number.isFinite(highPriceResult.left.metrics.buySlippageBps));
+    assert.ok(Number.isFinite(highPriceResult.left.metrics.sellSlippageBps));
+  }
+
+  const overflowingNotionalBook = {
+    ...syntheticBookA,
+    bids: [{ price: 99.9, quantity: 1e308 }],
+    asks: [{ price: 100.1, quantity: 1e308 }],
+  };
+  assert.deepEqual(compareVenueLiquidity({
+    ...common,
+    left: overflowingNotionalBook,
+    right: syntheticBookB,
+  }), { status: "unavailable", reason: "non_finite_metrics" });
+});
+
 test("unavailable liquidity comparisons name the blocker instead of manufacturing metrics", () => {
   const unapproved = compareVenueLiquidity({
     ...common,

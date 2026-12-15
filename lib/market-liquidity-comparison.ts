@@ -30,7 +30,7 @@ export type VenueLiquidityMetrics = {
 };
 
 export type VenueLiquidityComparison =
-  | { status: "unavailable"; reason: "invalid_inputs" | "source_permission_not_cleared" | "underlying_not_verified" | "different_underlying" | "same_venue" | "quote_currency_mismatch" | "base_unit_mismatch" | "session_mismatch" | "provider_timestamp_missing" | "stale_book" | "timestamp_mismatch" | "invalid_depth" | "crossed_book" }
+  | { status: "unavailable"; reason: "invalid_inputs" | "source_permission_not_cleared" | "underlying_not_verified" | "different_underlying" | "same_venue" | "quote_currency_mismatch" | "base_unit_mismatch" | "session_mismatch" | "provider_timestamp_missing" | "stale_book" | "timestamp_mismatch" | "invalid_depth" | "crossed_book" | "non_finite_metrics" }
   | {
       status: "available";
       evaluatedAtMs: number;
@@ -107,10 +107,10 @@ export function compareVenueLiquidity(input: {
 
 function calculateVenueLiquidityMetrics(book: VenueOrderBookObservation, depthBandBps: number, targetBaseQuantity: number):
   | { status: "available"; metrics: VenueLiquidityMetrics }
-  | { status: "unavailable"; reason: "invalid_depth" | "crossed_book" } {
+  | { status: "unavailable"; reason: "invalid_depth" | "crossed_book" | "non_finite_metrics" } {
   if (!isValidBookSide(book.bids, "descending") || !isValidBookSide(book.asks, "ascending")) return { status: "unavailable", reason: "invalid_depth" };
   if (book.bids[0].price >= book.asks[0].price) return { status: "unavailable", reason: "crossed_book" };
-  const midpoint = (book.bids[0].price + book.asks[0].price) / 2;
+  const midpoint = book.bids[0].price + (book.asks[0].price - book.bids[0].price) / 2;
   const spreadBps = (book.asks[0].price - book.bids[0].price) / midpoint * 10_000;
   const bidFloor = midpoint * (1 - depthBandBps / 10_000);
   const askCeiling = midpoint * (1 + depthBandBps / 10_000);
@@ -118,6 +118,9 @@ function calculateVenueLiquidityMetrics(book: VenueOrderBookObservation, depthBa
   const askDepthQuote = book.asks.filter(level => level.price <= askCeiling).reduce((sum, level) => sum + level.price * level.quantity, 0);
   const buy = estimateSlippage(book.asks, "buy", targetBaseQuantity, midpoint);
   const sell = estimateSlippage(book.bids, "sell", targetBaseQuantity, midpoint);
+  if (![midpoint, spreadBps, bidDepthQuote, askDepthQuote].every(Number.isFinite) || buy.invalid || sell.invalid) {
+    return { status: "unavailable", reason: "non_finite_metrics" };
+  }
   return {
     status: "available",
     metrics: {
@@ -144,7 +147,9 @@ function estimateSlippage(levels: OrderBookLevel[], side: "buy" | "sell", target
   for (const level of levels) {
     if (remaining <= fillTolerance) break;
     const quantity = Math.min(remaining, level.quantity);
-    totalQuote += quantity * level.price;
+    const quoteValue = quantity * level.price;
+    if (!Number.isFinite(quoteValue) || !Number.isFinite(totalQuote + quoteValue)) return { slippageBps: null, levelsUsed, invalid: true };
+    totalQuote += quoteValue;
     filledBase += quantity;
     remaining -= quantity;
     levelsUsed += 1;
@@ -153,10 +158,11 @@ function estimateSlippage(levels: OrderBookLevel[], side: "buy" | "sell", target
     remaining = 0;
     filledBase = targetBaseQuantity;
   }
-  if (remaining > 0 || filledBase <= 0) return { slippageBps: null, levelsUsed };
+  if (remaining > 0 || filledBase <= 0) return { slippageBps: null, levelsUsed, invalid: false };
   const vwap = totalQuote / filledBase;
   const slippageBps = side === "buy" ? (vwap - midpoint) / midpoint * 10_000 : (midpoint - vwap) / midpoint * 10_000;
-  return { slippageBps, levelsUsed };
+  if (!Number.isFinite(vwap) || !Number.isFinite(slippageBps)) return { slippageBps: null, levelsUsed, invalid: true };
+  return { slippageBps, levelsUsed, invalid: false };
 }
 
 function isValidBookSide(levels: OrderBookLevel[], ordering: "ascending" | "descending") {
