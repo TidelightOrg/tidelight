@@ -81,12 +81,45 @@
   }
 }
 
+.mobile-theme { display: none; }
+
 @media (max-width: 780px) {
+  .app-shell .main-area > .topbar {
+    grid-template-columns: minmax(0, 1fr) auto 44px !important;
+    grid-template-rows: 50px 50px !important;
+    gap: 2px 6px;
+    padding: calc(3px + env(safe-area-inset-top)) 10px 5px !important;
+  }
+  .app-shell .topbar .mobile-brand { min-height: 44px; }
+  .app-shell .topbar .mobile-theme { display: flex; grid-area: 1 / 2; }
+  .app-shell .topbar .mobile-language-toggle {
+    color: var(--text);
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 12px;
+  }
+  .app-shell .topbar :is(a, button):focus-visible,
+  .app-shell .mobile-workspace-drawer button:focus-visible {
+    outline: 2px solid var(--mint);
+    outline-offset: 1px;
+  }
+  .app-shell .mobile-drawer-head button {
+    width: 44px;
+    height: 44px;
+    color: var(--text);
+  }
+  .app-shell .mobile-drawer-head a, .app-shell .mobile-resource-links a { min-height: 44px; }
+  .app-shell .mobile-workspace-drawer input { height: 44px; font-size: 16px; }
+  .app-shell .mobile-workspace-drawer .mobile-drawer-link { font-size: 14px !important; }
+  .app-shell .topbar .mobile-menu-toggle i { background: var(--text); }
+  .app-shell .mobile-workspace-drawer { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+
   .app-shell .main-area > .topbar .mobile-utility > b {
     flex: 0 1 auto;
-    max-width: clamp(42px, 18vw, 120px);
+    max-width: 100%;
     color: var(--text-secondary);
-    font-size: 10px !important;
+    font-size: 12px !important;
     letter-spacing: 0 !important;
   }
 
@@ -98,16 +131,16 @@
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls .experience-switch,
-  .app-shell .main-area > .topbar .mobile-utility-controls .theme-quick-switch {
+  .app-shell .main-area > .topbar .mobile-theme .theme-quick-switch {
     flex: none;
     transform: none !important;
     margin: 0 !important;
   }
 
   .app-shell .main-area > .topbar .mobile-menu-toggle {
-    width: 36px !important;
-    height: 36px !important;
-    flex-basis: 36px !important;
+    width: 44px !important;
+    height: 44px !important;
+    flex-basis: 44px !important;
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls .experience-switch {
@@ -117,40 +150,40 @@
 
   .app-shell .main-area > .topbar .mobile-utility-controls .experience-switch button {
     min-width: 44px !important;
-    min-height: 36px !important;
+    min-height: 44px !important;
     padding: 0 3px !important;
-    font-size: 10px !important;
+    font-size: 12px !important;
     letter-spacing: 0 !important;
     white-space: nowrap;
   }
 
-  .app-shell .main-area > .topbar .mobile-utility-controls .theme-quick-switch {
+  .app-shell .main-area > .topbar .mobile-theme .theme-quick-switch {
     gap: 1px !important;
     padding: 2px !important;
   }
 
-  .app-shell .main-area > .topbar .mobile-utility-controls .theme-quick-option {
-    width: 26px !important;
-    height: 26px !important;
+  .app-shell .main-area > .topbar .mobile-theme .theme-quick-option {
+    width: 44px !important;
+    height: 44px !important;
   }
 
-  .app-shell .main-area > .topbar .mobile-utility-controls .theme-quick-icon {
-    width: 14px !important;
-    height: 14px !important;
+  .app-shell .main-area > .topbar .mobile-theme .theme-quick-icon {
+    width: 17px !important;
+    height: 17px !important;
   }
 
   .app-shell .main-area > .topbar .mobile-utility-controls .top-signin {
-    min-height: 36px !important;
+    min-height: 44px !important;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0 4px !important;
-    font-size: 10px !important;
+    font-size: 12px !important;
     letter-spacing: 0 !important;
   }
 }
 
-@media (max-width: 385px) {
+@media (max-width: 375px) {
   .app-shell .main-area > .topbar .mobile-utility > b {
     display: none !important;
   }

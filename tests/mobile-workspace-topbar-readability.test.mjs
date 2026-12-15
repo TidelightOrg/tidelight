@@ -16,11 +16,13 @@ test("mobile workspace controls stay readable and fit narrow screens", async () 
 
   assert.ok(layout.indexOf('import "./product-design-polish.css"') > layout.indexOf('import "./mobile-polish.css"'));
   assert.match(topbarRules, /\.mobile-utility-controls\s*\{[^}]*max-width:\s*none !important[^}]*min-width:\s*max-content !important/s);
-  assert.match(topbarRules, /\.mobile-utility > b\s*\{[^}]*font-size:\s*10px !important[^}]*letter-spacing:\s*0 !important/s);
-  assert.match(topbarRules, /\.experience-switch button\s*\{[^}]*min-width:\s*44px !important[^}]*min-height:\s*36px !important[^}]*font-size:\s*10px !important/s);
-  assert.match(topbarRules, /\.theme-quick-option\s*\{[^}]*width:\s*26px !important[^}]*height:\s*26px !important/s);
-  assert.match(topbarRules, /\.top-signin\s*\{[^}]*min-height:\s*36px !important[^}]*font-size:\s*10px !important/s);
-  assert.match(topbarRules, /@media \(max-width: 385px\)[\s\S]*?\.mobile-utility > b\s*\{[^}]*display:\s*none !important/s);
+  assert.match(topbarRules, /\.mobile-utility > b\s*\{[^}]*font-size:\s*12px !important[^}]*letter-spacing:\s*0 !important/s);
+  assert.match(topbarRules, /\.experience-switch button\s*\{[^}]*min-width:\s*44px !important[^}]*min-height:\s*44px !important[^}]*font-size:\s*12px !important/s);
+  assert.match(topbarRules, /\.theme-quick-option\s*\{[^}]*width:\s*44px !important[^}]*height:\s*44px !important/s);
+  assert.match(topbarRules, /\.top-signin\s*\{[^}]*min-height:\s*44px !important[^}]*font-size:\s*12px !important/s);
+  assert.match(topbarRules, /@media \(max-width: 375px\)[\s\S]*?\.mobile-utility > b\s*\{[^}]*display:\s*none !important/s);
+  assert.match(topbarRules, /\.mobile-menu-toggle\s*\{[^}]*width: 44px !important[^}]*height: 44px !important/);
+  assert.match(shell, /className="mobile-theme"><ThemeQuickSwitch/);
   assert.match(shell, /aria-label=\{mobileMenuOpen \? "Close workspace navigation" : "Open workspace navigation"\}/);
   assert.match(theme, /aria-label=\{option\.label\} aria-pressed=\{option\.selected\}/);
   assert.match(theme, /aria-label=\{translate\("Simple workspace view"\)\}/);
