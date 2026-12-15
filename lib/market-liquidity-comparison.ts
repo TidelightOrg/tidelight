@@ -1,4 +1,4 @@
-import type { DistributionPermissionStatus, MarketSessionPhase, VerifiedUnderlyingReference } from "./source-aware-market-data.ts";
+import { isVerifiedUnderlyingReference, type DistributionPermissionStatus, type MarketSessionPhase, type VerifiedUnderlyingReference } from "./source-aware-market-data.ts";
 
 export type OrderBookLevel = { price: number; quantity: number };
 
@@ -65,7 +65,7 @@ export function compareVenueLiquidity(input: {
     return { status: "unavailable", reason: "invalid_inputs" };
   }
   if (left.distributionPermission !== "approved" || right.distributionPermission !== "approved") return { status: "unavailable", reason: "source_permission_not_cleared" };
-  if (!isVerifiedUnderlying(left.underlying) || !isVerifiedUnderlying(right.underlying)) return { status: "unavailable", reason: "underlying_not_verified" };
+  if (!isVerifiedUnderlyingReference(left.underlying) || !isVerifiedUnderlyingReference(right.underlying)) return { status: "unavailable", reason: "underlying_not_verified" };
   if (left.underlying.assetId !== right.underlying.assetId) return { status: "unavailable", reason: "different_underlying" };
   if (!isNonEmptyString(left.venueId) || !isNonEmptyString(right.venueId)
     || !isNonEmptyString(left.venueProductId) || !isNonEmptyString(right.venueProductId)
@@ -172,11 +172,6 @@ function isValidBookSide(levels: OrderBookLevel[], ordering: "ascending" | "desc
 
 function isPositiveTimestamp(value: number | null): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
-}
-
-function isVerifiedUnderlying(value: VerifiedUnderlyingReference | null): value is VerifiedUnderlyingReference {
-  return value !== null && typeof value.assetId === "string" && value.verified && value.assetId.trim().length > 0
-    && Array.isArray(value.evidenceUrls) && value.evidenceUrls.length > 0 && value.evidenceUrls.every(isNonEmptyString);
 }
 
 function isNonEmptyString(value: unknown): value is string {

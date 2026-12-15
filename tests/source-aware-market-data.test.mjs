@@ -145,3 +145,21 @@ test("Kraken commercial use remains blocked until prior permission is recorded",
   assert.equal(isKrakenMarketDataClearedForCommercialUse("approved"), true);
   assert.equal(isKrakenMarketDataClearedForCommercialUse("denied"), false);
 });
+
+
+test("quote comparison rejects malformed or non-HTTPS underlying evidence URLs", () => {
+  for (const evidenceUrl of ["not a URL", "http://example.test/identity", "javascript:alert(1)"]) {
+    const result = compareVerifiedMarketQuotes({
+      left: syntheticVerifiedQuoteA,
+      right: {
+        ...syntheticVerifiedQuoteB,
+        underlying: {
+          ...syntheticVerifiedQuoteB.underlying,
+          evidenceUrls: [evidenceUrl],
+        },
+      },
+      evaluatedAtMs: now,
+    });
+    assert.deepEqual(result, { status: "not_comparable", reason: "underlying_not_verified" });
+  }
+});

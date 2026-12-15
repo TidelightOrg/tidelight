@@ -113,3 +113,21 @@ test("malformed or crossed books are unavailable and thin depth keeps slippage u
     assert.equal(thin.left.metrics.sellSlippageBps, null);
   }
 });
+
+
+test("liquidity comparison rejects malformed or non-HTTPS identity evidence URLs", () => {
+  for (const evidenceUrl of ["not a URL", "http://example.test/identity", "javascript:alert(1)"]) {
+    const result = compareVenueLiquidity({
+      ...common,
+      left: {
+        ...syntheticBookA,
+        underlying: {
+          ...syntheticBookA.underlying,
+          evidenceUrls: [evidenceUrl],
+        },
+      },
+      right: syntheticBookB,
+    });
+    assert.deepEqual(result, { status: "unavailable", reason: "underlying_not_verified" });
+  }
+});
