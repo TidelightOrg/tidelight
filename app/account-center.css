@@ -118,3 +118,74 @@
 
 :root[data-theme="white"] .account-info-page{--brand-teal:#176b5c}
 :root[data-theme="white"] .account-info-page .account-info-actions .primary-link{color:#fffefa}
+
+@media (max-width: 780px) {
+  .settings-page {
+    --settings-top: calc(112px + env(safe-area-inset-top));
+    --settings-nav-height: 0px;
+  }
+  .settings-page .settings-section-nav, .account-center .account-center-tabs {
+    position: static;
+    padding: 4px;
+    margin: 0 0 20px;
+    overflow: visible;
+  }
+  .settings-page .settings-section-nav a { min-height: 44px; }
+  .settings-page :is(input, select, textarea) { font-size: 16px; }
+  .settings-page [id]:target, .account-center :is(a, button, [tabindex]) {
+    scroll-margin-top: calc(124px + env(safe-area-inset-top));
+  }
+}
+
+@media (max-width: 600px) {
+  .account-center .account-center-hero { padding: 16px; gap: 16px; margin-bottom: 16px; }
+  .account-center .account-center-identity { gap: 12px; align-items: start; overflow-wrap: anywhere; }
+  .account-center .account-center-avatar { width: 44px; height: 44px; font-size: 20px; }
+  .account-center .account-center-identity h1 { margin: 0 0 6px; font-size: 23px; }
+  .account-center :is(.eyebrow, .account-center-icon, .account-center-footer > span, .account-center-edit span) { display: none; }
+  .account-center .account-center-edit { width: 100%; min-height: 46px; font-size: 15px; border-radius: 10px; }
+  .account-center .account-center-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel-2);
+  }
+  .account-center .account-center-tab {
+    min-height: 44px;
+    font-size: 14px;
+    line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border-radius: 8px;
+  }
+  .account-center .account-center-tab[aria-selected="true"] {
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--mint);
+  }
+  .account-center .account-center-tab::after { display: none; }
+  .account-center .account-center-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 16px;
+    gap: 6px 12px;
+    overflow-wrap: anywhere;
+  }
+  .account-center .account-center-row-copy b { font-size: 16px; }
+  .account-center .account-center-row-copy small,
+  .account-center .account-center-group-head p, .account-center .account-center-identity p {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .account-center .account-center-row :is(.account-center-row-value, .account-center-row-state, button) {
+    grid-column: 1;
+    margin: 0;
+    justify-self: start;
+    max-width: 100%;
+    font-size: 13px;
+    white-space: normal;
+  }
+  .account-center .account-center-arrow { grid-column: 2; grid-row: 1; }
+  .account-center .account-center-footer :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+}
