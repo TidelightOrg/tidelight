@@ -1,0 +1,40 @@
+@media (max-width: 780px) {
+  .asset-page .asset-breadcrumb {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+
+  .asset-page .asset-breadcrumb a,
+  .asset-page .asset-back,
+  .asset-page .asset-next-actions a,
+  .asset-page .stock-context-card button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .asset-page .stock-hero .asset-profile-price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .asset-page .stock-hero .asset-profile-price b { font-size: 24px; }
+  .asset-page .stock-hero .asset-profile-price span { font-size: 14px; }
+  .asset-page .stock-hero .asset-profile-price small {
+    width: 100%;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .asset-page .stock-stats-grid .stock-stat span { font-size: 12px; }
+  .asset-page .stock-stats-grid .stock-stat b { font-size: 14px; }
+  .asset-page :is(a, button):focus-visible {
+    outline: 2px solid var(--mint);
+    outline-offset: 2px;
+  }
+}
