@@ -1,4 +1,10 @@
 {
+  "Full view required · No sign-in": "需使用完整视图 · 无需登录",
+  "In Mini, you’ll be asked to switch on the next page. You can edit the question before running it.": "使用简单视图时，下一页将提示你切换至完整视图。运行前可以编辑问题。",
+  "Open sample question": "打开示例问题",
+  "Read published evidence in either view without starting a run.": "两种视图均可直接阅读已发布的证据，无需发起研究。",
+  "Browse replays": "浏览回放",
+  "Publish an eligible research run in Full view": "在完整视图中发布符合条件的研究记录",
   "What do you need?": "您需要什么帮助？",
   "Try the guide’s sample question. In Mini, check a public source. In Full, compare sources.": "试试指南中的示例问题。在 Mini 模式中核对公开来源，在 Full 模式中对比多个来源。",
   "Check service status": "查看服务状态",
