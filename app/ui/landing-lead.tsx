@@ -23,10 +23,10 @@ export function LandingLead() {
     <section className={styles.example} aria-labelledby="landing-preview-title">
       <div>
         <h2 id="landing-preview-title">{translate("What could change the outlook for NVIDIA?")}</h2>
-        <Link prefetch={false} href="/replay/edcb1a1e-790d-4eaa-b448-bdd6360cc426">{translate("Read the NVIDIA replay")} <span aria-hidden="true">→</span></Link>
+        <Link prefetch={false} href="/judge#research-title">{translate("Browse published replays")} <span aria-hidden="true">→</span></Link>
       </div>
       <div>
-        <p>{translate("The review covered 20 sources. The market quote was stale, and the report gave no directional view or trade handoff.")}</p>
+        <p>{translate("Compare NVIDIA’s announcements with its SEC filings. Browse past research in Judge Mode to see how other questions were investigated. Individual replay links expire.")}</p>
         <div className={styles.links}>
           {publicSources.map(({ label, url, kind }) => (
             <a key={url} href={url} target="_blank" rel="noreferrer">
