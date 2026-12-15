@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import styles from "./guide.module.css";
-import TidelightAnimatedMark from "@/app/ui/tidelight-animated-mark";
+import GuidePaths from "./guide-paths";
 
 export const metadata: Metadata = {
   title: "Start here | Tidelight",
@@ -64,16 +64,11 @@ export default function GuidePage() {
       <div className={styles.heroCopy}>
         <div className="eyebrow"><span className="eyebrow-line"/> TIDELIGHT / GET STARTED</div>
         <h1>Understand what happened.<br/><span>See the sources for yourself.</span></h1>
-        <p>Start with a question and a public source. Tidelight reads the page, finds matching passages, and shows what remains unclear.</p>
-        <div className={styles.heroActions}><Link className="primary-link" href={sampleResearchHref}>Try an example question <span>↗</span></Link><Link className={styles.quietLink} href="#usecases-title">See other ways to use Tidelight <span>↓</span></Link></div>
+        <blockquote lang="en" className={styles.question}>{sampleQuestion}</blockquote>
+        <div className={styles.heroActions}><Link className="primary-link" href={sampleResearchHref}>Try an example question <span aria-hidden="true">↗</span></Link><Link className={styles.quietLink} href="#usecases-title">See other ways to use Tidelight <span>↓</span></Link></div>
+        <p>RESEARCH DOES NOT PLACE ORDERS</p>
       </div>
-      <aside className={styles.promise} aria-label="What to expect from Tidelight">
-        <span className={styles.promiseIcon}><TidelightAnimatedMark /></span>
-        <span className="eyebrow small-eyebrow">NO FINANCE EXPERIENCE NEEDED</span>
-        <b>Start with one question.</b>
-        <p>Read the research, check the sources, and choose whether to continue.</p>
-        <span className={styles.promiseTag}>RESEARCH DOES NOT PLACE ORDERS</span>
-      </aside>
+      <GuidePaths />
     </header>
 
     <section className={styles.quickstart} aria-labelledby="quickstart-title">
