@@ -153,3 +153,16 @@ test("system health UI explains quote freshness separately from snapshot age", a
   assert.ok(view.includes("spotQuotes.fresh.toLocaleString()} fresh"));
   assert.ok(styles.includes(".system-state.degraded i,.system-state.unverified i{background:var(--amber)}"));
 });
+
+test("Research systems keeps the operations path separate from service readings", async () => {
+  const page = await readFile(new URL("../app/systems/page.tsx", import.meta.url), "utf8");
+  const view = await readFile(new URL("../app/ui/system-health.tsx", import.meta.url), "utf8");
+  assert.match(page, /Observation time[\s\S]*Evidence[\s\S]*Replay snapshot[\s\S]*Limits/);
+  for (const route of ["/research", "/strategies", "/markets", "/briefs", "/demo"]) {
+    assert.ok(page.includes('href="' + route + '"'));
+  }
+  assert.match(page, /Quote freshness[\s\S]*Retrieval time[\s\S]*Unavailable/);
+  assert.match(view, /if \(!response\.ok/);
+  assert.match(view, /catch \{ setHealth\(null\)/);
+  assert.doesNotMatch(view, /Key configured;|Connection settings are present/);
+});
