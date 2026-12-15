@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { classifyServerSessionState } from "../lib/auth/session-check.ts";
@@ -17,7 +18,6 @@ test("server session checks distinguish signed-out from temporarily unavailable"
 });
 
 test("login confirmation preserves transient server-verification failures", async () => {
-  const { readFile } = await import("node:fs/promises");
   const login = await readFile(new URL("../app/login/page.tsx", import.meta.url), "utf8");
   assert.match(login, /confirmServerSession\(\): Promise<ServerSessionState>/);
   assert.match(login, /classifyServerSessionState\(response\.status, payload\)/);
@@ -27,4 +27,15 @@ test("login confirmation preserves transient server-verification failures", asyn
   assert.match(login, /const serverSession = await confirmServerSession\(\)/);
   assert.doesNotMatch(login, /user \? await confirmServerSession/);
   assert.doesNotMatch(login, /if \(!\(await confirmServerSession\(\)\)\)/);
+});
+
+test("account creation is directly available and selects password without requesting authentication", async () => {
+  const login = await readFile(new URL("../app/login/page.tsx", import.meta.url), "utf8");
+  const toggle = login.match(/onClick=\{\(\) => \{([^{}]+)\}\}>\{isSignUp \? "Sign in" : "Create an account"\}/)?.[1];
+  assert.ok(toggle);
+  assert.match(toggle, /setMethod\("password"\)/);
+  assert.match(toggle, /setIsSignUp\(!isSignUp\)/);
+  assert.doesNotMatch(toggle, /createClient|fetch|submit/);
+  assert.doesNotMatch(login, /auth-provider-note|auth-passkey-note/);
+  assert.match(login, /autoComplete=\{isSignUp \? "new-password" : "current-password"\}/);
 });

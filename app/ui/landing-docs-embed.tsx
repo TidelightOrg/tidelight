@@ -191,8 +191,7 @@ export default function LandingDocsEmbed() {
     {ready && !isOpen ? <button className="landing-docs-launcher" type="button" data-docs-launcher onClick={() => openEmbed()} aria-label="Open Tidelight handbook" aria-expanded="false"><span aria-hidden="true">▤</span><b>Handbook</b></button> : null}
     <section className="landing-docs" id="handbook" aria-labelledby="landing-docs-title">
       <div className="landing-docs-copy">
-        <span className="landing-kicker"><i /> THE TIDELIGHT HANDBOOK</span>
-        <h2 id="landing-docs-title">The context is here.<br /><em>So are the answers.</em></h2>
+        <h2 id="landing-docs-title">Tidelight handbook</h2>
         <p>Explore the Tidelight guide without leaving the desk. Browse product docs, search a topic, or ask the handbook a question.</p>
         <div className="landing-docs-actions">
           <button className="landing-docs-open" type="button" onClick={() => openEmbed()}>Open the handbook <NavigationTrail className="landing-arrow" /></button>
