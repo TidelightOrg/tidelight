@@ -189,3 +189,17 @@
   .account-center .account-center-arrow { grid-column: 2; grid-row: 1; }
   .account-center .account-center-footer :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
 }
+
+@media (max-width: 780px) {
+  .settings-page .account-card .settings-empty p { color: var(--text); font: 400 16px/1.5 var(--font); }
+  .settings-page .account-card .settings-empty .primary-link {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
+    background: var(--text);
+    color: var(--panel);
+    font-size: 15px;
+    box-shadow: none;
+  }
+  .settings-page .account-card .settings-empty .primary-link span { display: none; }
+}
