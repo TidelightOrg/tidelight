@@ -10,7 +10,7 @@ export const reserveOAuthRateLimit = async (...args) => { globalThis.flowTest.ra
 export const requiresMfa = async () => false;
 export const logSecurityEvent = async () => {};
 
-export const configuredAiProviders = () => ["fixture"];
+export const configuredAiProviders = () => globalThis.flowTest.modelOff ? [] : ["fixture"];
 export const aiJsonWithFallback = async (messages, valid, options) => {
   globalThis.flowTest.aiCalls++;
   if (globalThis.flowTest.aiUnavailable) throw new Error("fixture-provider-outage");
@@ -123,4 +123,9 @@ export const enqueueNightwatchEmail = async () => {};
 export const drainEmailQueue = async () => {};
 export const normalizeFuturesProposal = () => null;
 
-export const getResearchFilingEvidence = async () => globalThis.flowTest.officialFiling ?? null;
+export const getIssuerEarningsEvidence = async (...args) => {
+  globalThis.flowTest.earningsEvidenceCalls ??= [];
+  globalThis.flowTest.earningsEvidenceCalls.push(args);
+  return globalThis.flowTest.earningsEvidence ?? { sources: globalThis.flowTest.officialFiling ? [globalThis.flowTest.officialFiling] : [], release: null, latestNoticeAt: null };
+};
+export const getSecCompanyIdentity = async () => null;

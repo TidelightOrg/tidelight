@@ -1,0 +1,216 @@
+export type EarningsComparison = { value: number; direction: "up" | "down" | "flat" };
+type SourceAmount = { value: number; qoq?: EarningsComparison; yoy?: EarningsComparison };
+type ReportingPeriod = { periodEnd: string; fiscal: { quarter: number; year: number } | null };
+export type EarningsRelease = ReportingPeriod & {
+  publishedAt: string; url: string; revenue: SourceAmount;
+  segment?: { name: string; results: SourceAmount; url: string };
+  outlook?: { value: number; band?: number; extraWeek: boolean; excludesChinaCompute: boolean };
+  concentration?: { values: number[]; url: string };
+  financing?: { url: string };
+};
+
+const day = 86_400_000;
+const dateLabel = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const ordinals = ["first", "second", "third", "fourth"];
+const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const longDate = "(" + months.join("|") + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})";
+const moneyPattern = "\\$\\s*([\\d,]+(?:\\.\\d+)?)\\s*(billion|million)";
+const percentPattern = "(\\d{1,4}(?:\\.\\d+)?)%";
+const fiscalPattern = /\b(first|second|third|fourth) quarter(?: of)?(?: fiscal(?: year)?)?\s+(20\d{2})\b/i;
+
+export function publicFilingText(html: string) {
+  return html.replace(/<(script|style|ix:header|ix:hidden|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]*>/g, " ")
+    .replace(/&(?:nbsp|#160|#xA0);/gi, " ")
+    .replace(/&(?:amp|#38);/gi, "&")
+    .replace(/&(?:#47|#x2f);/gi, "/")
+    .replace(/&(?:bull|#8226|#x2022);/gi, " • ")
+    .replace(/&(?:rsquo|#8217|apos|#39);/gi, "'")
+    .replace(/&(?:ldquo|rdquo|quot|#8220|#8221);/gi, '"')
+    .replace(/’/g, "'").replace(/(\d)\s+%/g, "$1%")
+    .replace(/\s+/g, " ").trim();
+}
+
+function toDate(month: string, dayText: string, year: string) {
+  const monthIndex = months.findIndex(value => value.toLowerCase() === month.toLowerCase());
+  if (monthIndex < 0) return null;
+  const expected = year + "-" + String(monthIndex + 1).padStart(2, "0") + "-" + dayText.padStart(2, "0");
+  const value = Date.parse(expected);
+  return Number.isFinite(value) && new Date(value).toISOString().slice(0, 10) === expected ? expected : null;
+}
+
+function parsePeriod(text: string, allowStatements: boolean): ReportingPeriod | null {
+  const first = text.slice(0, 8_000);
+  const explicit = new RegExp("\\b(?:third quarter|first quarter|second quarter|fourth quarter|quarter|three months) ended\\s+" + longDate, "i").exec(first);
+  const statement = !explicit && allowStatements ? new RegExp("\\bthree months ended\\s+" + longDate, "i").exec(text.slice(0, 34_000)) : null;
+  const dates = explicit || statement;
+  if (!dates) return null;
+  const periodEnd = toDate(dates[1], dates[2], dates[3]);
+  if (!periodEnd) return null;
+  const period = fiscalPattern.exec(first);
+  const fiscal = period ? { quarter: ordinals.indexOf(period[1].toLowerCase()) + 1, year: Number(period[2]) } : null;
+  return { periodEnd, fiscal };
+}
+
+function parseUsd(value: string, unit: string) {
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) return NaN;
+  const parsed = Number(value.replaceAll(",", "")) * (/^(?:billion|b)$/i.test(unit) ? 1e9 : 1e6);
+  return Number.isFinite(parsed) && parsed > 0 && parsed <= 1e13 ? parsed : NaN;
+}
+
+function change(delta: number): EarningsComparison | undefined {
+  return Number.isFinite(delta) && Math.abs(delta) <= 2_000
+    ? { value: Math.abs(delta), direction: delta > 0 ? "up" : delta < 0 ? "down" : "flat" }
+    : undefined;
+}
+
+function directional(value: string, direction: string) {
+  return change(Number(value) * (direction.toLowerCase() === "down" ? -1 : 1));
+}
+
+function proseComparisons(text: string) {
+  const qoq = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:from (?:the )?(?:prior|previous) quarter|sequentially|quarter[- ]over[- ]quarter)\\b", "i").exec(text);
+  const yoy = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:from a year ago|from (?:the )?same quarter (?:a year earlier|last year)|year[- ]over[- ]year)\\b", "i").exec(text);
+  return { qoq: qoq ? directional(qoq[2], qoq[1]) : undefined, yoy: yoy ? directional(yoy[2], yoy[1]) : undefined };
+}
+
+function readRevenue(text: string, period: ReportingPeriod): SourceAmount | null {
+  const cut = text.slice(0, 8500);
+  const release = new RegExp("\\brevenue for the (?:first|second|third|fourth) quarter ended " + longDate + ",?\\s+(?:was|of)\\s+" + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,175})", "i").exec(cut);
+  if (release && toDate(release[1], release[2], release[3]) === period.periodEnd) {
+    const value = parseUsd(release[4], release[5]);
+    if (Number.isFinite(value)) return { value, ...proseComparisons(release[6]) };
+  }
+  const table = /\bGAAP Quarterly Financial Results\s+Q([1-4])\s*'\s*(\d{2})\s+Q([1-4])\s*'\s*(\d{2})\s+Y\/Y\s+Q([1-4])\s*'\s*(\d{2})\s+Q\/Q\s+Revenue\s+\(\s*\$([MB])\s*\)\s+\$\s*([\d,]+(?:\.\d+)?)\s+\$\s*([\d,]+(?:\.\d+)?)\s+(Up|Down|Flat)\s*(?:(\d{1,4}(?:\.\d+)?)%\s*)?\$\s*([\d,]+(?:\.\d+)?)\s+(Up|Down|Flat)\s*(?:(\d{1,4}(?:\.\d+)?)%)?/i.exec(cut);
+  if (!table || !period.fiscal || Number(table[1]) !== period.fiscal.quarter || 2000 + Number(table[2]) !== period.fiscal.year
+      || table[1] !== table[3] || Number(table[2]) - Number(table[4]) !== 1) return null;
+  const priorQuarter = (period.fiscal.quarter + 2) % 4 + 1;
+  if (Number(table[5]) !== priorQuarter || 2000 + Number(table[6]) !== period.fiscal.year - Number(period.fiscal.quarter === 1)) return null;
+  const value = parseUsd(table[8], table[7]);
+  if (!Number.isFinite(value)) return null;
+  const priorYear = parseUsd(table[9], table[7]);
+  const prior = parseUsd(table[12], table[7]);
+  const qoq = change(Math.round(100 * (value - prior) / prior));
+  const yoy = change(Math.round(100 * (value - priorYear) / priorYear));
+  return { value, qoq, yoy };
+}
+
+function readSegment(text: string, url: string): EarningsRelease["segment"] {
+  const names = "(Data Center|Cloud Services|Gaming|Services|Enterprise Software)";
+  const current = new RegExp("\\b" + names + "\\s+(?:segment\\s+)?(?:(?:first|second|third|fourth)[- ]quarter\\s+)?revenue (?:was|of)\\s+(?:a record\\s+)?" + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,135})", "gi");
+  let candidate: EarningsRelease["segment"] | undefined;
+  for (const match of text.slice(0, 14_000).matchAll(current)) {
+    const value = parseUsd(match[2], match[3]);
+    const comparisons = proseComparisons(match[4]);
+    if (!Number.isFinite(value) || !comparisons.qoq && !comparisons.yoy) continue;
+    const source = { name: match[1], results: { value, ...comparisons }, url };
+    if (comparisons.qoq && comparisons.yoy) return source;
+    candidate ??= source;
+  }
+  const section = new RegExp("\\bHighlights\\s+" + names + "\\s*[•·]?\\s*(?:first|second|third|fourth)[- ]quarter revenue was\\s+" + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,135})", "i").exec(text.slice(0, 14_000));
+  if (!section) return candidate;
+  const value = parseUsd(section[2], section[3]);
+  return Number.isFinite(value) ? { name: section[1], results: { value, ...proseComparisons(section[4]) }, url } : candidate;
+}
+
+function readOutlook(text: string): EarningsRelease["outlook"] {
+  const start = /\b(?:Business Outlook|Outlook)\b(?=.{0,310}\b(?:next|first|second|third|fourth)[- ]quarter\b)/.exec(text.slice(0, 18_000));
+  if (!start) return undefined;
+  const outlook = text.slice(start.index, start.index + 660).split(/\b(?:Highlights|About [A-Z]|Forward-Looking Statements)\b/)[0];
+  const match = new RegExp("\\b(?:revenue is expected to be|expects revenue to be)\\s+(?:approximately\\s+)?" + moneyPattern + "(?:,?\\s+plus or minus\\s+" + percentPattern + ")?", "i").exec(outlook);
+  if (!match) return undefined;
+  const value = parseUsd(match[1], match[2]);
+  const band = typeof match[3] === "string" ? Number(match[3]) : undefined;
+  if (!Number.isFinite(value) || band !== undefined && (!Number.isFinite(band) || band <= 0 || band > 25)) return undefined;
+  return {
+    value, band,
+    extraWeek: /\b(?:an additional|an extra|one more) week\b/i.test(outlook),
+    excludesChinaCompute: /\b(?:not assuming|excludes?) (?:any )?Data Center compute revenue (?:from|in) China\b/i.test(outlook),
+  };
+}
+
+function readConcentration(text: string, period: ReportingPeriod, url: string): EarningsRelease["concentration"] {
+  const reported = parsePeriod(text, false);
+  if (!reported || reported.periodEnd !== period.periodEnd) return undefined;
+  const date = dateLabel.format(Date.parse(period.periodEnd));
+  const fiscal = period.fiscal ? ordinals[period.fiscal.quarter - 1] + " quarter of fiscal year " + period.fiscal.year : null;
+  const range = "(?:three months|quarter) ended " + date + (fiscal ? "|" + fiscal : "");
+  const found = new RegExp("\\b(?:for )?(?:the )?(?:" + range + "),?\\s+(one|two|three|four|five) direct customers? (?:represented|accounted for) ([\\d.% ,]+(?:(?:and\\s+)\\d+(?:\\.\\d+)?%)?)\\s+of (?:our )?(?:total )?revenue\\b", "i").exec(text.slice(0, 35_000));
+  if (!found) return undefined;
+  const count = ["one","two","three","four","five"].indexOf(found[1].toLowerCase()) + 1;
+  const values = [...found[2].matchAll(/(\d+(?:\.\d+)?)%/g)].map(item => Number(item[1]));
+  return values.length === count && values.every(value => value > 0 && value <= 100) && values.reduce((n, value) => n + value, 0) <= 100 ? { values, url } : undefined;
+}
+
+export function parseEarningsRelease(input: { html: string; url: string; accepted: string; asOf: number; comment?: { html: string; url: string }; supplement?: { html: string; url: string } }): EarningsRelease | null {
+  const text = publicFilingText(input.html);
+  const period = parsePeriod(text, true);
+  const releaseTime = Date.parse(input.accepted);
+  if (!period || !Number.isFinite(releaseTime) || releaseTime > input.asOf || releaseTime < Date.parse(period.periodEnd) || releaseTime - Date.parse(period.periodEnd) > 125 * day) return null;
+  const revenue = readRevenue(text, period);
+  if (!revenue) return null;
+
+  const commentText = input.comment ? publicFilingText(input.comment.html) : "";
+  const commentaryFiscal = fiscalPattern.exec(commentText.slice(0, 500));
+  const sameQuarter = period.fiscal && commentaryFiscal &&
+    period.fiscal.quarter === ordinals.indexOf(commentaryFiscal[1].toLowerCase()) + 1 && period.fiscal.year === Number(commentaryFiscal[2]);
+  const segment = readSegment(text, input.url) ?? (sameQuarter && input.comment ? readSegment(commentText, input.comment.url) : undefined);
+  const outlook = readOutlook(text);
+  const concentration = input.supplement ? readConcentration(publicFilingText(input.supplement.html), period, input.supplement.url) : undefined;
+  const financing = sameQuarter && input.comment && /\bcommitments (?:take effect only if|are contingent upon)[^.]{0,200}\b(?:secure|obtain) financing\b[^.]{0,180}\b(?:deployed|deployment)\b/i.test(commentText.slice(0, 40_000))
+    ? { url: input.comment.url } : undefined;
+  return { ...period, publishedAt: input.accepted, url: input.url, revenue, segment, outlook, concentration, financing };
+}
+
+function comparisonText(results: SourceAmount) {
+  const parts = [[results.qoq, "the previous quarter"], [results.yoy, "a year earlier"]] as const;
+  const comparisons = parts.flatMap(([item, basis]) => item?.direction === "flat" ? ["flat from " + basis] : item ? [item.direction + " " + item.value + "% from " + basis] : []);
+  return comparisons.length ? ", " + comparisons.join(" and ") : "";
+}
+
+export function renderEarningsRelease(earnings: EarningsRelease, identity: boolean, risks: boolean, accessibleUrls: ReadonlySet<string>) {
+  if (identity) {
+    const disclosure = earnings.concentration;
+    if (!disclosure || !accessibleUrls.has(disclosure.url)) return null;
+    return {
+      text: "The disclosure gives the direct customers’ shares of revenue (" + disclosure.values.map(value => value + "%").join(", ") + "), but does not name them in that passage. I couldn’t verify their identities from the evidence here.",
+      sourceUrls: [disclosure.url],
+    };
+  }
+  if (!accessibleUrls.has(earnings.url)) return null;
+  const urls = new Set([earnings.url]);
+  const lines = ["In the quarter ended " + dateLabel.format(Date.parse(earnings.periodEnd)) + ", revenue reached " + money.format(earnings.revenue.value) + comparisonText(earnings.revenue) + "."];
+  const { segment, outlook, concentration, financing } = earnings;
+  if (segment && accessibleUrls.has(segment.url)) {
+    urls.add(segment.url);
+    lines.push(segment.name + " revenue was " + money.format(segment.results.value) + comparisonText(segment.results) + ".");
+    const increase = (amount: number, movement: EarningsComparison | undefined) => movement?.direction === "up" && movement.value > 0 ? amount * movement.value / (100 + movement.value) : NaN;
+    const segmentIncrease = increase(segment.results.value, segment.results.yoy);
+    const totalIncrease = increase(earnings.revenue.value, earnings.revenue.yoy);
+    const proportion = segmentIncrease / totalIncrease;
+    if (proportion >= 0.55 && proportion <= 1.1) lines.push(segment.name + " accounted for most of the year-over-year revenue increase.");
+
+  }
+  if (outlook) {
+    lines.push("Management guided to " + money.format(outlook.value) + (outlook.band ? " (±" + outlook.band + "%)" : "") + " in next-quarter revenue" + (outlook.extraWeek ? ", including an extra week" : "") + ".");
+    if (outlook.excludesChinaCompute) lines.push("That outlook assumes no Data Center compute sales from China.");
+  }
+  if (risks) {
+    const verifiedConcentration = concentration && accessibleUrls.has(concentration.url);
+    const verifiedFinancing = financing && accessibleUrls.has(financing.url);
+    if (verifiedConcentration) {
+      urls.add(concentration.url);
+      const total = concentration.values.reduce((sum, value) => sum + value, 0);
+      lines.push("If major buyers cut orders, growth could slow: " + concentration.values.length + " direct customers accounted for about " + Math.round(total * 10) / 10 + "% of sales.");
+    }
+    if (verifiedFinancing) {
+      urls.add(financing.url);
+      lines.push("Some commitments also depend on customer financing and the deployment of computing capacity.");
+    }
+    if (!verifiedConcentration && !verifiedFinancing && !outlook?.excludesChinaCompute) lines.push("The evidence I verified does not establish which risks could change the outlook.");
+  }
+  lines.push("The filing doesn’t establish how the stock reacted.");
+  return { text: lines.join(" "), sourceUrls: [...urls] };
+}
+
