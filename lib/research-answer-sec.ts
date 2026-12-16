@@ -59,7 +59,10 @@ export function summarizeFilingExcerpt(html: string): string {
       if (used.some(previous => Math.abs(previous - index) < 185)) continue;
       const start = Math.max(0, index - 105);
       const end = Math.min(plain.length, index + match[0].length + 140);
-      const words = plain.slice(start, end).replace(start > 0 ? /^\S+\s/ : /^$/, "").replace(end < plain.length ? /\s\S+$/ : /$/, "").trim();
+      let words = plain.slice(start, end);
+      if (start > 0) words = words.replace(/^\S+\s/, "");
+      if (end < plain.length) words = words.replace(/\s\S+$/, "");
+      words = words.trim();
       if (words.length < 100) continue;
       selected.push(words);
       used.push(index);
