@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 type Stage = { id: string; agent: string; status: "running" | "complete" | "blocked"; title: string; detail: string; at: string; asset?: string };
-type ResearchFact = { id: string; label: string; value: number; unit: string; periodEnd: string; filedAt: string; form: string; sourceUrl: string };
+type ResearchFact = { id: string; label: string; value: number; unit: string; periodEnd: string; fiscalPeriod?: string; filedAt: string; form: string; sourceUrl: string };
 type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
 function secFactExcerpt(fact: ResearchFact) {
   return `${fact.label}: ${fact.value} ${fact.unit}; period ended ${fact.periodEnd}; filed ${fact.filedAt} (${fact.form}).`;
@@ -334,7 +334,7 @@ export async function POST(request: Request) {
           for (const { period, key } of factOrder) {
             const label = metricLabels.find(([metric]) => metric === key)?.[1];
             const value = period[key];
-            if (label && typeof value === "number" && Number.isFinite(value)) financialFacts.push({ id: `${period.form}:${period.periodEnd}:${key}`, label: `Period ended ${period.periodEnd} ${label}`, value, unit: "USD", periodEnd: period.periodEnd, filedAt: period.filedByMetric[key] ?? period.filed, form: period.form, sourceUrl: `https://data.sec.gov/api/xbrl/companyfacts/CIK${secResearch!.cik}.json` });
+            if (label && typeof value === "number" && Number.isFinite(value)) financialFacts.push({ id: `${period.form}:${period.periodEnd}:${key}`, label: `Period ended ${period.periodEnd} ${label}`, value, unit: "USD", periodEnd: period.periodEnd, fiscalPeriod: period.period, filedAt: period.filedByMetric[key] ?? period.filed, form: period.form, sourceUrl: `https://data.sec.gov/api/xbrl/companyfacts/CIK${secResearch!.cik}.json` });
           }
           const capturedFacts = boundedSecFacts(financialFacts);
           stage("SEC filings", sec.status === "fulfilled" && capturedFacts.length ? "complete" : "blocked", sec.status === "fulfilled" ? `${ticker}: ${capturedFacts.length} filed facts` : `${ticker}: SEC facts unavailable`, capturedFacts.length ? `${capturedFacts.length} dated reported values from SEC company facts are available.` : "No eligible SEC facts were retrieved; missing financials are not inferred.", ticker);
@@ -402,7 +402,7 @@ export async function POST(request: Request) {
         const assessments = model?.assessments ?? {};
         const fallbackRows = !tokenizedMarketQuestion && !tradeRequested ? snapshots.flatMap(snap => {
           if (assessments[snap.ticker]) return [];
-          const fallback = filingAnswer(question, snap.financialFacts, Date.parse(researchAsOf));
+          const fallback = filingAnswer(question, snap.financialFacts, Date.parse(researchAsOf), snap.sources.filter(source => source.via === "Official source"));
           return fallback ? [{ ticker: snap.ticker, ...fallback, status: "partial" as const }] : [];
         }) : [];
         const answer = makeResearchAnswer([...(model?.rows ?? []), ...fallbackRows], snapshots.length);

@@ -88,3 +88,26 @@ Canonical source lives in [`sdk/python`](https://github.com/TidelightOrg/tidelig
 - [OpenAPI contract](https://github.com/TidelightOrg/tidelight/blob/main/docs/tic-openapi.yaml)
 - [Changelog](./CHANGELOG.md)
 - [Security policy](https://github.com/TidelightOrg/tidelight/security/policy)
+
+## Free-form research questions (0.1.4 candidate)
+
+This example requires the 0.1.4 build and a server with free-form research enabled. The published install instructions above do not install the candidate. Submission returns a job ID, not a finished answer. Poll the job and check its status; an answer may be partial or unavailable. Any follow-up must reference a completed job in the same project and for the same ticker. Use a new idempotency key for a new question, and reuse that exact key only when retrying the same submission.
+
+Use a server-side client with a scoped key.
+
+```python
+import os
+from uuid import uuid4
+from tidelight import Client
+
+client = Client(os.environ["TIDELIGHT_API_KEY"])
+first = client.submit_research_answer("NVDA", "What changed after earnings?", str(uuid4()))
+completed = client.wait_for_research_job(first["job_id"])
+if completed.status == "complete":
+    print(completed.answer)
+    if completed.answer and completed.answer["sections"]:
+        follow_up = client.submit_research_answer(
+            "NVDA", "What could change that assessment?", str(uuid4()), context_job_id=first["job_id"]
+        )
+        print(follow_up["job_id"])
+```

@@ -463,3 +463,25 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205012739_earnings_alerts_accession_ticker_index.sql
       - name: Test filing ingestion, alert isolation, and FK index
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/watchlist-earnings.sql
+
+  developer-research-answer-database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tidelight_research_answer_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tidelight_research_answer_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify research answer rollout, grants, context, and quotas
+        run: psql "postgresql://postgres:postgres@localhost:5432/tidelight_research_answer_test" -1 -X -v ON_ERROR_STOP=1 -f scripts/test-research-answer-db.sql

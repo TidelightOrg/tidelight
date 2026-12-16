@@ -217,6 +217,15 @@ export class TidelightClient {
     return this.jobRequest<{ job_id: string; status: ResearchJobStatus; duplicate: boolean; request_id: string }>("/research/jobs", "POST", { ticker }, idempotencyKey, options.signal);
   }
 
+  async submitResearchAnswer(ticker: string, question: string, idempotencyKey: string, options: { contextJobId?: string; signal?: AbortSignal } = {}) {
+    if (!/^[A-Za-z][A-Za-z0-9.]{0,9}$/.test(ticker)) throw new TypeError("ticker must be a supported stock symbol.");
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) throw new TypeError("idempotencyKey must be 8 to 128 valid characters.");
+    const normalized = question.trim().replace(/\s+/g, " ");
+    if (Array.from(normalized).length < 5 || Array.from(normalized).length > 500) throw new TypeError("question must be 5 to 500 characters.");
+    if (options.contextJobId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(options.contextJobId)) throw new TypeError("Invalid context research job ID.");
+    return this.jobRequest<{ job_id: string; status: ResearchJobStatus; duplicate: boolean; request_id: string }>("/research/answers", "POST", { ticker, question: normalized, ...(options.contextJobId ? { context_job_id: options.contextJobId } : {}) }, idempotencyKey, options.signal);
+  }
+
   async researchWithAgentKey(query: string, options: { ticker?: string; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<AgentKeyResearchResponse> {
     const normalized = query.trim().replace(/\s+/g, " ");
     if (normalized.length < 5 || normalized.length > 500) throw new TypeError("query must be 5 to 500 characters.");

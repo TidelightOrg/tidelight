@@ -5,6 +5,7 @@ import { createMcpInternalRequest } from "@/lib/tic/mcp-internal-request";
 import { getTicMcpAllowedOrigins, ticMcpCorsHeaders } from "@/lib/tic/mcp-cors";
 import { GET as listInstruments } from "@/app/api/v1/market/instruments/route";
 import { POST as startResearch } from "@/app/api/v1/research/jobs/route";
+import { POST as submitResearchAnswer } from "@/app/api/v1/research/answers/route";
 import { POST as researchWithAgentKey } from "@/app/api/v1/research/agentkey/route";
 import { DELETE as cancelResearch, GET as getResearch } from "@/app/api/v1/research/jobs/[jobId]/route";
 import { GET as getPublicCapsule } from "@/app/api/decision-capsules/public/[token]/route";
@@ -41,6 +42,8 @@ function makeInvoker(secret: string, incomingRequest: Request): TicMcpInvoker {
         }
       case "research.start":
         return startResearch(apiRequest(secret, "/api/v1/research/jobs", "POST", { ticker: operation.ticker }, operation.idempotencyKey));
+      case "research.answer":
+        return submitResearchAnswer(apiRequest(secret, "/api/v1/research/answers", "POST", { ticker: operation.ticker, question: operation.question, ...(operation.contextJobId ? { context_job_id: operation.contextJobId } : {}) }, operation.idempotencyKey));
       case "research.agentkey":
         return researchWithAgentKey(apiRequest(secret, "/api/v1/research/agentkey", "POST", { query: operation.query, ...(operation.ticker ? { ticker: operation.ticker } : {}) }));
       case "research.get":
@@ -86,7 +89,7 @@ async function handle(request: Request) {
     enableDnsRebindingProtection: true,
   });
   try {
-    const server = createTidelightMcpServer(new Set(credential.scopes), makeInvoker(credential.secret, request));
+    const server = createTidelightMcpServer(new Set(credential.scopes), makeInvoker(credential.secret, request), { answersEnabled: process.env.TIC_RESEARCH_ANSWERS_ENABLED === "1" });
     await server.connect(transport);
     const response = await transport.handleRequest(request);
     const headers = new Headers(response.headers);

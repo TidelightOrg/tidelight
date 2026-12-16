@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, act } from "@testing-library/react";
-import { TidelightProvider, TokenizedEquityGrid, useResearchJob, useStartCompanyResearch, useTokenizedEquities } from "../dist/index.js";
+import { TidelightProvider, TokenizedEquityGrid, useResearchJob, useStartCompanyResearch, useSubmitResearchAnswer, useTokenizedEquities } from "../dist/index.js";
 
 const instrument = {
   symbol: "RNVDAUSDT", instrument_type: "tokenized_equity_spot", underlying_ticker: "NVDA",
@@ -102,5 +102,21 @@ test("instrument grid exposes accessible loading, error, empty, and source-backe
   render(React.createElement(TokenizedEquityGrid, { instruments: [instrument] }));
   assert.equal(screen.getByRole("heading", { name: "RNVDAUSDT" }).textContent, "RNVDAUSDT");
   assert.equal(screen.getByText("Bitget Reality spot").textContent, "Bitget Reality spot");
+  cleanup();
+});
+
+test("free-form research submission carries context through the injected client", async () => {
+  const jobId = "10000000-0000-4000-8000-000000000001";
+  let hook;
+  const calls = [];
+  const client = { submitResearchAnswer: async (...args) => {
+    calls.push(args);
+    return { job_id: jobId, status: "queued", duplicate: false, request_id: "r" };
+  } };
+  function Probe() { hook = useSubmitResearchAnswer(); return React.createElement("output", null, hook.job?.status ?? "ready"); }
+  render(React.createElement(TidelightProvider, { client }, React.createElement(Probe)));
+  await act(async () => hook.submit("NVDA", "What changed?", { idempotencyKey: "stable-key-1", contextJobId: jobId }));
+  assert.equal(hook.job.job_id, jobId);
+  assert.deepEqual(calls, [["NVDA", "What changed?", "stable-key-1", { contextJobId: jobId }]]);
   cleanup();
 });

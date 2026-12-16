@@ -14,6 +14,7 @@ const mockedModules = {
   "@/lib/research-answer-filing": "export const filingAnswer = (...args) => globalThis.snapshotMocks.filingAnswer(...args);",
   "@/lib/research-answer-sec": "export const getResearchFilingEvidence = (...args) => globalThis.snapshotMocks.filingEvidence(...args);",
   "@/lib/sec-fundamentals": "export const getSecCompanyResearch = (...args) => globalThis.snapshotMocks.sec(...args);",
+  "@/lib/agent-flow-policy": "export const buildFlowInstrumentDefinitions = () => []; export const isTokenizedMarketQuestion = () => false;",
   "@/lib/instrument-identity": "export function canonicalKindForMarketAsset() {}",
 };
 const hooks = registerHooks({ resolve(specifier, context, nextResolve) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Add an optional research answer submit hook and preserve source-linked answers when polling jobs.
+
 ## 0.1.3
 
 - Align the staged SDK peer dependency with the 0.1.3 release.

@@ -68,3 +68,21 @@ See [CHANGELOG.md](./CHANGELOG.md) for release history.
 
 
 The clean consumer rehearsal is `npm run test:package-consumers` from the canonical repository. It installs the packaged CLI with its matching SDK in an isolated project, checks installed `--help`, then confirms an unauthenticated research command exits before making a network request. It does not publish either archive.
+
+## Free-form research questions (0.1.4 candidate)
+
+This example requires the 0.1.4 build and a server with free-form research enabled. The published install instructions above do not install the candidate. Submission returns a job ID, not a finished answer. Poll the job and check its status; an answer may be partial or unavailable. Any follow-up must reference a completed job in the same project and for the same ticker. Use a new idempotency key for a new question, and reuse that exact key only when retrying the same submission.
+
+After configuring a scoped key, run:
+
+```sh
+tidelight research answer NVDA "What changed after earnings?" --wait --json
+```
+
+If the job completes with a supported answer, copy its `job_id`:
+
+```sh
+tidelight research answer NVDA "What could change that assessment?"   --context-job "$FIRST_JOB_ID" --wait
+```
+
+Use `--json` to inspect the full result and sources.

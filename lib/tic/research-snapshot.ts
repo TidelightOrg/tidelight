@@ -3,6 +3,7 @@ import { getBitgetMarketUniverse, getBitgetStockPerp, getIssuerName, STOCK_PERP_
 import { gatherIssuerEvidenceWithCoverage, type FlowEvidence } from "@/lib/agent-flow-sources";
 import { agentKeyIssuerEvidence } from "@/lib/agentkey-flow-sources";
 import { canonicalKindForMarketAsset } from "@/lib/instrument-identity";
+import { buildFlowInstrumentDefinitions, isTokenizedMarketQuestion } from "@/lib/agent-flow-policy";
 import { makeResearchAnswer, type ResearchAnswer } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
 import { filingAnswer } from "@/lib/research-answer-filing";
@@ -111,7 +112,7 @@ async function latestFilingEvidence(ticker: string, asOf: string, question: stri
   const sourceUrl = `https://data.sec.gov/api/xbrl/companyfacts/CIK${company.cik}.json`;
   const facts = company.financials.quarterly.slice(0, 3).flatMap(period => period.revenue !== null && period.filedByMetric.revenue ? [{
     id: `${period.form}:${period.periodEnd}:revenue`, label: "Revenue", value: period.revenue, unit: "USD",
-    periodEnd: period.periodEnd, filedAt: period.filedByMetric.revenue, form: period.form, sourceUrl,
+    periodEnd: period.periodEnd, fiscalPeriod: period.period, filedAt: period.filedByMetric.revenue, form: period.form, sourceUrl,
   }] : []);
   const officialSources: FlowEvidence[] = facts.length ? [{
     title: "SEC EDGAR reported quarterly revenue", url: sourceUrl, publisher: "SEC EDGAR", publishedAt: facts[0].filedAt, via: "Official source",
@@ -128,25 +129,37 @@ async function within<T>(task: Promise<T>, ms: number, fallback: T) {
   finally { clearTimeout(timer); }
 }
 
-export async function runCompanySnapshot(ticker: string) {
+export type SnapshotResearchContext = { question: string; answer: string[] };
+
+export async function runCompanySnapshot(ticker: string, request?: { question: string; priorContext?: SnapshotResearchContext }) {
   const generatedAt = Date.now();
   const asOf = new Date(generatedAt).toISOString();
   const issuer = getIssuerName(ticker);
-  const question = `What changed for ${ticker} after its latest earnings, and which risks could change that view?`;
+  const question = request?.question ?? `What changed for ${ticker} after its latest earnings, and which risks could change that view?`;
+  const sourceQuestion = request?.priorContext ? `${question} (following: ${request.priorContext.question.slice(0, 500)})` : question;
+  const tokenized = isTokenizedMarketQuestion(question, [ticker]) || Boolean(request?.priorContext
+    && !/\b(?:common stock|stock price|share price|ordinary shares?|shares? only)\b/i.test(question)
+    && isTokenizedMarketQuestion(request.priorContext.question, [ticker]));
   const [market, perpetual, feeds, agentEvidence, { facts, officialSources }] = await Promise.all([
     getBitgetMarketUniverse(),
     getBitgetStockPerp(`${ticker}USDT`),
-    gatherIssuerEvidenceWithCoverage(ticker, issuer, question),
-    agentKeyIssuerEvidence(ticker, issuer),
-    within(latestFilingEvidence(ticker, asOf, question), 18_000, { facts: [], officialSources: [] }),
+    gatherIssuerEvidenceWithCoverage(ticker, issuer, sourceQuestion),
+    request ? Promise.resolve([]) : agentKeyIssuerEvidence(ticker, issuer),
+    within(latestFilingEvidence(ticker, asOf, sourceQuestion), 18_000, { facts: [], officialSources: [] }),
   ]);
   const base = buildCompanySnapshot({ ticker, assets: market.assets, perpetual, feeds, agentEvidence, generatedAt, officialSources });
   const publishedUrls = new Set(base.evidence.items.map(item => item.url));
   const sources = [...officialSources, ...feeds.items, ...agentEvidence].filter(source => publishedUrls.has(source.url));
+  const spot = market.assets.find(asset => asset.underlyingTicker === ticker && canonicalKindForMarketAsset(asset) === "reality_token") ?? null;
+  const verifiedPerpetual = perpetual && perpetual.underlyingTicker === ticker && canonicalKindForMarketAsset(perpetual) === "us_stock_perpetual" ? perpetual : null;
   const model = process.env.TIC_RESEARCH_ANSWER_SYNTHESIS === "1"
-    ? await synthesizeResearch({ question, marketScope: "issuer", assets: [{ ticker, issuer, sources }] }, { budgetMs: 10_000, deadlineAt: generatedAt + 32_000 }).catch(() => null)
+    ? await synthesizeResearch({
+      question, marketScope: tokenized ? "tokenized" : "issuer", priorContext: request?.priorContext,
+      instrumentDefinitions: tokenized ? buildFlowInstrumentDefinitions([{ ticker, issuer, perp: verifiedPerpetual, spot }], tokenized) : undefined,
+      assets: [{ ticker, issuer, sources }],
+    }, { budgetMs: 10_000, deadlineAt: generatedAt + 32_000 }).catch(() => null)
     : null;
-  const fallback = !model ? filingAnswer(question, facts, generatedAt) : null;
+  const fallback = !model && !tokenized ? filingAnswer(question, facts, generatedAt, officialSources) : null;
   const answer = makeResearchAnswer(model?.rows ?? (fallback ? [{ ticker, ...fallback, status: "partial" as const }] : []), 1);
-  return { ...base, answer };
+  return { ...base, answer, ...(request ? { question } : {}) };
 }

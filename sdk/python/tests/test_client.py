@@ -150,6 +150,23 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(job.answer["sections"][0]["sourceUrls"], ["https://www.sec.gov/example"])
         self.assertEqual(client.cancel_research_job(job_id)["status"], "cancelled")
 
+
+    def test_submit_research_answer_forwards_owned_context_id(self):
+        job_id = "10000000-0000-4000-8000-000000000001"
+        calls = []
+
+        def opener(request, **_kwargs):
+            calls.append(request)
+            return FakeResponse({"job_id": job_id, "status": "queued"})
+
+        client = Client("tl_test_" + "x" * 43, opener=opener)
+        with self.assertRaises(ValueError):
+            client.submit_research_answer("NVDA", "bad", "stable-key-1")
+        self.assertEqual(client.submit_research_answer("NVDA", " What  changed? ", "stable-key-1", context_job_id=job_id)["job_id"], job_id)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0].full_url.endswith("/v1/research/answers"))
+        self.assertEqual(json.loads(calls[0].data), {"ticker": "NVDA", "question": "What changed?", "context_job_id": job_id})
+
     def test_research_job_validates_before_network(self):
         client = Client(KEY, opener=lambda *_args, **_kwargs: self.fail("transport called"))
         with self.assertRaises(ValueError):

@@ -114,3 +114,19 @@ The protocol server is exported from the package root. The local-to-remote bridg
 Version changes follow SemVer. The package source and included documentation are licensed under Apache-2.0. See LICENSE and NOTICE in this directory. The grant applies only to this package, not the proprietary application/backend or other mother-repository paths. Do not include keys in examples, logs, issue reports, or source control.
 
 See the [hosted MCP connection guide](https://dev.tidelight.app#mcp) and [package status](https://tidelight.app/developers/packages). The npm package is published at version 0.1.3. Client-specific certification is not implied by package publication.
+
+## Free-form research questions (0.1.4 candidate)
+
+This example requires the 0.1.4 build and a server with free-form research enabled. The published install instructions above do not install the candidate. Submission returns a job ID, not a finished answer. Poll the job and check its status; an answer may be partial or unavailable. Any follow-up must reference a completed job in the same project and for the same ticker. Use a new idempotency key for a new question, and reuse that exact key only when retrying the same submission.
+
+Discover tools from the connected hosted MCP server first. With `research:run` and the feature enabled it exposes `tidelight_submit_research_answer`. Example arguments:
+
+```json
+{
+  "ticker": "NVDA",
+  "question": "What changed after earnings?",
+  "idempotency_key": "nvda-example-001"
+}
+```
+
+Poll with `tidelight_get_research_job` using the returned `job_id`. For a follow-up, call the same submit tool with a new `idempotency_key` and set `context_job_id` to the first completed job ID. If submit is not in tool discovery, use the existing ticker snapshot workflow instead.

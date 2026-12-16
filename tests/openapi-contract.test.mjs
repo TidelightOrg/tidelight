@@ -37,7 +37,7 @@ test("versioned API contract covers every implemented public endpoint and method
   assert.deepEqual([...operations].sort(), [
     "cancelResearchJob", "createWebhook", "disableWebhook", "getResearchJob",
     "listTokenizedEquityInstruments", "listWebhookDeliveries", "listWebhooks", "researchWithAgentKey",
-    "startCompanySnapshot", "updateWebhook",
+    "startCompanySnapshot", "startResearchAnswer", "updateWebhook",
   ]);
 });
 
@@ -61,4 +61,14 @@ test("Research job snapshots document an optional, source-linked answer", () => 
   assert.ok(!schemas.CompanySnapshot.required.includes("answer"));
   assert.deepEqual(schemas.ResearchAnswer.properties.status.enum, ["answered", "partial", "unavailable"]);
   assert.equal(schemas.ResearchAnswer.properties.sections.items.properties.sourceUrls.items.format, "uri");
+});
+
+test("free-form research admits optional owned context via an additive endpoint", () => {
+  const operation = spec.paths["/research/answers"].post;
+  const schema = operation.requestBody.content["application/json"].schema;
+  assert.deepEqual(schema.required, ["ticker", "question"]);
+  assert.equal(schema.properties.context_job_id.format, "uuid");
+  assert.equal(schema.properties.question.maxLength, 500);
+  assert.ok(operation.responses["404"]);
+  assert.ok(operation.responses["409"]);
 });

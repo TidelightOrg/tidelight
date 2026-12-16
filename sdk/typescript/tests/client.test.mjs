@@ -173,3 +173,19 @@ test("does not retry webhook mutations without server idempotency support", asyn
   await assert.rejects(client.createWebhook({ name: "Research", url: "https://example.com/hook", events: ["research.job.completed"] }), error => error instanceof TidelightApiError && error.code === "service_unavailable");
   assert.equal(calls, 1);
 });
+
+test("free-form research uses the dedicated endpoint and sends owned context only by ID", async () => {
+  const jobId = "10000000-0000-4000-8000-000000000001";
+  const calls = [];
+  const client = new TidelightClient({ apiKey: `tl_test_${"x".repeat(43)}`, fetch: async (input, init) => {
+    calls.push({ url: String(input), body: JSON.parse(init.body), headers: new Headers(init.headers) });
+    return Response.json({ job_id: jobId, status: "queued", duplicate: false, request_id: "r" }, { status: 202 });
+  } });
+  await assert.rejects(client.submitResearchAnswer("NVDA", "bad", "stable-key-1"), TypeError);
+  await assert.rejects(client.submitResearchAnswer("NVDA", "What changed?", "stable-key-1", { contextJobId: "invalid" }), TypeError);
+  assert.equal((await client.submitResearchAnswer("NVDA", " What  changed? ", "stable-key-1", { contextJobId: jobId })).job_id, jobId);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/v1\/research\/answers$/);
+  assert.deepEqual(calls[0].body, { ticker: "NVDA", question: "What changed?", context_job_id: jobId });
+  assert.equal(calls[0].headers.get("Idempotency-Key"), "stable-key-1");
+});

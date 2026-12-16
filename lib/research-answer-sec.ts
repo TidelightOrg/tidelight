@@ -36,6 +36,7 @@ export function selectResearchFiling(cik: string, input: unknown, asOf: number, 
 }
 
 const CONTEXTS = [
+  /(?:for the (?:first|second|third|fourth) quarter of fiscal year 20\d{2}|for the (?:three months|quarter) ended [A-Za-z]+ \d{1,2}, 20\d{2}),?\s+(?:one|two|three|four|five) direct customers?\s+(?:represented|accounted for)\s+[^.?!]{0,130}(?:of (?:our |total |net )?revenue)/gi,
   /(?:direct customers?|customers?)[^.?!]{0,230}(?:of (?:our |total |net )?revenue|sales|accounted for)/gi,
   /(?:customer concentration|concentration of (?:credit|revenue|sales|customers?))/gi,
   /(?:slowdown|constrain(?:ed|ts)?|delay(?:ed|s)?|risk|shortages?)[^.?!]{0,160}(?:financing|power|data centers?|supply|capacity|demand)/gi,
@@ -49,6 +50,7 @@ export function summarizeFilingExcerpt(html: string): string {
     .replace(/&(?:nbsp|#160|#xA0);/gi, " ")
     .replace(/&(?:amp|#38);/gi, "&")
     .replace(/&(?:rsquo|#8217|apos|#39);/gi, "'")
+    .replace(/(\d)\s+%/g, "$1%")
     .replace(/\s+/g, " ").trim();
   const selected: string[] = [];
   const used: number[] = [];

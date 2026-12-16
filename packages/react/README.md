@@ -82,3 +82,32 @@ No hosted client-side credential flow or browser direct API usage is provided. A
 ## Release and security
 
 See [CHANGELOG.md](./CHANGELOG.md) for release history. Do not put credentials in UI props, error messages, logs, or examples.
+
+## Free-form research questions (0.1.4 candidate)
+
+This example requires the 0.1.4 build and a server with free-form research enabled. The published install instructions above do not install the candidate. Submission returns a job ID, not a finished answer. Poll the job and check its status; an answer may be partial or unavailable. Any follow-up must reference a completed job in the same project and for the same ticker. Use a new idempotency key for a new question, and reuse that exact key only when retrying the same submission.
+
+Inside a `TidelightProvider`, use an authenticated server adapter for browser clients. Never put a developer API key in the browser.
+
+```tsx
+import { useResearchJob, useSubmitResearchAnswer } from "@tidelight/react";
+
+function Research() {
+  const { submit, job, isLoading, error } = useSubmitResearchAnswer();
+  const latest = useResearchJob(job?.job_id ?? null, { pollIntervalMs: 2_000 });
+  const completed = latest.data?.status === "complete" ? latest.data : null;
+  const answer = completed?.result?.answer;
+  return <>
+    <button disabled={isLoading} onClick={() => void submit("NVDA", "What changed after earnings?").catch(() => {})}>
+      Ask
+    </button>
+    {(error ?? latest.error) && <p role="alert">{(error ?? latest.error)?.message}</p>}
+    {answer?.sections.map((section, i) => <p key={i}>{section.text}</p>)}
+    {answer?.limitation && <p>{answer.limitation}</p>}
+    {answer && answer.sections.length > 0 && completed ? <button disabled={isLoading}
+      onClick={() => void submit("NVDA", "What could change that assessment?", { contextJobId: completed.job_id }).catch(() => {})}>
+      Follow up
+    </button> : null}
+  </>;
+}
+```

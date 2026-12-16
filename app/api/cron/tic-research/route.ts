@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { withStatusWorkerHeartbeat } from "@/lib/tic/worker-health";
 import { createAdminClient, safeSupabaseFailureCode } from "@/lib/supabase/admin";
-import { runCompanySnapshot } from "@/lib/tic/research-snapshot";
+import { runCompanySnapshot, type SnapshotResearchContext } from "@/lib/tic/research-snapshot";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 45;
@@ -15,9 +15,26 @@ function authorize(request: Request) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+function continuationFrom(value: unknown, ticker: string, question: string | null): SnapshotResearchContext | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const result = value as Record<string, unknown>;
+  const raw = result.answer;
+  const sections = raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>).sections)
+    ? (raw as { sections: unknown[] }).sections : [];
+  const answer = sections.flatMap(section => {
+    if (!section || typeof section !== "object" || Array.isArray(section)) return [];
+    const item = section as Record<string, unknown>;
+    return item.ticker === ticker && typeof item.text === "string" ? [item.text.slice(0, 650)] : [];
+  }).slice(0, 2);
+  return { question: question?.slice(0, 500) || `What changed after ${ticker}’s latest earnings?`, answer };
+}
+
 async function processResearchJob(admin: ReturnType<typeof createAdminClient>) {
   let claim: Awaited<ReturnType<typeof admin.rpc>>;
-  try { claim = await admin.rpc("claim_tic_research_job"); }
+  try {
+    claim = await admin.rpc("claim_tic_research_job_v2");
+    if (claim.error && ["PGRST202", "42883"].includes(claim.error.code)) claim = await admin.rpc("claim_tic_research_job");
+  }
   catch {
     return NextResponse.json({ error: "The research queue could not be claimed." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
@@ -32,7 +49,20 @@ async function processResearchJob(admin: ReturnType<typeof createAdminClient>) {
   const job = Array.isArray(data) ? data[0] : null;
   if (!job) return NextResponse.json({ claimed: false }, { headers: { "Cache-Control": "no-store" } });
   try {
-    const result = await runCompanySnapshot(job.ticker);
+    let request: { question: string; priorContext?: SnapshotResearchContext } | undefined;
+    if (job.question != null) {
+      if (typeof job.question !== "string" || Array.from(job.question).length < 5 || Array.from(job.question).length > 500) throw new Error("context-invalid");
+      let priorContext: SnapshotResearchContext | undefined;
+      if (job.context_job_id) {
+        const { data: prior, error: priorError } = await admin.from("tic_research_jobs")
+          .select("question,result").eq("id", job.context_job_id).eq("project_id", job.project_id).eq("ticker", job.ticker).eq("status", "complete").maybeSingle();
+        if (priorError || !prior) throw new Error("context-invalid");
+        priorContext = continuationFrom(prior.result, job.ticker, prior.question);
+        if (!priorContext) throw new Error("context-invalid");
+      }
+      request = { question: job.question, ...(priorContext ? { priorContext } : {}) };
+    }
+    const result = request ? await runCompanySnapshot(job.ticker, request) : await runCompanySnapshot(job.ticker);
     const { data: status, error: completeError } = await admin.rpc("complete_tic_research_job", {
       p_id: job.id,
       p_lease_token: job.lease_token,
@@ -42,7 +72,8 @@ async function processResearchJob(admin: ReturnType<typeof createAdminClient>) {
     if (!status) return NextResponse.json({ claimed: true, completed: false, reason: "lease_lost" }, { status: 409, headers: { "Cache-Control": "no-store" } });
     return NextResponse.json({ claimed: true, completed: status === "complete", status }, { headers: { "Cache-Control": "no-store" } });
   } catch (cause) {
-    const code = cause instanceof Error && cause.message.startsWith("complete:") ? "result_store_failed" : "provider_unavailable";
+    const code = cause instanceof Error && cause.message.startsWith("complete:") ? "result_store_failed"
+      : cause instanceof Error && cause.message === "context-invalid" ? "research_context_unavailable" : "provider_unavailable";
     console.warn("tic-research-job-failed", code, job.id);
     try {
       const { data: status, error: failError } = await admin.rpc("fail_tic_research_job", { p_id: job.id, p_lease_token: job.lease_token, p_error_code: code });
