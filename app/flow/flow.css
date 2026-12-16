@@ -759,13 +759,13 @@
 .flow-room [hidden]{display:none!important}
 .agent-flow-page .flow-room .flow-results{min-width:0;margin:0;border:1px solid var(--line);background:var(--panel);
   box-shadow:none;border-radius:15px;padding:clamp(12px,3vw,22px)}
-.flow-room-composer{min-width:0;display:grid;gap:8px;padding-bottom:env(safe-area-inset-bottom,0px)}
-.flow-room .flow-form{margin:0;max-width:none}
+.flow-room-composer{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-bottom:env(safe-area-inset-bottom,0px)}
+.flow-room .flow-form{margin:0;min-width:0;max-width:none;grid-template-columns:minmax(0,1fr)}
 .flow-room .flow-form>label{color:var(--text);font:600 13px/1.4 var(--font);letter-spacing:0;text-transform:none}
-.agent-flow-page .flow-room .flow-form-row{align-items:flex-end;flex-direction:row;gap:6px;background:var(--panel)}
+.agent-flow-page .flow-room .flow-form-row{box-sizing:border-box;width:100%;min-width:0;align-items:flex-end;flex-direction:row;gap:6px;background:var(--panel)}
 .agent-flow-page .flow-room .flow-form-row textarea{min-height:55px;max-height:min(120px,34dvh);
-  min-width:0;resize:none;overflow:auto;padding:8px;width:auto;font:16px/1.45 var(--font)}
-.agent-flow-page .flow-room .flow-form-row>button{min-width:0;min-height:44px;align-self:flex-end;padding:8px 12px}
+  flex:1 1 0;min-width:0;resize:none;overflow:auto;padding:8px;width:0;font:16px/1.45 var(--font)}
+.agent-flow-page .flow-room .flow-form-row>button{flex:none;min-width:0;min-height:44px;align-self:flex-end;padding:8px 12px}
 .flow-room-starters{display:flex;flex-wrap:wrap;gap:6px}
 .flow-room-starters button{padding:7px 10px;min-height:40px;background:var(--panel);border:1px solid var(--line);
   border-radius:8px;color:var(--text);font:13px/1.35 var(--font);text-align:left;cursor:pointer}
