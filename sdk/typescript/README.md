@@ -90,3 +90,29 @@ The SDK source is maintained in [`sdk/typescript`](https://github.com/TidelightO
 - [OpenAPI contract](https://github.com/TidelightOrg/tidelight/blob/main/docs/tic-openapi.yaml)
 - [Changelog](./CHANGELOG.md)
 - [Security policy](https://github.com/TidelightOrg/tidelight/security/policy)
+
+## Free-form research questions (0.1.4 candidate)
+
+This example requires the 0.1.4 build and a server with free-form research enabled. The published install instructions above do not install the candidate. Submission returns a job ID, not a finished answer. Poll the job and check its status; an answer may be partial or unavailable. Any follow-up must reference a completed job in the same project and for the same ticker. Use a new idempotency key for a new question, and reuse that exact key only when retrying the same submission.
+
+Use a server-side SDK client with a scoped key.
+
+```ts
+import { randomUUID } from "node:crypto";
+import { TidelightClient } from "@tidelight/sdk";
+
+const apiKey = process.env.TIDELIGHT_API_KEY;
+if (!apiKey) throw new Error("Set a research-scoped API key on the server.");
+const client = new TidelightClient({ apiKey });
+const first = await client.submitResearchAnswer("NVDA", "What changed after earnings?", randomUUID());
+const completed = await client.waitForResearchJob(first.job_id);
+if (completed.status === "complete") {
+  console.log(completed.result?.answer);
+  if (completed.result?.answer?.sections.length) {
+    const followUp = await client.submitResearchAnswer(
+      "NVDA", "What could change that assessment?", randomUUID(), { contextJobId: first.job_id }
+    );
+    console.log(followUp.job_id);
+  }
+}
+```

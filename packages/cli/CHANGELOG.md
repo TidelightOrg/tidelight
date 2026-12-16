@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Add research answer for free-form company questions and prioritize the answer in human-readable output.
+
 ## 0.1.3
 
 - Add the `tidelight research agentkey` command with optional ticker and JSON output.

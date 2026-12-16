@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Expose the hosted research answer tool when enabled and preserve structured answers through MCP.
+
 ## 0.1.3
 
 - Document AgentKey research through the hosted scope-filtered tool list.

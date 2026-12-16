@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Expose source-linked research answers and add optional same-project context when submitting a company question.
+
 ## 0.1.3
 
 - Add synchronous AgentKey research with tool and source provenance and no automatic retry.
