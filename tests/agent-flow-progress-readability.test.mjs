@@ -17,3 +17,12 @@ test("Research Room shows streamed progress without inventing completed steps", 
   assert.match(css, /\.flow-room \[hidden\]\{display:none!important\}/);
   assert.match(css, /\.flow-room-progress\{[^}]*font:13px\/1\.5/);
 });
+
+test("Clearing a guest research result also clears the visible transcript and progress", async () => {
+  const desk = await readFile(new URL("../app/ui/agent-flow-desk.tsx", import.meta.url), "utf8");
+  const clear = desk.slice(desk.indexOf("function clearGuestResearch()"), desk.indexOf("function startNewResearch()"));
+  for (const call of ['if (busy) return', 'clearJudgeResult()', 'setQuestion("")', 'setAskedQuestion("")', 'setStages([])', 'setActivityOpen(false)', 'setResult(null)', 'setClearError(!cleared)']) {
+    assert.ok(clear.includes(call), `Guest clear is missing ${call}`);
+  }
+  assert.match(desk, /onClick=\{clearGuestResearch\} disabled=\{busy\}/);
+});
