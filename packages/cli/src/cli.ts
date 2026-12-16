@@ -101,6 +101,21 @@ function print(value: unknown, deps: CliDependencies, json: boolean) {
     return;
   }
   const record = value && typeof value === "object" ? value as Record<string, unknown> : { result: value };
+  const snapshot = record.status === "complete" && record.result && typeof record.result === "object" ? record.result as Record<string, unknown> : null;
+  const answer = snapshot?.answer && typeof snapshot.answer === "object" ? snapshot.answer as Record<string, unknown> : null;
+  if (answer && ["answered", "partial", "unavailable"].includes(String(answer.status)) && Array.isArray(answer.sections)) {
+    const plain = (text: string) => Array.from(text).filter(char => {
+      const code = char.charCodeAt(0);
+      return char === "\n" || (code >= 32 && (code < 127 || code > 159));
+    }).join("").trim();
+    for (const section of answer.sections) {
+      if (section && typeof section.text === "string" && plain(section.text)) deps.stdout.write(`${plain(section.text)}\n\n`);
+    }
+    if (typeof answer.limitation === "string" && plain(answer.limitation)) deps.stdout.write(`${plain(answer.limitation)}\n\n`);
+    else if (answer.status === "unavailable") deps.stdout.write("No supported research answer was available.\n\n");
+    deps.stdout.write("Use --json to inspect sources and full job details.\n");
+    return;
+  }
   for (const [key, item] of Object.entries(record)) deps.stdout.write(`${key}: ${item && typeof item === "object" ? JSON.stringify(item) : String(item)}\n`);
 }
 

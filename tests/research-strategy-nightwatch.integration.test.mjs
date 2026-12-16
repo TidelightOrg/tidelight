@@ -78,6 +78,7 @@ const mockSpecifiers = new Set([
   "@/lib/macro-research-sources",
   "@/lib/agentkey-flow-sources",
   "@/lib/sec-fundamentals",
+  "@/lib/research-answer-sec",
   "@/lib/futures-paper-agent",
   "@/lib/nightwatch-signal",
   "@/lib/nightwatch-agent",
@@ -89,6 +90,7 @@ const mockSpecifiers = new Set([
 const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === "server-only" || mockSpecifiers.has(specifier)) return { url: new URL("./fixtures/research-flow-integration-mocks.mjs", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/research-source-limits") return { url: new URL("../lib/research-source-limits.js", import.meta.url).href, shortCircuit: true };
+  if (["@/lib/research-answer", "@/lib/research-answer-server", "@/lib/research-answer-filing"].includes(specifier)) return { url: new URL(`../lib/${specifier.split("/").at(-1)}.ts`, import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/agent-flow-policy") return { url: new URL("../lib/agent-flow-policy.ts", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/request-correlation") return { url: new URL("../lib/request-correlation.ts", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/evidence-graph") return { url: new URL("../lib/evidence-graph.ts", import.meta.url).href, shortCircuit: true };
@@ -165,7 +167,9 @@ test("research keeps AgentKey links in the stream, model input and saved record 
   assert.equal(displayed.length, 30);
   assert.equal(displayed[0].via, "Official source");
   assert.equal(agentKey.length, 5);
-  assert.deepEqual(JSON.parse(globalThis.flowTest.lastUserPrompt).assets[0].sources.map(source => source.url), displayed.map(source => source.url));
+  const promptSources = JSON.parse(globalThis.flowTest.lastUserPrompt).assets[0].sources;
+  assert.ok(promptSources.length <= 10 && promptSources.every(source => /^S\d+$/.test(source.id) && !Object.hasOwn(source, "url")));
+  assert.equal(promptSources.filter(source => source.kind === "AgentKey").length, 2, "bounded answer shares a representative selection instead of flooding the provider");
   const trace = events.find(frame => frame.agent === "Evidence search");
   assert.match(trace.title, /AgentKey added 5 linked headlines/);
   assert.match(trace.detail, /Serper\/searchNews, yfinance\/getChart/);
@@ -185,6 +189,8 @@ test("provider outage produces a source-only research result and blocks trade ha
   const result = events.findLast(frame => frame.researchRunId);
   assert.ok(result, "the route emits a persisted result even when synthesis fails");
   assert.equal(result.synthesis.mode, "source_only");
+  assert.equal(result.answer.status, "unavailable");
+  assert.deepEqual(result.answer.sections, []);
   assert.equal(result.tradeable, false);
   assert.equal(result.assets[0].stance, "unclear");
   assert.equal(result.assets[0].confidence, 0);
@@ -194,7 +200,7 @@ test("provider outage produces a source-only research result and blocks trade ha
 test("synthetic positive handoff preserves lineage through Research → paper Strategy → Nightwatch without live execution", async () => {
   captures.research.length = 0;
   const researchResponse = await researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: "Review NVDA using synthetic test fixture sources" }),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: "Review a trade setup for NVDA using synthetic test fixture sources" }),
   }));
   assert.equal(researchResponse.status, 200);
   const researchEvents = (await researchResponse.text()).split("\n\n").filter(Boolean).map(frame => JSON.parse(frame.split("\ndata: ")[1]));
@@ -485,12 +491,12 @@ test("SEC-only evidence is eligible for grounded synthesis when issuer news retr
   assert.match(globalThis.flowTest.lastPrompt, /Capital expenditure: 5 USD/);
   assert.ok(result.evidenceGraph.nodes.some(node => node.type === "financial_fact" && /Period ended 2026-09-30 Capital expenditure/.test(node.label) && node.sourceUrl === "https://data.sec.gov/api/xbrl/companyfacts/CIK0000000001.json"));
   const prompt = JSON.parse(globalThis.flowTest.lastPrompt.slice(globalThis.flowTest.lastPrompt.indexOf('{"question"')));
-  const facts = prompt.assets[0].financialFacts;
+  const facts = result.evidenceGraph.nodes.filter(node => node.type === "financial_fact");
   const secSource = prompt.assets[0].sources.find(source => source.publisher === "SEC EDGAR");
   const passage = result.evidenceGraph.nodes.find(node => node.type === "passage" && node.text.includes("Period ended 2026-09-30 Revenue"));
   assert.ok(facts.length < 36 && facts.length <= 12, "the synthesis input is bounded to the captured evidence");
   for (const fact of facts) {
-    assert.ok(secSource.snippet.includes(`${fact.label}: ${fact.value} ${fact.unit}`));
+    assert.ok(secSource.excerpt.includes(`${fact.label}: ${fact.value} ${fact.unit}`));
     assert.ok(passage.text.includes(`${fact.label}: ${fact.value} ${fact.unit}`));
     assert.ok(result.evidenceGraph.nodes.some(node => node.type === "financial_fact" && node.label === fact.label && node.value === fact.value));
   }
@@ -512,11 +518,10 @@ test("SEC facts prioritize a requested fiscal year outside the default period wi
   const result = events.findLast(frame => frame.researchRunId);
   assert.ok(result);
   const prompt = JSON.parse(globalThis.flowTest.lastPrompt.slice(globalThis.flowTest.lastPrompt.indexOf('{"question"')));
-  const facts = prompt.assets[0].financialFacts;
-  assert.ok(facts.some(fact => fact.label.includes("Period ended 2019-12-31 Revenue")), "the requested FY2019 appears within the bounded synthesis facts although it is older than six annual periods");
-  assert.ok(facts.some(fact => fact.label.includes("Period ended 2018-12-31 Revenue")), "all requested comparison years are retained before default comparisons");
-  assert.equal(facts[0].label, "Period ended 2019-12-31 Revenue", "the requested annual period is placed before newer comparisons");
-  assert.equal(facts[1].label, "Period ended 2018-12-31 Revenue", "requested comparison periods are interleaved by metric before the fact cap");
+  const facts = prompt.assets[0].sources.find(source => source.publisher === "SEC EDGAR").excerpt;
+  assert.ok(facts.includes("Period ended 2019-12-31 Revenue"), "the requested FY2019 appears within the bounded synthesis facts although it is older than six annual periods");
+  assert.ok(facts.includes("Period ended 2018-12-31 Revenue"), "all requested comparison years are retained before default comparisons");
+  assert.match(facts, /^Period ended 2019-12-31 Revenue:[^;]+;[^.]+\. Period ended 2018-12-31 Revenue:/);
   assert.ok(result.evidenceGraph.nodes.some(node => node.type === "financial_fact" && node.label.includes("Period ended 2019-12-31 Revenue")));
   globalThis.flowTest.emptyIssuerNews = false;
   globalThis.flowTest.manySecPeriods = false;
@@ -534,9 +539,30 @@ test("SEC facts match a fiscal quarter by SEC fiscal metadata instead of calenda
   const result = events.findLast(frame => frame.researchRunId);
   assert.ok(result);
   const prompt = JSON.parse(globalThis.flowTest.lastPrompt.slice(globalThis.flowTest.lastPrompt.indexOf('{"question"')));
-  const facts = prompt.assets[0].financialFacts;
-  assert.equal(facts[0].label, "Period ended 2024-12-31 Revenue", "Q1 FY2025 fiscal-period facts outrank the later calendar Q3 data");
+  const facts = prompt.assets[0].sources.find(source => source.publisher === "SEC EDGAR").excerpt;
+  assert.match(facts, /^Period ended 2024-12-31 Revenue:/);
   assert.ok(result.evidenceGraph.nodes.some(node => node.type === "financial_fact" && node.label.includes("Period ended 2024-12-31 Revenue")));
   globalThis.flowTest.emptyIssuerNews = false;
   globalThis.flowTest.manySecPeriods = false;
+});
+
+test("issuer answers separate checked source links and never show a trade on an ordinary question", async () => {
+  const request = question => new Request("https://tidelight.app/api/research/agent-flow", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(question),
+  });
+  const extract = async response => {
+    assert.equal(response.status, 200);
+    return (await response.text()).split("\n\n").filter(Boolean).map(frame => JSON.parse(frame.split("\ndata: ")[1])).findLast(frame => frame.researchRunId);
+  };
+  const issuer = await extract(await researchRoute.POST(request({ question: "What changed for NVDA after its latest earnings?" })));
+  assert.equal(issuer.answer.status, "answered");
+  assert.deepEqual(new Set(issuer.answer.sections[0].sourceUrls), new Set(sourceRows.map(row => row.url)));
+  assert.equal(issuer.tradeable, false);
+  assert.ok(!issuer.trace.some(stage => stage.agent === "Trading agent"));
+  const followUp = await extract(await researchRoute.POST(request({ question: "Does it name those customers?", contextRunId: researchId })));
+  assert.equal(followUp.answer.sections[0].ticker, "NVDA");
+  assert.match(JSON.parse(globalThis.flowTest.lastUserPrompt).priorContext.question, /NVDA/);
+  const macro = await extract(await researchRoute.POST(request({ question: "Explain the latest FOMC decision", contextRunId: researchId })));
+  assert.equal(macro.answer.sections[0].ticker, "MACRO");
+  assert.equal(JSON.parse(globalThis.flowTest.lastUserPrompt).priorContext, null);
 });

@@ -21,13 +21,21 @@ export type InstrumentPage = {
 };
 
 export type ResearchJobStatus = "queued" | "running" | "retry_wait" | "complete" | "failed" | "cancelled";
+export type ResearchAnswerSection = { ticker: string; text: string; sourceUrls: string[] };
+export type ResearchAnswer = {
+  status: "answered" | "partial" | "unavailable";
+  sections: ResearchAnswerSection[];
+  limitation?: string;
+};
+export type ResearchJobResult = Record<string, unknown> & { answer?: ResearchAnswer };
+
 export type ResearchJob = {
   job_id: string;
   ticker: string;
   status: ResearchJobStatus;
   attempts: number;
   max_attempts: number;
-  result: Record<string, unknown> | null;
+  result: ResearchJobResult | null;
   error: { code: string; message: string } | null;
   created_at: string;
   started_at: string | null;

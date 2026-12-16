@@ -774,3 +774,26 @@
   .flow-room-actions{gap:4px}.flow-room-actions>button{padding-inline:7px}
   .flow-room-welcome{padding-inline:0}
 }
+
+.flow-room .flow-room-answer{display:grid;gap:13px;min-width:0}
+.flow-room-answer-head{display:flex;align-items:center;gap:9px;font:650 14px/1.3 var(--font);color:var(--text)}
+.flow-room-answer-head .flow-agent-mark{flex:none}
+.flow-room-answer-section{display:grid;gap:10px;min-width:0}
+.flow-room-answer-section h2,.flow-room-citations h2{margin:0;font:650 15px/1.35 var(--font);color:var(--text)}
+.flow-room-answer p{margin:0;max-width:70ch;color:var(--text);font:16px/1.65 var(--font);white-space:pre-line;overflow-wrap:anywhere}
+.flow-room-answer p.flow-room-answer-limit{color:var(--muted);font-size:14px}
+.flow-room-answer-actions{display:flex;gap:6px 14px;flex-wrap:wrap}
+.flow-room-follow{display:inline-flex;align-items:center;min-height:44px;background:transparent;box-sizing:border-box;padding:5px 9px;color:var(--text);border:1px solid var(--line);border-radius:9px;cursor:pointer;font:600 13px/1.4 var(--font);gap:7px}
+.flow-room-follow:disabled{opacity:.6;cursor:not-allowed}
+.flow-room-research{min-width:0;margin-top:10px;border-top:1px solid var(--line)}
+.flow-room-research>summary{display:flex;align-items:center;gap:10px;width:fit-content;min-height:44px;cursor:pointer;color:var(--muted);font:650 14px/1.4 var(--font);list-style:none}
+.flow-room-research>summary::-webkit-details-marker{display:none}
+.flow-room-research[open]>summary span{transform:rotate(180deg)}
+.flow-room-research-body{display:grid;gap:12px;min-width:0}
+.flow-room-citations{min-width:0}
+.flow-room-citations ul{margin:6px 0 0;padding-left:20px}
+.flow-room-citations a{display:inline-block;padding:6px 0;color:var(--text);font:14px/1.4 var(--font);overflow-wrap:anywhere;text-underline-offset:3px}
+.flow-previous-turn{min-width:0;padding:10px 12px;border-left:2px solid var(--line);color:var(--muted);font:14px/1.5 var(--font);overflow-wrap:anywhere}
+.flow-previous-turn>p{margin:0;font-weight:650}.flow-previous-turn>blockquote{margin:6px 0 0}
+.flow-room .flow-room-follow-context{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px;margin:0;color:var(--muted);font:13px/1.4 var(--font);overflow-wrap:anywhere;min-width:0}
+.flow-room-follow-context button{min-height:44px;padding:0 6px;color:var(--text);border:0;background:none;cursor:pointer;text-decoration:underline}

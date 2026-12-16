@@ -54,3 +54,11 @@ test("webhook contract matches the supported event set and keeps secrets one-tim
   assert.deepEqual(schemas.WebhookDelivery.properties.status.enum, ["pending", "sending", "retry_wait", "succeeded", "failed", "cancelled"]);
   assert.match(spec.paths["/webhooks"].post.responses["201"].description, /not be returned again/);
 });
+
+test("Research job snapshots document an optional, source-linked answer", () => {
+  const schemas = spec.components.schemas;
+  assert.equal(schemas.CompanySnapshot.properties.answer.$ref, "#/components/schemas/ResearchAnswer");
+  assert.ok(!schemas.CompanySnapshot.required.includes("answer"));
+  assert.deepEqual(schemas.ResearchAnswer.properties.status.enum, ["answered", "partial", "unavailable"]);
+  assert.equal(schemas.ResearchAnswer.properties.sections.items.properties.sourceUrls.items.format, "uri");
+});

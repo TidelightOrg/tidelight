@@ -1,0 +1,93 @@
+export type ResearchAnswerSection = { ticker: string; text: string; sourceUrls: string[] };
+export type ResearchAnswer = {
+  status: "answered" | "partial" | "unavailable";
+  sections: ResearchAnswerSection[];
+  limitation?: string;
+};
+
+type AnswerRow = { ticker: string; text: string; sourceUrls: readonly string[]; status: "answered" | "partial" };
+type Source = { url: string; title: string; snippet: string; publisher: string; publishedAt: string | null; via?: string };
+
+export const NO_RESEARCH_ANSWER = "I couldn’t verify enough to answer your question. You can see what I found or try again.";
+const PARTIAL_ANSWER = "I could verify part of your question, but not all of it.";
+const sourceCap = 10;
+
+function safeSourceUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+  } catch { return false; }
+}
+
+export function makeResearchAnswer(rows: readonly AnswerRow[], expected: number): ResearchAnswer {
+  const verified = rows.filter(row => row.text.trim() && row.sourceUrls.some(safeSourceUrl));
+  if (!verified.length) return { status: "unavailable", sections: [], limitation: NO_RESEARCH_ANSWER };
+  const partial = verified.length < expected || verified.some(row => row.status === "partial");
+  return {
+    status: partial ? "partial" : "answered",
+    sections: verified.map(({ ticker, text, sourceUrls }) => ({ ticker, text, sourceUrls: [...new Set(sourceUrls.filter(safeSourceUrl))] })),
+    ...(partial ? { limitation: PARTIAL_ANSWER } : {}),
+  };
+}
+
+const stopWords = new Set(["also", "after", "amid", "could", "does", "from", "have", "latest", "that", "them", "then", "they", "this", "what", "when", "where", "which", "with", "would"]);
+const primary = (source: Source) => source.via === "Issuer primary source" || source.via === "Official source";
+
+export function packResearchSources<T extends Source>(sources: readonly T[], question: string) {
+  const words = [...new Set(question.toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? [])].filter(word => !stopWords.has(word));
+  const distinct = [...new Map(sources.filter(source => safeSourceUrl(source.url)).map(source => [source.url, source])).values()];
+  const ranked = distinct.map((source, index) => {
+    const combined = (source.title + " " + source.snippet.slice(0, 500)).toLowerCase();
+    const score = words.reduce((n, word) => n + Number(combined.includes(word)), 0);
+    return { source, index, score };
+  }).sort((a, b) => b.score - a.score || a.index - b.index);
+  const official = ranked.filter(({ source }) => primary(source)).slice(0, 4);
+  const agent = ranked.filter(({ source }) => source.via === "AgentKey").slice(0, 2);
+  const agentUrls = new Set(agent.map(({ source }) => source.url));
+  const discovery = ranked.filter(({ source }) => !primary(source) && !agentUrls.has(source.url)).slice(0, sourceCap - official.length - agent.length);
+  return [...official, ...discovery, ...agent].map(({ source }, index) => ({
+    id: `S${index + 1}`,
+    source,
+    context: {
+      id: `S${index + 1}`, title: source.title.slice(0, 220), publisher: source.publisher.slice(0, 100),
+      publishedAt: source.publishedAt, kind: source.via ?? "Discovery reference",
+      excerpt: source.snippet.slice(0, primary(source) ? 2_300 : 520),
+    },
+  }));
+}
+
+type PackedSources = ReadonlyArray<{ id: string; source: Pick<Source, "url"> }>;
+
+function asObject(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
+export function expandResearchCitations(value: Record<string, unknown>, evidenceByTicker: Record<string, PackedSources>) {
+  if (!Array.isArray(value.assets)) return value;
+  return {
+    ...value,
+    assets: value.assets.map((item: unknown) => {
+      const row = asObject(item);
+      const ticker = typeof row?.ticker === "string" ? row.ticker.trim().toUpperCase() : "";
+      if (!row || !Object.hasOwn(evidenceByTicker, ticker)) return item;
+      const byId = new Map(evidenceByTicker[ticker].map(({ id, source }) => [id, source.url]));
+      const resolve = (ids: unknown) => Array.isArray(ids)
+        ? [...new Set(ids.flatMap(id => (typeof id === "string" && byId.has(id)) ? [byId.get(id)!] : []))]
+        : [];
+      const points = (raw: unknown) => Array.isArray(raw) ? raw.map(point => {
+        const entry = asObject(point);
+        return entry ? { ...entry, citedUrls: resolve(entry.sourceIds) } : point;
+      }) : [];
+      return { ...row, ticker, citedUrls: resolve(row.sourceIds), supportingEvidence: points(row.supportingEvidence), counterEvidence: points(row.counterEvidence) };
+    }),
+  };
+}
+
+export function readModelAnswerStatus(value: Record<string, unknown>, ticker: string) {
+  const row = Array.isArray(value.assets) ? value.assets.map(asObject).find(item => typeof item?.ticker === "string" && item.ticker.trim().toUpperCase() === ticker) : undefined;
+  return row?.answerStatus === "answered" ? "answered" : row?.answerStatus === "unavailable" ? "unavailable" : "partial";
+}
+
+export function explicitTradeResearch(question: string) {
+  return /\b(?:should (?:i|we) (?:buy|sell|trade|short|go long)|trade setup|trading opportunity|paper trad(?:e|ing)|(?:entry|exit) (?:price|signal|point)|(?:review|evaluate) (?:a |the )?(?:long|short|trade|trade idea|trade setup|position))\b/i.test(question);
+}

@@ -11,42 +11,53 @@ export const requiresMfa = async () => false;
 export const logSecurityEvent = async () => {};
 
 export const configuredAiProviders = () => ["fixture"];
-export const aiJsonWithFallback = async (messages) => {
+export const aiJsonWithFallback = async (messages, valid, options) => {
   globalThis.flowTest.aiCalls++;
   if (globalThis.flowTest.aiUnavailable) throw new Error("fixture-provider-outage");
   const text = messages.map((message) => message.content).join(" ");
   globalThis.flowTest.lastPrompt = text;
   globalThis.flowTest.lastUserPrompt = messages.at(-1)?.content;
-  if (/FOMC/.test(text)) return { assets: [{
+  const payload = JSON.parse(globalThis.flowTest.lastUserPrompt);
+  const sources = payload.assets?.[0]?.sources ?? [];
+  const sourceIds = sources.map(source => source.id);
+  const deliver = value => {
+    if (!valid(value)) throw new Error("fixture-provider-output-invalid");
+    options?.onSuccess?.({ label: "qwen", model: "fixture" });
+    return value;
+  };
+  if (payload.macroTopic) return deliver({ assets: [{
     ticker: "MACRO",
+    answerStatus: "answered",
     summary: "The Federal Reserve maintained the target range in its September 2026 decision. The supplied official source states the decision; Reuters reports economist expectations as context. The sources do not establish the next policy move.",
     stance: "unclear",
     confidence: 0.3,
-    citedUrls: ["https://news.google.com/rss/articles/fomc", "https://news.google.com/rss/articles/reuters"],
-    supportingEvidence: [{ text: "The Committee maintained the target range.", citedUrls: ["https://news.google.com/rss/articles/fomc"] }],
-    counterEvidence: [{ text: "Economists had expected the same decision.", citedUrls: ["https://news.google.com/rss/articles/reuters"] }],
+    sourceIds,
+    supportingEvidence: [{ text: "The Committee maintained the target range.", sourceIds: [sourceIds[0]] }],
+    counterEvidence: [{ text: "Economists had expected the same decision.", sourceIds: [sourceIds[1]] }],
     risks: ["This is not a forecast of the next policy move."],
     nextCheck: "Read the next official statement and minutes.",
-  }] };
-  if (globalThis.flowTest.emptyIssuerNews) return { assets: [{
+  }] });
+  if (globalThis.flowTest.emptyIssuerNews) return deliver({ assets: [{
     ticker: "NVDA",
+    answerStatus: "partial",
     summary: "SEC-only fixture: reported revenue and net income are available with filing dates; this does not establish future performance.",
     stance: "unclear",
     confidence: 0.3,
-    citedUrls: ["https://data.sec.gov/api/xbrl/companyfacts/CIK0000000001.json"],
-    supportingEvidence: [{ text: "SEC company facts include filed revenue and net income.", citedUrls: ["https://data.sec.gov/api/xbrl/companyfacts/CIK0000000001.json"] }],
+    sourceIds: [sourceIds[0]],
+    supportingEvidence: [{ text: "SEC company facts include filed revenue and net income.", sourceIds: [sourceIds[0]] }],
     risks: ["Reported financial facts do not forecast future performance."],
     nextCheck: "Review the complete 10-Q.",
-  }] };
-  return { assets: [{
+  }] });
+  return deliver({ assets: [{
     ticker: "NVDA",
+    answerStatus: "answered",
     summary: "Synthetic fixture: two current independent publishers agree on a directional scenario for test coverage only.",
     stance: "bullish",
     confidence: 0.9,
-    citedUrls: ["https://fixture.example/source-a", "https://fixture.example/source-b"],
+    sourceIds: sources.filter(source => source.publisher.startsWith("Fixture Journal")).map(source => source.id),
     risks: ["Synthetic fixture only"],
     nextCheck: "Remove the fixture after the isolated test.",
-  }] };
+  }] });
 };
 
 export const STOCK_PERP_UNIVERSE = ["NVDAUSDT"];
@@ -111,3 +122,5 @@ export const isNightwatchPlaybookKey = (value) => ["sma_trend_v1", "rsi_reversio
 export const enqueueNightwatchEmail = async () => {};
 export const drainEmailQueue = async () => {};
 export const normalizeFuturesProposal = () => null;
+
+export const getResearchFilingEvidence = async () => globalThis.flowTest.officialFiling ?? null;

@@ -134,7 +134,7 @@ class ClientTests(unittest.TestCase):
             if request.get_method() == "POST":
                 return FakeResponse({"job_id": job_id, "status": "queued", "duplicate": False, "request_id": "r1"})
             if request.get_method() == "GET":
-                return FakeResponse({"job_id": job_id, "ticker": "NVDA", "status": "complete", "attempts": 1, "max_attempts": 3, "result": {"type": "company_snapshot"}, "error": None, "created_at": "2026-01-01T00:00:00Z", "started_at": None, "completed_at": "2026-01-01T00:01:00Z", "retry_at": None, "request_id": "r2"})
+                return FakeResponse({"job_id": job_id, "ticker": "NVDA", "status": "complete", "attempts": 1, "max_attempts": 3, "result": {"type": "company_snapshot", "answer": {"status": "partial", "sections": [{"ticker": "NVDA", "text": "Revenue increased last quarter.", "sourceUrls": ["https://www.sec.gov/example"]}]}}, "error": None, "created_at": "2026-01-01T00:00:00Z", "started_at": None, "completed_at": "2026-01-01T00:01:00Z", "retry_at": None, "request_id": "r2"})
             return FakeResponse({"job_id": job_id, "status": "cancelled", "request_id": "r3"})
 
         client = Client(KEY, opener=opener)
@@ -146,6 +146,8 @@ class ClientTests(unittest.TestCase):
         job = client.get_research_job(job_id)
         self.assertEqual(job.status, "complete")
         self.assertEqual(job.result["type"], "company_snapshot")
+        self.assertEqual(job.answer["status"], "partial")
+        self.assertEqual(job.answer["sections"][0]["sourceUrls"], ["https://www.sec.gov/example"])
         self.assertEqual(client.cancel_research_job(job_id)["status"], "cancelled")
 
     def test_research_job_validates_before_network(self):

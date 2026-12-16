@@ -10,7 +10,7 @@ import re
 import time
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, Literal, TypedDict, cast
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -45,6 +45,21 @@ class InstrumentPage:
     request_id: str
 
 
+class ResearchAnswerSection(TypedDict):
+    ticker: str
+    text: str
+    sourceUrls: list[str]
+
+
+class _RequiredResearchAnswer(TypedDict):
+    status: Literal["answered", "partial", "unavailable"]
+    sections: list[ResearchAnswerSection]
+
+
+class ResearchAnswer(_RequiredResearchAnswer, total=False):
+    limitation: str
+
+
 @dataclass(frozen=True)
 class ResearchJob:
     job_id: str
@@ -59,6 +74,24 @@ class ResearchJob:
     completed_at: str | None
     retry_at: str | None
     request_id: str
+
+
+    @property
+    def answer(self) -> ResearchAnswer | None:
+        value = self.result.get("answer") if self.result else None
+        if not isinstance(value, dict) or value.get("status") not in ("answered", "partial", "unavailable"):
+            return None
+        if not isinstance(value.get("sections"), list):
+            return None
+        for section in value["sections"]:
+            if not isinstance(section, dict) or not isinstance(section.get("ticker"), str) or not isinstance(section.get("text"), str):
+                return None
+            urls = section.get("sourceUrls")
+            if not isinstance(urls, list) or not all(isinstance(url, str) for url in urls):
+                return None
+        if "limitation" in value and not isinstance(value["limitation"], str):
+            return None
+        return cast(ResearchAnswer, value)
 
 
 def _canonical_json(value: Any) -> str:
