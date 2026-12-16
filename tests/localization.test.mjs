@@ -461,3 +461,11 @@ test("ecosystem READMEs link complete Simplified Chinese companions", async () =
     assert.ok(chinese.includes("Tidelight"), `${chinesePath} must preserve the product name`);
   }
 });
+
+
+test("Free-form developer research answers have Simplified Chinese labels and guidance", () => {
+  assert.equal(translations["Research answers"], "研究问答");
+  assert.equal(translations["Ask about one company"], "询问一家公司的情况");
+  assert.equal(translations["An answer may be incomplete or unavailable."], "答案可能不完整，也可能无法提供。");
+  assert.equal(translations["For a follow-up, include"], "如需追问，请在请求中传入");
+});

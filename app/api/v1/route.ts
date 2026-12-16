@@ -10,8 +10,9 @@ export function GET(request: Request) {
     endpoints: {
       tokenized_equity_instruments: `${origin}/v1/market/instruments`,
       research_jobs: `${origin}/v1/research/jobs`,
+      ...(process.env.TIC_RESEARCH_ANSWERS_ENABLED === "1" ? { research_answers: `${origin}/v1/research/answers` } : {}),
       webhooks: `${origin}/v1/webhooks`,
     },
     authentication: "Bearer Tidelight developer API key",
-  }, { headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" } });
+  }, { headers: { "Cache-Control": "no-store" } });
 }

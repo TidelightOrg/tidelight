@@ -6793,5 +6793,18 @@
   "Following up on": "正在追问",
   "Clear context": "清除上下文",
   "I couldn’t verify enough to answer your question. You can see what I found or try again.": "证据不足，暂时不能回答。你可以查看找到的资料，或重试。",
-  "I could verify part of your question, but not all of it.": "我核实了部分问题，其余部分尚无法确认。"
+  "I could verify part of your question, but not all of it.": "我核实了部分问题，其余部分尚无法确认。",
+  "Research answers": "研究问答",
+  "Ask about one company": "询问一家公司的情况",
+  "When free-form research is enabled, submit a question about one supported company using a key with": "启用自由提问后，使用具备以下权限的密钥，就可以就一家受支持的公司提问：",
+  "Give each new question a new": "每个新问题都应使用新的",
+  "header. Reuse the same key only to retry the identical request.": "请求头。只有重试完全相同的请求时，才重复使用同一个键。",
+  "The response gives you a job ID, not an immediate answer. Poll": "响应会返回任务 ID，而不是立即给出答案。可轮询",
+  "until it finishes. Look for the answer and its source URLs in": "直到任务结束。答案与来源网址位于",
+  "An answer may be incomplete or unavailable.": "答案可能不完整，也可能无法提供。",
+  "For a follow-up, include": "如需追问，请在请求中传入",
+  "from a completed job for the same company in the same project.": "其值必须是同一项目中针对同一家公司的已完成任务 ID。",
+  "When free-form research is enabled, credentials with": "启用自由提问后，持有以下权限的凭据",
+  "also discover": "还可以发现",
+  "Submit a question with that tool, then poll the returned job ID.": "使用该工具提交问题，再轮询返回的任务 ID。"
 }
