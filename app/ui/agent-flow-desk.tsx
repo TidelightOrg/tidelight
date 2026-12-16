@@ -1,7 +1,5 @@
 "use client";
 
-import ResearchBeacon from "./research-beacon";
-
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -252,6 +250,13 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
   const { mode, setMode } = useExperience();
   const { language, translate } = useLanguage();
   const [question, setQuestion] = useState(initialQuestion);
+  const [askedQuestion, setAskedQuestion] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState("");
+  const [activityOpen, setActivityOpen] = useState(false);
+  const questionRef = useRef<HTMLTextAreaElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
+  const historyButtonRef = useRef<HTMLButtonElement>(null);
   const handoff = useBriefReturn()?.flow;
   useEffect(() => {
     if (!handoff) return;
@@ -284,7 +289,6 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
   const researchGeneration = useRef(0);
   const restoreFrame = useRef<number | null>(null);
   const stageStartedAt = useRef(new Map<string, number>());
-  const handoffRef = useRef<HTMLDivElement>(null);
   const suggestionListRef = useRef<HTMLDivElement>(null);
   const tradeableAssets = result?.assets.filter((asset) => asset.tradeable && asset.handoff?.destinations.length) ?? [];
   const questionOptions = useMemo(() => {
@@ -320,6 +324,14 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
 
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
+    if (!historyOpen) return;
+    function dismiss(event: PointerEvent) {
+      if (event.target instanceof Node && !historyRef.current?.contains(event.target)) setHistoryOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [historyOpen]);
+  useEffect(() => {
     if (focused || question.trim()) return;
     const timer = window.setInterval(() => setSuggestionOffset((offset) => offset + 1), 6500);
     return () => window.clearInterval(timer);
@@ -336,14 +348,7 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
     const timer = window.setInterval(() => setQuoteNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, [result]);
-  useEffect(() => {
-    if (!result || !tradeableAssets.length) return;
-    const timer = window.setTimeout(() => {
-      handoffRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
-      handoffRef.current?.focus({ preventScroll: true });
-    }, 120);
-    return () => window.clearTimeout(timer);
-  }, [result, tradeableAssets.length]);
+
 
   async function saveDecisionCapsule() {
     if (!result?.researchRunId || capsuleSaving) return;
@@ -372,6 +377,10 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
     const submitted = question.trim();
     if (submitted.length < 4) { setError("Ask about a company, a Federal Reserve decision, or a jobs or inflation report."); return; }
     researchGeneration.current += 1;
+    setAskedQuestion(submitted);
+    setActivityOpen(false);
+    setHistoryOpen(false);
+    setFocused(false);
     setCapsuleSaving(false);
     if (restoreFrame.current !== null) { window.cancelAnimationFrame(restoreFrame.current); restoreFrame.current = null; }
     if (evaluatorMode) { const cleared = clearJudgeResult(); setClearError(!cleared); setGuestStored(false); }
@@ -468,82 +477,55 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
   }
 
   const showSuggestions = focused && suggestions.length > 0 && !busy;
-  const activePhaseIndex = Math.min(3, stages.length);
+  const shownStages = stages.length ? stages : result?.trace ?? [];
+  const displayQuestion = askedQuestion || result?.question || "";
+  const activeStage = [...shownStages].reverse().find((stage) => stage.status === "running");
+  const historyItems = [...new Set(recentQuestions.map((item) => item.question))].filter((item) => item.toLowerCase().includes(historyFilter.trim().toLowerCase()));
+  function startNewResearch() {
+    if (busy || initialMonitorId) return;
+    researchGeneration.current += 1;
+    handoff?.clear();
+    setHistoryOpen(false); setHistoryFilter(""); setQuestion(""); setAskedQuestion("");
+    setResult(null); setStages([]); setActivityOpen(false); setError(""); setBusySeconds(0);
+    setCapsuleReceipt(null); setCapsuleReceiptRunId(null); setCapsuleError(""); setCapsuleErrorRunId(null); setCapsuleSaving(false);
+    stageStartedAt.current.clear();
+    questionRef.current?.focus();
+  }
   return <div className="content-wrap inner-page agent-flow-page" {...localizeAfterHydration}>
     {evaluatorMode ? <span className="sr-only" role="status" aria-live="polite">{result?.guestSessionResult ? (guestStored ? "This result is stored in this tab session, not in an account." : "Browser storage is unavailable or the result is too large. This result will be lost if you leave or reload this page.") : ""}</span> : null}
     {evaluatorMode ? <section className="flow-evaluator" aria-label="Evaluator guide">
       <ol><li><b>Evidence</b></li><li><b>Exposure</b></li><li><b>Decision</b></li></ol>
     </section> : null}
-    <section className={`flow-hero${mode !== "mini" && !evaluatorMode ? " pro-discovery" : ""}${busy || stages.length ? " flow-hero-active" : ""}`} aria-labelledby="flow-title">
-      <div className="flow-hero-copy"><span className="flow-kicker"><i /> TIDELIGHT / ASK A QUESTION</span>
-        <h1 id="flow-title">Ask a question.<br /><span>Follow the sources.</span></h1>
-        <p>Ask about company news or a market event. Tidelight gathers public reporting and available market information, then shows what it found and what is still unclear.</p>
-        {evaluatorMode ? <p className="flow-guest-note">Public judge research works without an account. Results may be kept in this tab session when browser storage is available; account history and trading actions require sign-in. Avoid sensitive account or personal data; see <Link href="/privacy">Privacy and provider handling</Link>.</p> : null}
-        {busy || stages.length ? <div className="flow-active-intro" aria-live="polite">
-          <div>
-            <span className="flow-active-overline"><i /> {busy ? "LIVE RESEARCH BRIEF" : "RESEARCH BRIEF"}</span>
-            <h2>{busy ? "Following the evidence." : "Evidence gathered."}</h2>
-            <p>{busy ? "Market context, source checks, and counter-evidence stay in view while Tide works." : "Market context, source checks, and counter-evidence from this completed run."}</p>
-          </div>
-          <svg className="flow-active-graphic" viewBox="0 0 220 112" role="img" aria-label="Illustration of evidence signals converging into a research finding">
-            <defs><linearGradient id="research-ribbon" x1="0" x2="1"><stop stopColor="var(--flow-glow)" stopOpacity=".08" /><stop offset=".65" stopColor="var(--flow-glow)" stopOpacity=".7" /><stop offset="1" stopColor="var(--mint)" /></linearGradient></defs>
-            <path className="flow-graphic-grid" d="M15 20H205M15 50H205M15 80H205M45 8V100M90 8V100M135 8V100M180 8V100" />
-            <path className="flow-graphic-path" d="M18 82 C42 80 45 35 70 49 S102 80 125 51 S160 19 201 29" />
-            <path className="flow-graphic-path flow-graphic-secondary" d="M18 29 C48 38 49 63 75 62 S111 42 134 68 S169 82 201 53" />
-            <circle cx="70" cy="49" r="4" /><circle cx="125" cy="51" r="4" /><circle cx="201" cy="29" r="5" />
-          </svg>
-          <ol className="flow-active-phases" aria-label="Research phases">
-            {["Scope", "Context", "Evidence", "Decision"].map((phase, index) => {
-              const isComplete = !busy || index < activePhaseIndex;
-              const isCurrent = busy && index === activePhaseIndex;
-              return <li className={isComplete ? "is-past" : isCurrent ? "is-current" : ""} aria-current={isCurrent ? "step" : undefined} key={phase}><i aria-hidden="true" />{phase}</li>;
-            })}
-          </ol>
+    <section className="flow-room" aria-labelledby="flow-title">
+      <header className="flow-room-bar">
+        <div><Image src="/tidelight-mark.svg" alt="" width={27} height={27} /><h1 id="flow-title">{translate("Research Room")}</h1></div>
+        {!evaluatorMode && !initialMonitorId ? <div className="flow-room-actions" ref={historyRef} onKeyDown={(event) => {
+          if (event.key === "Escape" && historyOpen) { setHistoryOpen(false); historyButtonRef.current?.focus(); }
+        }}>
+          <button type="button" ref={historyButtonRef} aria-expanded={historyOpen} aria-controls={historyOpen ? "flow-room-history" : undefined} onClick={() => setHistoryOpen(!historyOpen)}>{translate("History")} <span aria-hidden="true">⌄</span></button>
+          <button type="button" onClick={startNewResearch} disabled={busy} aria-label={translate("New research")}>{translate("New")} <span aria-hidden="true">+</span></button>
+          {historyOpen ? <div className="flow-room-history" id="flow-room-history" aria-label="Recent research questions" role="region">
+            <label htmlFor="flow-history-filter">{translate("Recent questions")}</label>
+            <input id="flow-history-filter" type="search" placeholder={translate("Find a question…")} value={historyFilter} onChange={(event) => setHistoryFilter(event.target.value)} />
+            {historyItems.length ? <ul>{historyItems.map((item) => <li key={item}><button type="button" disabled={busy} onClick={() => { handoff?.clear(); completeSuggestion(item); setHistoryOpen(false); questionRef.current?.focus(); }}>{item}</button></li>)}</ul> : <p>{recentQuestions.length ? translate("No matching questions.") : translate("Completed account research will appear here.")}</p>}
+          </div> : null}
         </div> : null}
-        <form className={`flow-form${showSuggestions ? " flow-form-open" : ""}`} onSubmit={runFlow}>
-          <label htmlFor="flow-question">What would you like to understand?</label>
-          <span id="flow-suggestion-instructions" className="sr-only">{language === "zh-CN" ? "使用上下方向键选择建议，按 Enter 或 Tab 填入，或按 Esc 关闭建议。" : "Use the up and down arrows to choose a suggestion, Enter or Tab to accept it, or Escape to dismiss."}</span>
-          <div className="flow-form-row">
-            <textarea id="flow-question" value={question} maxLength={500} rows={question.length > 100 ? 6 : 2} readOnly={Boolean(initialMonitorId)}
-              onFocus={() => { setFocused(!initialMonitorId); setActiveSuggestion(-1); }}
-              onBlur={() => setFocused(false)} onKeyDown={handleQuestionKeyDown}
-              onChange={event => { handoff?.clear(); setQuestion(event.target.value); setActiveSuggestion(-1); setFocused(!initialMonitorId); }}
-              placeholder={localizeResearchSuggestion(favorites.length ? `For example: What changed for ${favorites[0]} recently?` : "For example: What changed after NVIDIA’s latest earnings?", language)}
-              disabled={busy} autoComplete="off" aria-autocomplete="list" aria-controls={showSuggestions ? "flow-suggestions" : undefined}
-              aria-activedescendant={showSuggestions && suggestions[activeSuggestion] ? `flow-suggestion-${activeSuggestion}` : undefined}
-              aria-describedby="flow-suggestion-instructions" />
-            <button type="submit" disabled={busy}>{busy ? "Searching…" : "Find out ↗"}</button>
-          </div>
-          {showSuggestions && (
-            <div className="flow-suggestion-list" id="flow-suggestions" role="listbox" aria-label={translate("Suggested questions")} ref={suggestionListRef}>
-              {suggestions.map((suggestion, index) => (
-                <button type="button" role="option" tabIndex={-1} aria-selected={index === activeSuggestion}
-                  id={`flow-suggestion-${index}`} data-active={index === activeSuggestion} key={suggestion}
-                  onMouseDown={event => event.preventDefault()} onClick={() => completeSuggestion(suggestion)}>
-                  <span>{localizeResearchSuggestion(suggestion, language)}</span><kbd aria-hidden="true">↵</kbd>
-                </button>
-              ))}
-            </div>
-          )}
-        </form>
-        {!focused ? <div className="flow-prompts" aria-label="Suggested questions"><span>Suggested</span>{suggestions.map((suggestion) => <button type="button" key={suggestion} onClick={() => completeSuggestion(suggestion)} disabled={busy}>{localizeResearchSuggestion(suggestion, language)}<b aria-hidden="true">↗</b></button>)}</div> : null}
-        <ResearchReplayShare researchRunId={result?.researchRunId} />
-        {initialMonitorId && result ? <div className={`monitor-flow-return ${result.monitorObservationSaved ? "is-saved" : "is-failed"}`} role="status">{result.monitorObservationSaved ? <>This dated review is saved to your Research Monitor. <Link href="/monitor">Return to the monitor ↗</Link></> : <>Research finished, but its monitor link could not be saved. Your research brief remains available. <Link href="/monitor">Open Research Monitor ↗</Link></>}</div> : null}
-      </div>
-      {mode !== "mini" && !evaluatorMode ? <ResearchBeacon /> : <div className="flow-orbit" aria-hidden="true"><div className="flow-orbit-ring"><span>EVENT</span><span>EVIDENCE</span><span>EXPOSURE</span><span>DECISION</span></div><div className="flow-orbit-core"><Image src="/tidelight-mark.svg" alt="" width={42} height={42} /><small>TIDELIGHT</small></div></div>}
-    </section>
+      </header>
+      {evaluatorMode ? <p className="flow-guest-note">Public judge research works without an account. Results may be kept in this tab session when browser storage is available; account history and trading actions require sign-in. Avoid sensitive account or personal data; see <Link href="/privacy">Privacy and provider handling</Link>.</p> : null}
+      {displayQuestion ? <div className="flow-room-question"><span className="sr-only">{translate("Your question")}</span><p>{displayQuestion}</p></div> : <div className="flow-room-welcome"><h2>{translate("What do you want to research?")}</h2><p>{translate("Ask about a company or market event. Tide checks public sources, explains its findings, and shows what’s still unclear.")}</p></div>}
 
-    {!evaluatorMode && mode === "mini" ? <SavedDecisionCapsules /> : null}
-    {(busy || stages.length > 0) ? <section className="flow-work-thread" aria-label="Research activity" aria-busy={busy}>
+
+    {(busy || shownStages.length > 0) ? <section className="flow-work-thread" aria-label="Research activity" aria-busy={busy}>
       <div className="flow-thread-head">
         <span className={`flow-agent-mark ${busy ? "flow-agent-mark-live" : ""}`} aria-hidden="true"><Image src="/tidelight-mark.svg" alt="" width={21} height={21} /></span>
-        <div className="flow-thread-identity"><b>Tide</b><span>{error ? "Research paused" : busy ? "Tide is researching…" : "Research complete"}</span></div>
-        <span className={`flow-state ${busy ? "flow-state-live" : ""}`}>{busy ? <><i className="flow-state-pulse" aria-hidden="true" />Working · {busySeconds}s</> : error ? "Paused" : `Worked for ${Math.max(1, busySeconds)}s · ${stages.length} steps`}</span>
+        <div className="flow-thread-identity"><b>Tide</b><span>{error ? "Research paused" : busy ? "Tide is researching…" : result ? translate("Research complete") : translate("Research stopped")}</span></div>
+        {shownStages.length ? <button type="button" className="flow-room-activity-toggle" aria-label={translate("Show research activity")} aria-expanded={activityOpen} aria-controls="flow-room-checkpoints" onClick={() => setActivityOpen(!activityOpen)}>{shownStages.length} {translate(shownStages.length === 1 ? "step" : "steps")} <span aria-hidden="true">⌄</span></button> : null}
       </div>
-      <div className="flow-trace" aria-label="Research checkpoints" aria-live="polite" aria-relevant="additions text" role="list">{stages.map((stage, index) => {
-        const effectiveStatus = stage.status === "running" && !busy ? error ? "blocked" : "complete" : stage.status;
+      <p className="flow-room-progress" role="status">{error ? translate("Research did not finish.") : busy ? activeStage ? stageDisplayTitle(activeStage, activeStage.status) : translate("Starting research…") : result ? translate("Research complete") : translate("Research stopped")}</p>
+      <div id="flow-room-checkpoints" className="flow-trace" hidden={!activityOpen} aria-label="Research checkpoints" role="list">{shownStages.map((stage) => {
+        const effectiveStatus = stage.status === "running" && !busy ? "blocked" : stage.status;
         const statusLabel = effectiveStatus === "running" ? "In progress" : effectiveStatus === "blocked" ? "On hold" : "Complete";
-        return <details className={`flow-stage flow-stage-${effectiveStatus}`} key={stage.id} open={index === 0 && busy} role="listitem" aria-current={effectiveStatus === "running" ? "step" : undefined}>
+        return <details className={`flow-stage flow-stage-${effectiveStatus}`} key={stage.id} role="listitem" aria-current={effectiveStatus === "running" ? "step" : undefined}>
           <summary className="flow-stage-summary" aria-label={`${stage.agent}${stage.asset ? ` · ${stage.asset}` : ""}: ${stage.title}. ${statusLabel}`}>
             <span className={`flow-stage-node flow-stage-node-${effectiveStatus}`} aria-hidden="true"><i>{effectiveStatus === "running" ? <span className="flow-stage-spinner" /> : effectiveStatus === "blocked" ? "!" : stageGlyph(stage.agent)}</i></span>
             <span className="flow-stage-body"><span className="flow-stage-meta"><span>{stageAgentLabel(stage)}{stage.asset ? ` · ${stage.asset}` : ""}</span><time dateTime={stage.at || undefined}>{stage.durationMs !== undefined ? `${Math.max(1, Math.round(stage.durationMs / 1000))}s` : effectiveStatus === "running" ? `${busySeconds}s` : ""}</time></span><span className="flow-stage-title">{stageDisplayTitle(stage, effectiveStatus)}</span></span>
@@ -551,14 +533,14 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
           </summary>
           <p className="flow-stage-detail">{stage.detail}</p>
         </details>;
-      })}{busy && stages.length === 0 ? <div className="flow-wait" role="listitem"><i aria-hidden="true" /><span>{busySeconds < 8 ? "Opening the research path…" : "Connecting market and evidence sources"}{busySeconds >= 15 ? <small>Checking coverage and verified market data.</small> : <small>Market context · evidence coverage · corroboration · risk gates</small>}</span><time dateTime={`PT${busySeconds}S`}>{busySeconds}s</time></div> : null}</div>
+      })}</div>
     </section> : null}
 
     {clearError ? <div className="flow-error" role="alert"><b>Session result could not be cleared</b><span>Clear this site’s browser storage to remove the session result.</span><button type="button" onClick={() => { const cleared = clearJudgeResult(); setClearError(!cleared); if (cleared) setGuestStored(false); }}>Retry clearing ↗</button></div> : null}
     {error ? <div className="flow-error" role="alert"><b>Research paused</b><span>{error}</span>{error.toLowerCase().includes("sign in") ? <Link href="/login">Sign in ↗</Link> : <button type="button" onClick={() => void runFlow()} disabled={busy}>Try again ↗</button>}</div> : null}
 
 
-    {result ? <section className="flow-results flow-reply" aria-label="Research response">{result.guestSessionResult ? <aside className="flow-guest-result" role="note"><b>Public judge research · browser session</b><span>{guestStored ? "This result is stored in this tab session, not in an account." : "Browser storage is unavailable or the result is too large. This result will be lost if you leave or reload this page."}</span><Link href="/login">Sign in to save future research ↗</Link><button type="button" onClick={() => { const cleared = clearJudgeResult(); setResult(null); setGuestStored(false); setClearError(!cleared); }}>Clear this result</button></aside> : null}<div className="flow-reply-head"><span className="flow-agent-mark" aria-hidden="true">t</span><div><b>Research assessment</b><span>{result.synthesis?.mode === "model" && result.synthesis.provider ? `${result.synthesis.provider} synthesis · ` : "Source-based reading · "}{result.researchType === "macro" ? "macro brief" : `${result.assets.length} ${result.assets.length === 1 ? "issuer" : "issuers"}`}{busySeconds > 0 ? ` · ${busySeconds}s` : ""}</span></div><span className={`flow-method-pill ${result.synthesis?.mode === "model" ? "flow-method-model" : ""}`}>{result.synthesis?.mode === "model" ? "MODEL REVIEWED" : "SOURCE ONLY"}</span></div><div className="flow-user-prompt"><span>Research question</span><p>{result.question}</p></div>{result.researchCoverage?.limitations?.length ? <div className="flow-gates" role="note"><b>Research coverage limits</b><ul>{result.researchCoverage.limitations.map((limit, index) => <li key={index}>{limit}</li>)}</ul></div> : null}{result.evidenceGraph ? <EvidenceGraphPanel graph={result.evidenceGraph} /> : null}<div className="flow-reply-intro"><h2>Findings</h2></div>
+    {result ? <section className="flow-results flow-reply" aria-label="Research response">{result.guestSessionResult ? <aside className="flow-guest-result" role="note"><b>Public judge research · browser session</b><span>{guestStored ? "This result is stored in this tab session, not in an account." : "Browser storage is unavailable or the result is too large. This result will be lost if you leave or reload this page."}</span><Link href="/login">Sign in to save future research ↗</Link><button type="button" onClick={() => { const cleared = clearJudgeResult(); setResult(null); setGuestStored(false); setClearError(!cleared); }}>Clear this result</button></aside> : null}<div className="flow-reply-head"><span className="flow-agent-mark" aria-hidden="true">t</span><div><b>Tide</b><span>{result.synthesis?.mode === "model" && result.synthesis.provider ? `${result.synthesis.provider} synthesis · ` : "Source-based reading · "}{result.researchType === "macro" ? "macro brief" : `${result.assets.length} ${result.assets.length === 1 ? "issuer" : "issuers"}`}{busySeconds > 0 ? ` · ${busySeconds}s` : ""}</span></div><span className={`flow-method-pill ${result.synthesis?.mode === "model" ? "flow-method-model" : ""}`}>{result.synthesis?.mode === "model" ? translate("Model synthesis") : translate("Source only")}</span></div>{result.researchCoverage?.limitations?.length ? <div className="flow-gates" role="note"><b>Research coverage limits</b><ul>{result.researchCoverage.limitations.map((limit, index) => <li key={index}>{limit}</li>)}</ul></div> : null}{result.evidenceGraph ? <EvidenceGraphPanel graph={result.evidenceGraph} /> : null}<div className="flow-reply-intro"><h2>Findings</h2></div>
       {result.researchRunId ? <section className="flow-capsule" aria-label={translate("Decision Capsule")}>
         <Link className="flow-decision-record" href={`/decisions/${result.researchRunId}`} aria-label={translate("Open decision record")}>{translate("Decision record")}</Link>
         {capsuleReceipt && capsuleReceiptRunId === result.researchRunId ? <>
@@ -576,8 +558,41 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
         {capsuleError && capsuleErrorRunId === result.researchRunId ? <p className="flow-capsule-error" role="alert">{capsuleError}</p> : null}
       </section> : null}
       <div className="flow-asset-grid">{result.researchType === "macro" ? result.assets.map((asset) => <MacroAssessmentCard key={asset.ticker} asset={asset} evidenceGraph={result.evidenceGraph} />) : null}{result.researchType !== "macro" ? result.assets.map((asset) => <article key={asset.ticker} className="flow-asset-card"><header><div><span className="flow-kicker">{asset.ticker} / {asset.issuer}</span><h3>{asset.issuer}</h3></div><span className={`flow-verdict ${asset.tradeable ? "flow-verdict-ready" : ""}`}>{asset.tradeable ? "REVIEW AVAILABLE" : "NO TRADE HANDOFF"}</span></header><p>{asset.summary}</p>{asset.tokenizedMarketReview ? <section className="flow-token-verdict" aria-label="Tokenized market finding"><span className="flow-kicker">R TOKEN / MARKET FINDING</span><b>{asset.tokenizedMarketReview.verdict}</b><span className={`flow-token-quote flow-token-quote-${asset.tokenizedMarketReview.quoteStatus}`}>Token quote freshness: {asset.tokenizedMarketReview.quoteStatus}</span><ul>{asset.tokenizedMarketReview.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul></section> : null}<div className="flow-asset-meta"><span>Read <b>{asset.stance}</b></span><span>Model confidence <b>{Math.round(asset.confidence * 100)}%</b></span></div><InstrumentChecks asset={asset} />{asset.marketObservation ? <details className="flow-sources"><summary>Inspect verified private market capture</summary><ul><li>Captured at {new Date(asset.marketObservation.capturedAt).toISOString()} · {asset.marketObservationDigest?.slice(0, 16)}</li><li>Bitget provider time {asset.marketObservation.providerTimestamp ? new Date(asset.marketObservation.providerTimestamp).toISOString() : "unverified"}; received {asset.marketObservation.receivedAt ? new Date(asset.marketObservation.receivedAt).toISOString() : "unavailable"}</li><li>{asset.marketObservation.quoteCurrency ?? "Currency unavailable"} · {asset.marketObservation.instrumentStatus ?? "Contract status unavailable"} · {asset.marketObservation.interval} candles · {asset.marketObservation.candleFinality.replaceAll("_", " ")}</li><li>Session data {asset.marketObservation.marketSessionStatus}; weekend trading {asset.marketObservation.weekendTradable === null ? "unverified" : asset.marketObservation.weekendTradable ? "available" : "unavailable"}</li></ul></details> : asset.marketObservationStatus === "unverified" ? <p className="flow-confidence-note" role="note">Saved market capture failed integrity verification and is hidden.</p> : null}<p className="flow-confidence-note" role="note">{asset.confidenceCapped ? "Evidence is limited: the score is capped until two recent, distinct publishers support the assessment. " : ""}Model-reported score, not a calibrated probability.</p><QuoteFreshness market={asset.market} now={quoteNow} />{asset.evidenceBalance && (asset.evidenceBalance.supporting.length > 0 || asset.evidenceBalance.counter.length > 0) ? <section className="flow-evidence-balance" aria-label={`${asset.ticker} evidence balance`}><header><b>Evidence balance</b><span>Model-assigned; source support unverified</span></header><div className="flow-evidence-columns">{([["Supports this reading", asset.evidenceBalance.supporting], ["Challenges this reading", asset.evidenceBalance.counter]] as const).map(([label, points]) => <section className="flow-evidence-side" key={label}><h4>{label}</h4>{points.length ? <ul>{points.map((point, index) => <li key={index}><p>{point.text}</p><div>{point.citedUrls.map((url) => { const source = asset.sources.find((item) => item.url === url); return source ? <a key={url} href={url} target="_blank" rel="noopener noreferrer">{source.publisher} ↗</a> : null; })}</div></li>)}</ul> : <p className="flow-evidence-empty">No source-linked points were established for this side.</p>}</section>)}</div></section> : null}{asset.gateReasons?.length ? <div className="flow-gates"><b>Decision gates</b><ul>{asset.gateReasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul></div> : null}<ResearchSourceList sources={withEvidenceGraphExcerpts(asset.sources, result.evidenceGraph)} /></article>) : null}</div>
-      {tradeableAssets.length ? <div className="flow-handoff" ref={handoffRef} tabIndex={-1} role="region" aria-label="Choose a trading review desk"><div className="flow-handoff-intro"><span className="flow-kicker">NEXT / YOUR DECISION</span><h2>Review the market before acting.</h2><p>The research gates found a scenario worth inspecting. Choose paper futures, or review a Bitget tokenized stock spot order in demo or live account mode. You can review both desks. Every order still requires your own approval and risk checks.</p></div><div className="flow-handoff-list">{tradeableAssets.map((asset) => <div className="flow-handoff-asset" key={asset.ticker}><div><b>{asset.ticker}</b><span>{asset.handoff?.reason}</span></div><div className="flow-handoff-actions">{asset.handoff?.destinations.flatMap((destination) => { const href = safeDeskLink(destination); if (!href) return []; if (destination.mode === "paper_futures") return [<Link key="paper" href={href} onClick={() => setMode("pro")}>Review paper futures <span>↗</span></Link>]; const demo = `${href}${href.includes("?") ? "&" : "?"}intent=demo`; const live = `${href}${href.includes("?") ? "&" : "?"}intent=live`; return [<Link key="demo" href={demo} onClick={() => setMode("pro")}>Review Bitget demo spot <span>↗</span></Link>, <Link key="live" href={live} onClick={() => setMode("pro")}>Review Bitget live spot <span>↗</span></Link>]; })}</div></div>)}</div><small>Research can be uncertain. A review link never places a trade or switches your account into live mode.{mode === "mini" ? ` ${translate("Trade reviews open in Full view.")}` : ""}</small></div> : result.researchType === "macro" ? <div className="flow-no-handoff"><span className="flow-kicker">MACRO / RESEARCH ONLY</span><b>No instrument or trading decision is generated.</b><p>This brief covers public economic evidence and its stated limits.</p></div> : <div className="flow-no-handoff"><span className="flow-kicker">RISK GATE / HOLD</span><b>No trading handoff for this read.</b><p>Review the sources and decision gates above. You can return when fresher or stronger evidence is available.</p><Link href="/markets">Explore the market map ↗</Link></div>}
+      {tradeableAssets.length ? <div className="flow-handoff" role="region" aria-label="Choose a trading review desk"><div className="flow-handoff-intro"><span className="flow-kicker">NEXT / YOUR DECISION</span><h2>Review the market before acting.</h2><p>The research gates found a scenario worth inspecting. Choose paper futures, or review a Bitget tokenized stock spot order in demo or live account mode. You can review both desks. Every order still requires your own approval and risk checks.</p></div><div className="flow-handoff-list">{tradeableAssets.map((asset) => <div className="flow-handoff-asset" key={asset.ticker}><div><b>{asset.ticker}</b><span>{asset.handoff?.reason}</span></div><div className="flow-handoff-actions">{asset.handoff?.destinations.flatMap((destination) => { const href = safeDeskLink(destination); if (!href) return []; if (destination.mode === "paper_futures") return [<Link key="paper" href={href} onClick={() => setMode("pro")}>Review paper futures <span>↗</span></Link>]; const demo = `${href}${href.includes("?") ? "&" : "?"}intent=demo`; const live = `${href}${href.includes("?") ? "&" : "?"}intent=live`; return [<Link key="demo" href={demo} onClick={() => setMode("pro")}>Review Bitget demo spot <span>↗</span></Link>, <Link key="live" href={live} onClick={() => setMode("pro")}>Review Bitget live spot <span>↗</span></Link>]; })}</div></div>)}</div><small>Research can be uncertain. A review link never places a trade or switches your account into live mode.{mode === "mini" ? ` ${translate("Trade reviews open in Full view.")}` : ""}</small></div> : result.researchType === "macro" ? <div className="flow-no-handoff"><span className="flow-kicker">MACRO / RESEARCH ONLY</span><b>No instrument or trading decision is generated.</b><p>This brief covers public economic evidence and its stated limits.</p></div> : <div className="flow-no-handoff"><span className="flow-kicker">RISK GATE / HOLD</span><b>No trading handoff for this read.</b><p>Review the sources and decision gates above. You can return when fresher or stronger evidence is available.</p><Link href="/markets">Explore the market map ↗</Link></div>}
     </section> : null}
-    {!evaluatorMode && mode !== "mini" ? <SavedDecisionCapsules /> : null}
+      <div className="flow-room-composer">
+        <form className={`flow-form${showSuggestions ? " flow-form-open" : ""}`} onSubmit={runFlow}>
+          <label htmlFor="flow-question">What would you like to understand?</label>
+          <span id="flow-suggestion-instructions" className="sr-only">{language === "zh-CN" ? "使用上下方向键选择建议，按 Enter 或 Tab 填入，或按 Esc 关闭建议。" : "Use the up and down arrows to choose a suggestion, Enter or Tab to accept it, or Escape to dismiss."}</span>
+          <div className="flow-form-row">
+            <textarea id="flow-question" ref={questionRef} value={question} maxLength={500} rows={2} readOnly={Boolean(initialMonitorId)}
+              onFocus={() => { setFocused(!initialMonitorId); setActiveSuggestion(-1); }}
+              onBlur={() => setFocused(false)} onKeyDown={handleQuestionKeyDown}
+              onChange={event => { handoff?.clear(); setQuestion(event.target.value); setActiveSuggestion(-1); setFocused(!initialMonitorId); }}
+              placeholder={translate("Ask about a company or market event…")}
+              disabled={busy} autoComplete="off" aria-autocomplete="list" aria-controls={showSuggestions ? "flow-suggestions" : undefined}
+              aria-activedescendant={showSuggestions && suggestions[activeSuggestion] ? `flow-suggestion-${activeSuggestion}` : undefined}
+              aria-describedby="flow-suggestion-instructions" />
+            <button type="submit" disabled={busy || question.trim().length < 4}>{busy ? translate("Researching…") : translate("Research")}</button>
+          </div>
+          {showSuggestions && (
+            <div className="flow-suggestion-list" id="flow-suggestions" role="listbox" aria-label={translate("Suggested questions")} ref={suggestionListRef}>
+              {suggestions.map((suggestion, index) => (
+                <button type="button" role="option" tabIndex={-1} aria-selected={index === activeSuggestion}
+                  id={`flow-suggestion-${index}`} data-active={index === activeSuggestion} key={suggestion}
+                  onMouseDown={event => event.preventDefault()} onClick={() => completeSuggestion(suggestion)}>
+                  <span>{localizeResearchSuggestion(suggestion, language)}</span><kbd aria-hidden="true">↵</kbd>
+                </button>
+              ))}
+            </div>
+          )}
+        </form>
+        {!displayQuestion && !focused && suggestions.length ? <div className="flow-room-starters" aria-label="Suggested questions">{suggestions.map((suggestion) => <button type="button" key={suggestion} onClick={() => { completeSuggestion(suggestion); questionRef.current?.focus(); }} disabled={busy || Boolean(initialMonitorId)}>{localizeResearchSuggestion(suggestion, language)}</button>)}</div> : null}
+        <ResearchReplayShare researchRunId={result?.researchRunId} />
+        {initialMonitorId && result ? <div className={`monitor-flow-return ${result.monitorObservationSaved ? "is-saved" : "is-failed"}`} role="status">{result.monitorObservationSaved ? <>This dated review is saved to your Research Monitor. <Link href="/monitor">Return to the monitor ↗</Link></> : <>Research finished, but its monitor link could not be saved. Your research brief remains available. <Link href="/monitor">Open Research Monitor ↗</Link></>}</div> : null}
+
+      </div>
+    </section>
+    {!evaluatorMode ? <SavedDecisionCapsules /> : null}
   </div>;
 }

@@ -41,13 +41,13 @@ test("Simplified Chinese preserves the Tidelight product name and covers package
 
 test("plain-language research entry has Simplified Chinese coverage", async () => {
   const desk = await readFile(new URL("app/ui/agent-flow-desk.tsx", root), "utf8");
-  const prompt = "Ask about company news or a market event. Tidelight gathers public reporting and available market information, then shows what it found and what is still unclear.";
-  const placeholder = "For example: What changed after NVIDIA’s latest earnings?";
-  const deskControls = ["Find out ↗", "What would you like to understand?", "Suggested questions", "Shared replays"];
+  const prompt = "Ask about a company or market event. Tide checks public sources, explains its findings, and shows what’s still unclear.";
+  const placeholder = "Ask about a company or market event…";
+  const deskControls = ["Research Room", "History", "New research", "Recent questions", "Find a question…", "Researching…", "Research", "Show research activity"];
   assert.ok(desk.includes(prompt), "Research page should explain the workflow in plain language");
-  assert.ok(desk.includes(placeholder), "Research prompt should provide a familiar example");
+  assert.ok(desk.includes(placeholder), "Research prompt should say what it accepts");
   assert.ok(!desk.includes("flow-question-help"), "The prompt should stay clear without another helper paragraph");
-  for (const key of [prompt, placeholder, "TIDELIGHT / ASK A QUESTION", "Ask a question.", "Follow the sources.", "Searching…", ...deskControls]) {
+  for (const key of [prompt, placeholder, ...deskControls]) {
     assert.equal(typeof translations[key], "string", `Missing Simplified Chinese entry for ${key}`);
   }
 });
