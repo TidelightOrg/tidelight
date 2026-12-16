@@ -2,19 +2,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-test("Agent Flow progress stays readable and announces the current phase", async () => {
+test("Research Room shows streamed progress without inventing completed steps", async () => {
   const [css, component] = await Promise.all([
     readFile(new URL("../app/flow/flow.css", import.meta.url), "utf8"),
     readFile(new URL("../app/ui/agent-flow-desk.tsx", import.meta.url), "utf8"),
   ]);
 
-  assert.match(component, /<ol className="flow-active-phases" aria-label="Research phases">/);
-  assert.match(component, /aria-current=\{isCurrent \? "step" : undefined\}/);
-  assert.match(component, /\["Scope", "Context", "Evidence", "Decision"\]/);
-  assert.match(component, /aria-label="Illustration of evidence signals converging into a research finding"/);
-  assert.match(css, /\.agent-flow-page \.flow-active-intro p\{[^}]*font:12px\/1\.5/);
-  assert.match(css, /\.agent-flow-page \.flow-active-phases\{grid-column:1\/-1;[^}]*list-style:none/);
-  assert.match(css, /\.agent-flow-page \.flow-active-phases li\{[^}]*font:12px\/1\.25/);
-  assert.match(css, /@media\(max-width:700px\)[\s\S]*\.agent-flow-page \.flow-active-phases li\{padding:5px 8px;font-size:12px\}/);
-  assert.match(css, /@media\(max-width:380px\).*\.agent-flow-page \.flow-active-intro\{grid-template-columns:minmax\(0,1fr\) 88px/);
+  assert.match(component, /const shownStages = stages\.length \? stages : result\?\.trace/);
+  assert.match(component, /const activeStage = .*\.find\(\(stage\) => stage\.status === "running"\)/);
+  assert.match(component, /className="flow-room-progress" role="status"/);
+  assert.match(component, /aria-expanded=\{activityOpen\} aria-controls="flow-room-checkpoints"/);
+  assert.match(component, /id="flow-room-checkpoints" className="flow-trace" hidden=\{!activityOpen\}/);
+  assert.match(component, /stage\.status === "running" && !busy \? "blocked" : stage\.status/);
+  assert.match(css, /\.flow-room \[hidden\]\{display:none!important\}/);
+  assert.match(css, /\.flow-room-progress\{[^}]*font:13px\/1\.5/);
+});
+
+test("Clearing a guest research result also clears the visible transcript and progress", async () => {
+  const desk = await readFile(new URL("../app/ui/agent-flow-desk.tsx", import.meta.url), "utf8");
+  const clear = desk.slice(desk.indexOf("function clearGuestResearch()"), desk.indexOf("function startNewResearch()"));
+  for (const call of ['if (busy) return', 'clearJudgeResult()', 'setQuestion("")', 'setAskedQuestion("")', 'setStages([])', 'setActivityOpen(false)', 'setResult(null)', 'setClearError(!cleared)']) {
+    assert.ok(clear.includes(call), `Guest clear is missing ${call}`);
+  }
+  assert.match(desk, /onClick=\{clearGuestResearch\} disabled=\{busy\}/);
 });

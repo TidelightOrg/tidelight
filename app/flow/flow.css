@@ -713,3 +713,64 @@
   overflow-y: auto;
   font-size: 16px;
 }
+
+.agent-flow-page .flow-room{
+  width:min(100%,880px);min-width:0;margin-inline:auto;display:grid;align-content:start;
+  gap:16px;padding:clamp(12px,2.7vw,28px);box-sizing:border-box;border:1px solid var(--line);
+  border-radius:20px;background-color:var(--bg);
+  background-image:radial-gradient(circle, color-mix(in srgb,var(--text) 10%,transparent) .75px,transparent .9px);
+  background-size:16px 16px;
+}
+.flow-room-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  min-width:0;padding:0 0 12px;border-bottom:1px solid var(--line);color:var(--text)}
+.flow-room-bar>div:first-child,.flow-room-actions{display:flex;align-items:center;gap:8px;min-width:0}
+.flow-room-bar h1{font:650 clamp(16px,3.5vw,21px)/1.25 var(--font);margin:0;letter-spacing:-.025em}
+.flow-room-bar img{flex:none}
+.flow-room-actions{position:relative;flex:none}
+.flow-room-actions>button,.flow-room-activity-toggle{
+  min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  padding:6px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel);
+  color:var(--text);font:600 12px/1.25 var(--font);cursor:pointer;
+}
+.flow-room-actions button:disabled{opacity:.65;cursor:not-allowed}
+.flow-room :is(button,a,input,summary):focus-visible{outline:2px solid var(--flow-glow);outline-offset:3px}
+.flow-room-history{position:absolute;top:calc(100% + 8px);right:0;z-index:8;
+  width:min(330px,calc(100vw - 60px));max-height:min(340px,43dvh);overflow:auto;
+  padding:12px;background:var(--panel);color:var(--text);border:1px solid var(--line);
+  border-radius:12px;box-shadow:0 12px 34px #0003;overscroll-behavior:contain}
+.flow-room-history label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}
+.flow-room-history input{width:100%;box-sizing:border-box;padding:9px 10px;background:var(--bg);color:var(--text);
+  border:1px solid var(--line);border-radius:7px;font:16px var(--font)}
+.flow-room-history ul{padding:0;margin:8px 0 0;list-style:none;display:grid;gap:3px}
+.flow-room-history li>button{background:transparent;border:0;border-radius:7px;color:var(--text);
+  width:100%;padding:8px;min-height:42px;text-align:left;overflow-wrap:anywhere;cursor:pointer;font:14px/1.4 var(--font)}
+.flow-room-history li>button:hover:not(:disabled){background:var(--bg)}
+.flow-room-history p{margin:10px 0 0;font:13px/1.5 var(--font);color:var(--muted)}
+.flow-room-welcome{padding:clamp(20px,6vw,56px) 8px;text-align:center}
+.flow-room-welcome h2{font:650 clamp(24px,5vw,39px)/1.14 var(--display);letter-spacing:-.045em;margin:0 0 9px;color:var(--text)}
+.flow-room-welcome p{max-width:50ch;margin:auto;font:14px/1.65 var(--font);color:var(--muted)}
+.flow-room-question{justify-self:end;max-width:min(82%,64ch);min-width:0;border:1px solid var(--line);
+  border-radius:16px 16px 4px 16px;padding:11px 14px;background:var(--panel);color:var(--text)}
+.flow-room-question p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.55 var(--font)}
+.agent-flow-page .flow-room .flow-work-thread{width:100%;min-width:0;padding:9px 12px;margin:0;
+  border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.flow-room-activity-toggle{margin-left:auto;min-height:40px}
+.flow-room-progress{margin:0;color:var(--muted);font:13px/1.5 var(--font)}
+.flow-room [hidden]{display:none!important}
+.agent-flow-page .flow-room .flow-results{min-width:0;margin:0;border:1px solid var(--line);background:var(--panel);
+  box-shadow:none;border-radius:15px;padding:clamp(12px,3vw,22px)}
+.flow-room-composer{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-bottom:env(safe-area-inset-bottom,0px)}
+.flow-room .flow-form{margin:0;min-width:0;max-width:none;grid-template-columns:minmax(0,1fr)}
+.flow-room .flow-form>label{color:var(--text);font:600 13px/1.4 var(--font);letter-spacing:0;text-transform:none}
+.agent-flow-page .flow-room .flow-form-row{box-sizing:border-box;width:100%;min-width:0;align-items:flex-end;flex-direction:row;gap:6px;background:var(--panel)}
+.agent-flow-page .flow-room .flow-form-row textarea{min-height:55px;max-height:min(120px,34dvh);
+  flex:1 1 0;min-width:0;resize:none;overflow:auto;padding:8px;width:0;font:16px/1.45 var(--font)}
+.agent-flow-page .flow-room .flow-form-row>button{flex:none;min-width:0;min-height:44px;align-self:flex-end;padding:8px 12px}
+.flow-room-starters{display:flex;flex-wrap:wrap;gap:6px}
+.flow-room-starters button{padding:7px 10px;min-height:40px;background:var(--panel);border:1px solid var(--line);
+  border-radius:8px;color:var(--text);font:13px/1.35 var(--font);text-align:left;cursor:pointer}
+@media(max-width:400px){
+  .flow-room-bar{gap:6px}.flow-room-bar>div:first-child{gap:5px}.flow-room-bar img{display:none}
+  .flow-room-actions{gap:4px}.flow-room-actions>button{padding-inline:7px}
+  .flow-room-welcome{padding-inline:0}
+}
