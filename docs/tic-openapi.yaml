@@ -100,6 +100,45 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /research/answers:
+    post:
+      operationId: startResearchAnswer
+      summary: Queue an evidence-backed answer to a free-form company question
+      description: Poll the returned job at /research/jobs/{jobId}. The optional context job must be complete and belong to the same project and ticker.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9._:-]{8,128}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticker, question]
+              properties:
+                ticker: { type: string, pattern: '^[A-Za-z][A-Za-z0-9.]{0,9}$' }
+                question: { type: string, minLength: 5, maxLength: 500 }
+                context_job_id: { type: string, format: uuid }
+      responses:
+        '202':
+          description: Research question accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StartResearchJobResponse' }
+        '200':
+          description: Existing job for the same idempotent request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StartResearchJobResponse' }
+        '400': { description: Invalid body, question, ticker, or idempotency key }
+        '401': { description: Invalid or missing credentials }
+        '403': { description: Missing research access }
+        '404': { description: Prior context is unavailable }
+        '409': { description: This idempotency key belongs to a different research request }
+        '429': { description: Research job or API request quota exceeded }
+        '503': { description: Research admission temporarily unavailable }
   /research/agentkey:
     post:
       operationId: researchWithAgentKey

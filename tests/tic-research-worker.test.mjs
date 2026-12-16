@@ -20,16 +20,27 @@ const request = (token = "fixture") => new Request("https://tidelight.app/api/cr
   method: "POST", headers: { Authorization: `Bearer ${token}` },
 });
 
-function setup(setting, claims, { snapshot = async ticker => ({ ticker }), complete, fail } = {}) {
+function setup(setting, claims, { snapshot = async ticker => ({ ticker }), complete, fail, v2 = false, prior = null } = {}) {
   process.env.TIC_RESEARCH_CRON_SECRET = "fixture";
   if (setting === undefined) delete process.env.TIC_RESEARCH_CLAIMS_PER_TICK;
   else process.env.TIC_RESEARCH_CLAIMS_PER_TICK = setting;
   const writes = [];
+  const contextFilters = [];
   let claimed = 0;
   globalThis.researchWorker = {
     snapshot,
-    admin: { async rpc(name, args) {
-      if (name === "claim_tic_research_job") {
+    admin: {
+      from(table) {
+        assert.equal(table, "tic_research_jobs");
+        return {
+          select() { return this; },
+          eq(...args) { contextFilters.push(args); return this; },
+          async maybeSingle() { return { data: prior, error: null }; },
+        };
+      },
+      async rpc(name, args) {
+      if (name === "claim_tic_research_job_v2" && !v2) return { error: { code: "PGRST202" } };
+      if (name === "claim_tic_research_job" || name === "claim_tic_research_job_v2") {
         const picked = claims[claimed++];
         if (picked instanceof Error) throw picked;
         return { data: picked ? [picked] : [] };
@@ -40,7 +51,7 @@ function setup(setting, claims, { snapshot = async ticker => ({ ticker }), compl
       assert.fail(name);
     } },
   };
-  return { writes, claimCount: () => claimed };
+  return { writes, contextFilters, claimCount: () => claimed };
 }
 
 test("worker rejects unauthorized requests before claiming; single claim remains the default", async () => {
@@ -89,4 +100,25 @@ test("opt-in reports an unsuccessful claim, cancellation, lease loss and an idle
   response = await POST(request());
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { claimed: 0, completed: 0, failures: 0 });
+});
+
+test("custom queued questions carry only project-scoped completed context to the engine", async () => {
+  const custom = { ...job("next"), question: "Does it name those customers?", project_id: "project-a", context_job_id: "previous" };
+  let calls = 0;
+  const queue = setup(undefined, [custom], {
+    v2: true,
+    prior: { question: "What changed at NVDA after earnings?", result: { answer: { sections: [{ ticker: "NVDA", text: "Company context" }, { ticker: "AAPL", text: "Unrelated context" }] } } },
+    async snapshot(ticker, request) {
+      calls++;
+      assert.equal(ticker, "NVDA");
+      assert.deepEqual(request, { question: custom.question, priorContext: { question: "What changed at NVDA after earnings?", answer: ["Company context"] } });
+      return { ticker, answer: { status: "partial", sections: [] } };
+    },
+  });
+  assert.equal((await POST(request())).status, 200);
+  assert.equal(calls, 1);
+  assert.deepEqual(queue.contextFilters, [["id","previous"],["project_id","project-a"],["ticker","NVDA"],["status","complete"]]);
+  const missing = setup(undefined, [custom], { v2: true, async snapshot() { assert.fail("context must never be fetched from another project"); } });
+  assert.equal((await POST(request())).status, 503);
+  assert.equal(missing.writes[0][1].p_error_code, "research_context_unavailable");
 });

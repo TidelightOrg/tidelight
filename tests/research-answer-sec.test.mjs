@@ -57,3 +57,13 @@ test("uses only fixed SEC destinations, forbids redirects and rejects oversized 
     assert.equal(await getResearchFilingEvidence(cik,date,question),null);
   } finally { globalThis.fetch = original; }
 });
+
+test("prioritizes dated direct-customer revenue over receivables and normalizes printed percentages", () => {
+  const credit = "Customer A accounted for 28% of accounts receivable. ";
+  const report = "For the third quarter of fiscal year 2027, three direct customers represented 14 % , 11 % and 11 % of total revenue.";
+  const filler = "<p>General disclosures about the company's administrative policies.</p>".repeat(50);
+  const value = summarizeFilingExcerpt(`<p>${credit.repeat(5)}</p>${filler}<p>${report}</p>`);
+  assert.ok(value.indexOf("14%") >= 0);
+  assert.match(value, /14%\s+, 11% and 11% of total revenue/);
+  assert.ok(value.indexOf("14%") < value.indexOf("28%") || !value.includes("28%"));
+});

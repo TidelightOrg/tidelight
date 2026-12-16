@@ -7,6 +7,7 @@ type ResearchFact = {
   filedAt: string;
   form: string;
   sourceUrl: string;
+  fiscalPeriod?: string;
 };
 
 const day = 86_400_000;
@@ -24,10 +25,36 @@ function isEdgarCompanyFacts(url: string) {
   return /^https:\/\/data\.sec\.gov\/api\/xbrl\/companyfacts\/CIK\d{10}\.json$/.test(url);
 }
 
-export function filingAnswer(question: string, facts: readonly ResearchFact[], asOf = Date.now()): { text: string; sourceUrls: string[] } | null {
-  if (!Number.isFinite(asOf) || !/\b(?:latest|last|recent|most recent)\b/i.test(question) ||
+type OfficialExcerpt = { title: string; url: string; publishedAt: string | null; snippet: string };
+
+function directCustomerConcentration(source: OfficialExcerpt | null | undefined, fact: ResearchFact, asOf: number) {
+  if (!source || source.title !== `SEC 10-Q for the period ended ${fact.periodEnd}` || !source.publishedAt) return null;
+  const accepted = Date.parse(source.publishedAt);
+  const cik = Number(fact.sourceUrl.match(/CIK(\d{10})\.json$/)?.[1]);
+  const url = source.url.match(/^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/(\d+)\/\d{18}\/([A-Za-z0-9][A-Za-z0-9._-]{0,115}\.html?)$/);
+  if (!cik || !url || Number(url[1]) !== cik || url[2].includes("..") || !Number.isFinite(accepted) ||
+      accepted > asOf || accepted < utcDate(fact.periodEnd)) return null;
+
+  const date = dateLabel.format(utcDate(fact.periodEnd));
+  const fiscalPeriod = fact.fiscalPeriod?.match(/^Q([1-4])\s+FY\s*(20\d{2})$/i);
+  const fiscal = fiscalPeriod ? `${["first", "second", "third", "fourth"][Number(fiscalPeriod[1]) - 1]} quarter of fiscal year ${fiscalPeriod[2]}` : null;
+  const prefix = [`(?:the )?(?:three months|quarter) ended ${date}`, ...(fiscal ? [`(?:the )?${fiscal}`] : [])].join("|");
+  const pattern = new RegExp(`\\b(?:${prefix})[,]?\\s+(one|two|three|four|five) direct customers?\\s+(?:represented|accounted for)\\s+([0-9.%,\\s]+(?:(?:and\\s+)\\d+(?:\\.\\d+)?%)?)\\s+of\\s+(?:our\\s+)?(?:total\\s+)?revenue\\b`, "i");
+  const match = pattern.exec(source.snippet.slice(0, 2400));
+  if (!match) return null;
+  const counts: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+  const count = counts[match[1].toLowerCase()];
+  const values = [...match[2].matchAll(/(\d+(?:\.\d+)?)%/g)].map(entry => Number(entry[1]));
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (values.length !== count || values.some(value => value <= 0 || value > 100) || total > 100) return null;
+  return { count, total, values, url: source.url };
+}
+
+export function filingAnswer(question: string, facts: readonly ResearchFact[], asOf = Date.now(), sources: readonly OfficialExcerpt[] = []): { text: string; sourceUrls: string[] } | null {
+  const identity = /\b(?:name|identify|who|identities)\b/i.test(question) && /\b(?:those|these|direct|major|largest) customers?\b/i.test(question);
+  if (!Number.isFinite(asOf) || identity && /\b(?:20\d{2}|Q[1-4]|annual|last year|prior year|historical)\b/i.test(question) || !identity && (!/\b(?:latest|last|recent|most recent)\b/i.test(question) ||
       !/\b(?:earnings|quarterly results)\b/i.test(question) ||
-      /\b(?:20\d{2}|Q[1-4]|annual|fiscal year|10-K|year[- ]over[- ]year|stock price|share price|price reaction|market reaction|EPS|guidance only)\b/i.test(question)) return null;
+      /\b(?:20\d{2}|Q[1-4]|annual|fiscal year|10-K|year[- ]over[- ]year|stock price|share price|price reaction|market reaction|EPS|guidance only)\b/i.test(question))) return null;
   const revenue = facts.filter(fact =>
     /^(?:10-Q|10-K)$/.test(fact.form) && fact.id === `${fact.form}:${fact.periodEnd}:revenue`
     && fact.unit === "USD" && Number.isFinite(fact.value) && fact.value > 0
@@ -37,6 +64,13 @@ export function filingAnswer(question: string, facts: readonly ResearchFact[], a
   const latest = revenue[0];
   if (!latest || latest.form !== "10-Q" || asOf - utcDate(latest.periodEnd) > 125 * day) return null;
 
+  const concentration = sources.slice(0, 8).map(source => directCustomerConcentration(source, latest, asOf)).find(value => value !== null);
+  if (identity) {
+    if (!concentration) return null;
+    const shares = concentration.values.map(value => percent.format(value / 100)).join(", ");
+    return { text: `The disclosure gives the direct-customer shares of revenue (${shares}), but does not name them in that passage. I couldn’t verify their identities from the evidence here.`, sourceUrls: [concentration.url] };
+  }
+
   const line = `The most recent quarter I could verify ended ${dateLabel.format(utcDate(latest.periodEnd))}. The company reported ${money.format(latest.value)} in revenue.`;
   const prior = revenue.find(item => item.periodEnd < latest.periodEnd && item.form === "10-Q" && item.sourceUrl === latest.sourceUrl);
   const daysBetween = prior ? (utcDate(latest.periodEnd) - utcDate(prior.periodEnd)) / day : NaN;
@@ -44,6 +78,11 @@ export function filingAnswer(question: string, facts: readonly ResearchFact[], a
   const comparison = prior && daysBetween >= 75 && daysBetween <= 108 && Number.isFinite(delta)
     ? Math.abs(delta) < 0.0005 ? " Revenue was roughly flat from the prior quarter." : ` That was ${percent.format(Math.abs(delta))} ${delta > 0 ? "higher" : "lower"} than the prior quarter.`
     : "";
+  if (concentration && /\brisks?\b/i.test(question)) {
+    const buyers = concentration.count === 1 ? "One direct customer" : `${concentration.count} direct customers`;
+    const risk = `${buyers} accounted for about ${percent.format(concentration.total / 100)} of reported sales. If a large customer cuts orders, growth could slow. I couldn’t verify what drove the overall result or how the share price reacted from this evidence alone.`;
+    return { text: line + comparison + " " + risk, sourceUrls: [latest.sourceUrl, concentration.url] };
+  }
   const limitation = "I couldn’t verify what drove the result, how the share price reacted, or which risks could change the outlook from these figures alone.";
   return { text: line + comparison + " " + limitation, sourceUrls: [latest.sourceUrl] };
 }

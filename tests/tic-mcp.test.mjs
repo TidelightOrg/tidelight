@@ -5,9 +5,9 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createTidelightMcpServer, isTicMcpCredentialActive } from "../public/components/mcp/server/src/index.ts";
 
-async function clientFor(scopes, invoke) {
+async function clientFor(scopes, invoke, options) {
   const fetch = async (input, init) => {
-    const server = createTidelightMcpServer(scopes, invoke);
+    const server = createTidelightMcpServer(scopes, invoke, options);
     const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
     await server.connect(transport);
     return transport.handleRequest(new Request(input, init));
@@ -77,5 +77,22 @@ test("research scope exposes durable start, status, and cancellation tools over 
   assert.deepEqual(status.structuredContent.result.answer, { status: "partial", sections: [{ ticker: "NVDA", text: "Revenue increased last quarter.", sourceUrls: ["https://www.sec.gov/example"] }], limitation: "Customer names were not established." });
     const cancel = await client.callTool({ name: "tidelight_cancel_research_job", arguments: { job_id: jobId } });
     assert.equal(cancel.structuredContent.status, "cancelled");
+  } finally { await client.close(); }
+});
+
+test("free-form answer admission is visible only when explicitly enabled in research scope", async () => {
+  const jobId = "10000000-0000-4000-8000-000000000001";
+  const calls = [];
+  const client = await clientFor(new Set(["research:run"]), async operation => {
+    calls.push(operation);
+    return Response.json({ job_id: jobId, status: "queued" });
+  }, { answersEnabled: true });
+  try {
+    const tools = await client.listTools();
+    const tool = tools.tools.find(item => item.name === "tidelight_submit_research_answer");
+    assert.equal(tool?.annotations?.readOnlyHint, false);
+    const result = await client.callTool({ name: "tidelight_submit_research_answer", arguments: { ticker: "NVDA", question: "What changed?", context_job_id: jobId, idempotency_key: "stable-key-1" } });
+    assert.equal(result.structuredContent.job_id, jobId);
+    assert.deepEqual(calls, [{ operation: "research.answer", ticker: "NVDA", question: "What changed?", idempotencyKey: "stable-key-1", contextJobId: jobId }]);
   } finally { await client.close(); }
 });

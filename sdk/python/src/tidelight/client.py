@@ -301,6 +301,21 @@ class Client:
             raise ValueError("idempotency_key must be 8 to 128 valid characters.")
         return self._job_request("/research/jobs", "POST", {"ticker": ticker}, idempotency_key)
 
+    def submit_research_answer(self, ticker: str, question: str, idempotency_key: str, *, context_job_id: str | None = None) -> dict[str, Any]:
+        if not isinstance(ticker, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9.]{0,9}", ticker):
+            raise ValueError("ticker must be a supported stock symbol.")
+        if not isinstance(idempotency_key, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{8,128}", idempotency_key):
+            raise ValueError("idempotency_key must be 8 to 128 valid characters.")
+        normalized = " ".join(question.split()) if isinstance(question, str) else ""
+        if not 5 <= len(normalized) <= 500:
+            raise ValueError("question must be 5 to 500 characters.")
+        if context_job_id is not None and (not isinstance(context_job_id, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", context_job_id, re.I)):
+            raise ValueError("Invalid context research job ID.")
+        body = {"ticker": ticker, "question": normalized}
+        if context_job_id is not None:
+            body["context_job_id"] = context_job_id
+        return self._job_request("/research/answers", "POST", body, idempotency_key)
+
     def research_with_agentkey(self, query: str, *, ticker: str | None = None) -> dict[str, Any]:
         if not isinstance(query, str) or not 5 <= len(query.strip()) <= 500:
             raise ValueError("query must be 5 to 500 characters.")

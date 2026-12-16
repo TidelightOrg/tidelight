@@ -11,6 +11,7 @@ Usage:
   tidelight auth login | status | logout
   tidelight market instruments [--ticker SYMBOL] [--limit 1..100] [--cursor CURSOR] [--json]
   tidelight research start SYMBOL [--idempotency-key KEY] [--wait] [--interval-ms N] [--timeout-ms N] [--json]
+  tidelight research answer SYMBOL "QUESTION" [--context-job ID] [--idempotency-key KEY] [--wait] [--interval-ms N] [--timeout-ms N] [--json]
   tidelight research agentkey QUERY [--ticker SYMBOL] [--json]
   tidelight research get JOB_ID [--json]
   tidelight research wait JOB_ID [--interval-ms N] [--timeout-ms N] [--json]
@@ -26,7 +27,7 @@ Credentials are read from TIDELIGHT_API_KEY or an OS keychain entry. API keys ar
 
 type JsonValue = Record<string, unknown>;
 type Client = Pick<TidelightClient,
-  "listTokenizedEquities" | "startCompanyResearch" | "getResearchJob" | "waitForResearchJob" | "cancelResearchJob" |
+  "listTokenizedEquities" | "startCompanyResearch" | "submitResearchAnswer" | "getResearchJob" | "waitForResearchJob" | "cancelResearchJob" |
   "researchWithAgentKey" | "listWebhooks" | "createWebhook" | "updateWebhook" | "disableWebhook" | "listWebhookDeliveries">;
 type CliDependencies = {
   stdout: { write(value: string): unknown };
@@ -150,14 +151,20 @@ async function runAuthenticated(tokens: string[], deps: CliDependencies): Promis
     print(result, deps, flags.json === true);
     return;
   }
-  if (area === "research" && action === "start") {
-    const { positionals, flags } = options(rest, ["json", "wait"]); knownFlags(flags, ["idempotency-key", "interval-ms", "timeout-ms", "json", "wait"]);
+  if (area === "research" && (action === "start" || action === "answer")) {
+    const { positionals, flags } = options(rest, ["json", "wait"]); knownFlags(flags, ["idempotency-key", "interval-ms", "timeout-ms", "json", "wait", ...(action === "answer" ? ["context-job"] : [])]);
     const [ticker] = positionals;
-    if (!ticker || positionals.length !== 1) throw new Error("research start requires exactly one ticker symbol.");
+    const question = positionals.slice(1).join(" ").trim();
+    if (action === "start" && (!ticker || positionals.length !== 1)) throw new Error("research start requires exactly one ticker symbol.");
+    if (action === "answer" && (!ticker || Array.from(question).length < 5 || Array.from(question).length > 500)) throw new Error("research answer requires a ticker and a question of 5 to 500 characters.");
+    if (flags["context-job"] !== undefined && typeof flags["context-job"] !== "string") throw new Error("--context-job requires a previous research job ID.");
     const intervalMs = flags.wait === true ? integerFlag(flags, "interval-ms", 2000, 250, 30000) : 2000;
     const timeoutMs = flags.wait === true ? integerFlag(flags, "timeout-ms", 120000, intervalMs, 600000) : 120000;
     const client = deps.createClient(await keyFrom(deps));
-    const started = await client.startCompanyResearch(ticker, typeof flags["idempotency-key"] === "string" ? flags["idempotency-key"] : randomUUID(), { signal: deps.signal });
+    const idempotencyKey = typeof flags["idempotency-key"] === "string" ? flags["idempotency-key"] : randomUUID();
+    const started = action === "answer"
+      ? await client.submitResearchAnswer(ticker, question, idempotencyKey, { signal: deps.signal, ...(typeof flags["context-job"] === "string" ? { contextJobId: flags["context-job"] } : {}) })
+      : await client.startCompanyResearch(ticker, idempotencyKey, { signal: deps.signal });
     if (flags.wait !== true) { print(started, deps, flags.json === true); return; }
     if (flags.json !== true) deps.stdout.write(`Research job ${started.job_id} ${started.status}; waiting for a terminal result…\n`);
     let result: unknown;

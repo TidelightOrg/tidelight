@@ -5,6 +5,7 @@ export const TIC_MCP_SERVER = { name: "tidelight-intelligence-cloud", version: "
 export type TicMcpOperation =
   | { operation: "market.list"; limit: number; underlyingTicker?: string }
   | { operation: "research.start"; ticker: string; idempotencyKey: string }
+  | { operation: "research.answer"; ticker: string; question: string; idempotencyKey: string; contextJobId?: string }
   | { operation: "research.agentkey"; query: string; ticker?: string }
   | { operation: "research.get"; jobId: string }
   | { operation: "research.cancel"; jobId: string }
@@ -36,7 +37,7 @@ async function asToolResult(response: Response, select?: (data: Record<string, u
 const tickerSchema = z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9.]{0,9}$/).describe("Supported US stock ticker, for example NVDA.");
 const jobIdSchema = z.string().uuid().describe("Research job ID returned when the job was started.");
 
-export function createTidelightMcpServer(scopes: ReadonlySet<string>, invoke: TicMcpInvoker) {
+export function createTidelightMcpServer(scopes: ReadonlySet<string>, invoke: TicMcpInvoker, options: { answersEnabled?: boolean } = {}) {
   const server = new McpServer(TIC_MCP_SERVER, { capabilities: { tools: {} } });
 
   if (scopes.has("market:read")) {
@@ -77,6 +78,21 @@ export function createTidelightMcpServer(scopes: ReadonlySet<string>, invoke: Ti
       },
     }, async ({ ticker, idempotency_key }) => asToolResult(await invoke({
       operation: "research.start", ticker, idempotencyKey: idempotency_key ?? crypto.randomUUID(),
+    })));
+
+    if (options.answersEnabled) server.registerTool("tidelight_submit_research_answer", {
+      title: "Ask a company research question",
+      description: "Queue a source-linked answer for a supported stock, then poll tidelight_get_research_job. An optional previous job must be complete and match this project and stock. This consumes research quota and never places a trade.",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      inputSchema: {
+        ticker: tickerSchema,
+        question: z.string().trim().min(5).max(500),
+        context_job_id: jobIdSchema.optional(),
+        idempotency_key: z.string().regex(/^[A-Za-z0-9._:-]{8,128}$/),
+      },
+    }, async ({ ticker, question, context_job_id, idempotency_key }) => asToolResult(await invoke({
+      operation: "research.answer", ticker, question, idempotencyKey: idempotency_key,
+      ...(context_job_id ? { contextJobId: context_job_id } : {}),
     })));
 
     server.registerTool("tidelight_research_with_agentkey", {

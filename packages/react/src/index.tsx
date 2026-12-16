@@ -1,7 +1,10 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { InstrumentPage, ResearchJob, TidelightClient, TokenizedEquityInstrument } from "@tidelight/sdk";
 
-export type TidelightReactClient = Pick<TidelightClient, "listTokenizedEquities" | "startCompanyResearch" | "getResearchJob" | "cancelResearchJob">;
+export type TidelightReactClient = Pick<TidelightClient, "listTokenizedEquities" | "startCompanyResearch" | "getResearchJob" | "cancelResearchJob"> & {
+  submitResearchAnswer?: (ticker: string, question: string, idempotencyKey: string, options?: { contextJobId?: string; signal?: AbortSignal }) =>
+    Promise<{ job_id: string; status: string; duplicate: boolean; request_id: string }>;
+};
 export type TokenizedEquityQuery = { limit?: number; cursor?: string; underlyingTicker?: string };
 export type AsyncValue<T> = { data: T | null; isLoading: boolean; error: Error | null; refresh: () => void };
 type AsyncResult<T> = { key: string; data: T | null; error: Error | null };
@@ -93,6 +96,28 @@ export function useStartCompanyResearch() {
     finally { setIsLoading(false); }
   }, [client, job]);
   return { job, isLoading, error, start, cancel };
+}
+
+export function useSubmitResearchAnswer() {
+  const client = useTidelightClient();
+  const [job, setJob] = useState<{ job_id: string; status: string; duplicate: boolean; request_id: string } | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const submit = useCallback(async (ticker: string, question: string, options: { idempotencyKey?: string; contextJobId?: string; signal?: AbortSignal } = {}) => {
+    setIsLoading(true); setError(null);
+    try {
+      if (!client.submitResearchAnswer) throw new Error("This client does not support submitting research questions.");
+      const { idempotencyKey = globalThis.crypto.randomUUID(), ...request } = options;
+      const result = await client.submitResearchAnswer(ticker, question, idempotencyKey, request);
+      setJob(result);
+      return result;
+    } catch (value) {
+      const failure = asError(value);
+      setError(failure);
+      throw failure;
+    } finally { setIsLoading(false); }
+  }, [client]);
+  return { job, isLoading, error, submit };
 }
 
 export function TokenizedEquityGrid({ instruments, isLoading = false, error, onRetry }: {
