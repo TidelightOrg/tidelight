@@ -714,7 +714,6 @@
   font-size: 16px;
 }
 
-/* Research Room is a conversation, with real checkpoints kept out of the reading path. */
 .agent-flow-page .flow-room{
   width:min(100%,880px);min-width:0;margin-inline:auto;display:grid;align-content:start;
   gap:16px;padding:clamp(12px,2.7vw,28px);box-sizing:border-box;border:1px solid var(--line);
