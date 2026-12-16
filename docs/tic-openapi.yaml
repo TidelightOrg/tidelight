@@ -377,6 +377,26 @@ components:
         completed_at: { type: [string, 'null'], format: date-time }
         retry_at: { type: [string, 'null'], format: date-time }
         request_id: { type: string, format: uuid }
+    ResearchAnswer:
+      type: object
+      required: [status, sections]
+      properties:
+        status:
+          type: string
+          enum: [answered, partial, unavailable]
+          description: Whether research answered the question, confirmed only part of it, or could not provide a supported answer.
+        sections:
+          type: array
+          items:
+            type: object
+            required: [ticker, text, sourceUrls]
+            properties:
+              ticker: { type: string }
+              text: { type: string }
+              sourceUrls:
+                type: array
+                items: { type: string, format: uri }
+        limitation: { type: string, description: The part the available evidence could not establish. }
     CompanySnapshot:
       type: object
       required: [type, ticker, generated_at, market, evidence, limitations]
@@ -384,6 +404,7 @@ components:
         type: { type: string, const: company_snapshot }
         ticker: { type: string }
         generated_at: { type: string, format: date-time }
+        answer: { $ref: '#/components/schemas/ResearchAnswer' }
         market:
           type: object
           required: [tokenized_equity_spot, stock_perpetual]

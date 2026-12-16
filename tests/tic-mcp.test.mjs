@@ -57,7 +57,7 @@ test("research scope exposes durable start, status, and cancellation tools over 
   const client = await clientFor(new Set(["research:run"]), async operation => {
     operations.push(operation);
     if (operation.operation === "research.start") return Response.json({ job_id: "d475bd46-5035-4ae5-9f19-e2959a4f0734", status: "queued", duplicate: false, request_id: "start-request" }, { status: 202 });
-    if (operation.operation === "research.get") return Response.json({ job_id: operation.jobId, ticker: "NVDA", status: "complete", result: { type: "company_snapshot" }, error: null, request_id: "status-request" });
+    if (operation.operation === "research.get") return Response.json({ job_id: operation.jobId, ticker: "NVDA", status: "complete", result: { type: "company_snapshot", answer: { status: "partial", sections: [{ ticker: "NVDA", text: "Revenue increased last quarter.", sourceUrls: ["https://www.sec.gov/example"] }], limitation: "Customer names were not established." } }, error: null, request_id: "status-request" });
     if (operation.operation === "capsule.public.get") return Response.json({ integrity: "valid", integrityHash: "a".repeat(64) });
     return Response.json({ job_id: operation.jobId, status: "cancelled", request_id: "cancel-request" }, { status: 202 });
   });
@@ -74,6 +74,7 @@ test("research scope exposes durable start, status, and cancellation tools over 
     const status = await client.callTool({ name: "tidelight_get_research_job", arguments: { job_id: jobId } });
     assert.equal(status.isError, undefined);
     assert.equal(status.structuredContent.result.type, "company_snapshot");
+  assert.deepEqual(status.structuredContent.result.answer, { status: "partial", sections: [{ ticker: "NVDA", text: "Revenue increased last quarter.", sourceUrls: ["https://www.sec.gov/example"] }], limitation: "Customer names were not established." });
     const cancel = await client.callTool({ name: "tidelight_cancel_research_job", arguments: { job_id: jobId } });
     assert.equal(cancel.structuredContent.status, "cancelled");
   } finally { await client.close(); }

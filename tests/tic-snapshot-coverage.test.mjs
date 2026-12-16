@@ -6,9 +6,14 @@ import YAML from "yaml";
 
 const mockedModules = {
   "server-only": "",
-  "@/lib/bitget-market": "export const STOCK_PERP_UNIVERSE = ['NVDAUSDT']; export function getBitgetMarketUniverse() {} export function getBitgetStockPerp() {}",
+  "@/lib/bitget-market": "export const STOCK_PERP_UNIVERSE = ['NVDAUSDT']; export function getBitgetMarketUniverse() {} export function getBitgetStockPerp() {} export function getIssuerName(ticker) { return ticker; }",
   "@/lib/agent-flow-sources": "export function gatherIssuerEvidenceWithCoverage() {}",
   "@/lib/agentkey-flow-sources": "export function agentKeyIssuerEvidence() {}",
+  "@/lib/research-answer": "export const makeResearchAnswer = (...args) => globalThis.snapshotMocks.answer(...args);",
+  "@/lib/research-answer-server": "export const synthesizeResearch = (...args) => globalThis.snapshotMocks.synthesize(...args);",
+  "@/lib/research-answer-filing": "export const filingAnswer = (...args) => globalThis.snapshotMocks.filingAnswer(...args);",
+  "@/lib/research-answer-sec": "export const getResearchFilingEvidence = (...args) => globalThis.snapshotMocks.filingEvidence(...args);",
+  "@/lib/sec-fundamentals": "export const getSecCompanyResearch = (...args) => globalThis.snapshotMocks.sec(...args);",
   "@/lib/instrument-identity": "export function canonicalKindForMarketAsset() {}",
 };
 const hooks = registerHooks({ resolve(specifier, context, nextResolve) {

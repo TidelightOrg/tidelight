@@ -6782,5 +6782,16 @@
   "Model synthesis": "模型综合分析",
   "Source only": "仅基于来源",
   "step": "步",
-  "steps": "步"
+  "steps": "步",
+  "Answer ready": "回答已就绪",
+  "Partial answer": "部分回答",
+  "No answer verified": "暂未核实出答案",
+  "View research": "查看研究",
+  "Sources in the answer": "回答引用的来源",
+  "Ask a follow-up": "追问",
+  "Try the question again": "重试该问题",
+  "Following up on": "正在追问",
+  "Clear context": "清除上下文",
+  "I couldn’t verify enough to answer your question. You can see what I found or try again.": "证据不足，暂时不能回答。你可以查看找到的资料，或重试。",
+  "I could verify part of your question, but not all of it.": "我核实了部分问题，其余部分尚无法确认。"
 }

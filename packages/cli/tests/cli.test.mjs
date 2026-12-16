@@ -138,3 +138,16 @@ test("bad credentials and unknown options fail before a request", async () => {
   assert.equal(await runCli(["market", "instruments", "--unknown", "value"], h.deps), 2);
   assert.equal(h.calls.some(item => item[0] === "market"), false);
 });
+
+test("research answer leads in text mode and retains full evidence in JSON mode", async () => {
+  const jobId = "00000000-0000-4000-8000-000000000001";
+  const answer = { status: "partial", sections: [{ ticker: "NVDA", text: "Revenue increased last quarter.", sourceUrls: ["https://www.sec.gov/example"] }], limitation: "Customer names were not established." };
+  const h = harness({ createClient: () => ({ getResearchJob: async () => ({ job_id: jobId, status: "complete", result: { answer, evidence: { items: [] } } }) }) });
+  h.state.key = apiKey;
+  await runCli(["research", "get", jobId], h.deps);
+  assert.match(h.out.join(""), /^Revenue increased last quarter\./);
+  assert.match(h.out.join(""), /Customer names were not established/);
+  h.out.length = 0;
+  await runCli(["research", "get", jobId, "--json"], h.deps);
+  assert.deepEqual(JSON.parse(h.out.join("")).result, { answer, evidence: { items: [] } });
+});

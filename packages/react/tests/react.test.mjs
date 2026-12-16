@@ -46,11 +46,12 @@ test("research job polling is opt-in and stops after a terminal result", async (
   let reads = 0, value;
   const client = { getResearchJob: async (_id, options) => {
     reads++; assert.ok(options.signal instanceof AbortSignal);
-    return { job_id: "job", ticker: "NVDA", status: reads === 1 ? "running" : "complete", attempts: 1, max_attempts: 3, result: null, error: null, created_at: "now", started_at: null, completed_at: null, retry_at: null, request_id: "r" };
+    return { job_id: "job", ticker: "NVDA", status: reads === 1 ? "running" : "complete", attempts: 1, max_attempts: 3, result: reads === 1 ? null : { answer: { status: "partial", sections: [{ ticker: "NVDA", text: "Revenue increased last quarter.", sourceUrls: ["https://www.sec.gov/example"] }], limitation: "Customer names were not established." } }, error: null, created_at: "now", started_at: null, completed_at: null, retry_at: null, request_id: "r" };
   } };
   function Probe() { value = useResearchJob("job", { pollIntervalMs: 5 }); return React.createElement("output", null, value.data?.status ?? "loading"); }
   render(React.createElement(TidelightProvider, { client }, React.createElement(Probe)));
   await waitFor(() => assert.equal(value.data?.status, "complete"));
+  assert.equal(value.data.result.answer.sections[0].text, "Revenue increased last quarter.");
   assert.equal(reads, 2);
   cleanup();
 });

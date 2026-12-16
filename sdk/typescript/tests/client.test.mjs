@@ -24,7 +24,7 @@ test("starts, polls, and cancels an asynchronous research job", async () => {
     const method = init?.method ?? "GET";
     const body = method === "POST" ? { job_id: jobId, status: "queued", duplicate: false, request_id: "r1" }
       : method === "DELETE" ? { job_id: jobId, status: "cancelled", request_id: "r3" }
-        : { job_id: jobId, ticker: "NVDA", status: "complete", attempts: 1, max_attempts: 3, result: { type: "company_snapshot" }, error: null, created_at: "2026-01-01T00:00:00Z", started_at: null, completed_at: "2026-01-01T00:01:00Z", retry_at: null, request_id: "r2" };
+        : { job_id: jobId, ticker: "NVDA", status: "complete", attempts: 1, max_attempts: 3, result: { type: "company_snapshot", answer: { status: "partial", sections: [{ ticker: "NVDA", text: "Revenue increased last quarter.", sourceUrls: ["https://www.sec.gov/example"] }], limitation: "Customer names were not established." } }, error: null, created_at: "2026-01-01T00:00:00Z", started_at: null, completed_at: "2026-01-01T00:01:00Z", retry_at: null, request_id: "r2" };
     return Response.json(body, { status: method === "POST" ? 202 : method === "DELETE" ? 202 : 200 });
   } });
   const accepted = await client.startCompanyResearch("NVDA", "job-key-0001");
@@ -33,6 +33,7 @@ test("starts, polls, and cancels an asynchronous research job", async () => {
   const result = await client.waitForResearchJob(jobId, { intervalMs: 250, timeoutMs: 1000 });
   assert.equal(result.status, "complete");
   assert.equal(result.result.type, "company_snapshot");
+  assert.deepEqual(result.result.answer, { status: "partial", sections: [{ ticker: "NVDA", text: "Revenue increased last quarter.", sourceUrls: ["https://www.sec.gov/example"] }], limitation: "Customer names were not established." });
   assert.equal((await client.cancelResearchJob(jobId)).status, "cancelled");
 });
 
