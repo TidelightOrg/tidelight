@@ -11,7 +11,7 @@ export type EarningsRelease = ReportingPeriod & {
 
 const day = 86_400_000;
 const dateLabel = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 });
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const ordinals = ["first", "second", "third", "fourth"];
 const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const longDate = "(" + months.join("|") + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})";
