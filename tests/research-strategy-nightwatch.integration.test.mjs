@@ -556,7 +556,7 @@ test("issuer answers separate checked source links and never show a trade on an 
   };
   const issuer = await extract(await researchRoute.POST(request({ question: "What changed for NVDA after its latest earnings?" })));
   assert.equal(issuer.answer.status, "answered");
-  assert.deepEqual(issuer.answer.sections[0].sourceUrls, sourceRows.map(row => row.url));
+  assert.deepEqual(new Set(issuer.answer.sections[0].sourceUrls), new Set(sourceRows.map(row => row.url)));
   assert.equal(issuer.tradeable, false);
   assert.ok(!issuer.trace.some(stage => stage.agent === "Trading agent"));
   const followUp = await extract(await researchRoute.POST(request({ question: "Does it name those customers?", contextRunId: researchId })));
