@@ -566,3 +566,30 @@ test("issuer answers separate checked source links and never show a trade on an 
   assert.equal(macro.answer.sections[0].ticker, "MACRO");
   assert.equal(JSON.parse(globalThis.flowTest.lastUserPrompt).priorContext, null);
 });
+
+test("the model-off Research Room carries the earnings-day cutoff and published SEC answer into its stream", async t => {
+  const asOf = "2026-11-17T21:25:00.000Z";
+  const publishedAt = "2026-11-17T21:20:51.000Z";
+  const url = "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000088/exhibit.htm";
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  globalThis.flowTest.modelOff = true;
+  globalThis.flowTest.earningsEvidence = {
+    latestNoticeAt: publishedAt,
+    sources: [{ title: "Synthetic earnings release for cutoff test", publisher: "SEC EDGAR", url, publishedAt, snippet: "Synthetic earnings-day source.", via: "Official source" }],
+    release: { periodEnd: "2026-10-25", fiscal: null, publishedAt, url, revenue: { value: 11e9, qoq: { direction: "up", value: 12 }, yoy: { direction: "up", value: 20 } } },
+  };
+  t.after(() => { globalThis.flowTest.modelOff = false; delete globalThis.flowTest.earningsEvidence; });
+  const previous = globalThis.flowTest.aiCalls;
+  const question = "What changed for NVDA after its latest earnings, and which risks could alter the view?";
+  const response = await researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question }),
+  }));
+  const result = (await response.text()).split("\n\n").filter(Boolean).map(frame => JSON.parse(frame.split("\ndata: ")[1])).findLast(frame => frame.researchRunId);
+  assert.equal(result.answer.status, "partial");
+  assert.match(result.answer.sections[0].text, /\$11B.*12%.*previous quarter.*20%.*year earlier/);
+  assert.deepEqual(result.answer.sections[0].sourceUrls, [url]);
+  assert.equal(result.assets[0].sources.find(source => source.url === url).publishedAt, publishedAt);
+  assert.equal(globalThis.flowTest.earningsEvidenceCalls.at(-1)[1], asOf);
+  assert.equal(globalThis.flowTest.aiCalls, previous);
+  assert.equal(result.tradeable, false);
+});

@@ -1,3 +1,4 @@
+import { renderEarningsRelease, type EarningsRelease } from "./research-earnings-release.ts";
 type ResearchFact = {
   id: string;
   label: string;
@@ -50,7 +51,7 @@ function directCustomerConcentration(source: OfficialExcerpt | null | undefined,
   return { count, total, values, url: source.url };
 }
 
-export function filingAnswer(question: string, facts: readonly ResearchFact[], asOf = Date.now(), sources: readonly OfficialExcerpt[] = []): { text: string; sourceUrls: string[] } | null {
+export function filingAnswer(question: string, facts: readonly ResearchFact[], asOf = Date.now(), sources: readonly OfficialExcerpt[] = [], earnings?: { release: EarningsRelease | null; latestNoticeAt: string | null }): { text: string; sourceUrls: string[] } | null {
   const identity = /\b(?:name|identify|who|identities)\b/i.test(question) && /\b(?:those|these|direct|major|largest) customers?\b/i.test(question);
   if (!Number.isFinite(asOf) || identity && /\b(?:20\d{2}|Q[1-4]|annual|last year|prior year|historical)\b/i.test(question) || !identity && (!/\b(?:latest|last|recent|most recent)\b/i.test(question) ||
       !/\b(?:earnings|quarterly results)\b/i.test(question) ||
@@ -62,6 +63,17 @@ export function filingAnswer(question: string, facts: readonly ResearchFact[], a
     && utcDate(fact.filedAt) < Math.floor(asOf / day) * day
   ).sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || b.filedAt.localeCompare(a.filedAt));
   const latest = revenue[0];
+  const release = earnings?.release;
+  const noticeTime = Date.parse(earnings?.latestNoticeAt ?? "");
+  const dossier = Date.parse(release?.publishedAt ?? "");
+  if (release && Number.isFinite(dossier) && dossier <= asOf && dossier >= utcDate(release.periodEnd) &&
+      (!latest || latest.periodEnd <= release.periodEnd)) {
+    const answer = renderEarningsRelease(release, identity, /\brisks?\b/i.test(question), new Set(sources.map(source => source.url)));
+    if (answer) return answer;
+    if (!latest || latest.periodEnd !== release.periodEnd) return null;
+  }
+  if (!release && earnings?.latestNoticeAt && Number.isFinite(noticeTime) && noticeTime <= asOf &&
+      (!latest || utcDate(latest.filedAt) < Math.floor(noticeTime / day) * day)) return null;
   if (!latest || latest.form !== "10-Q" || asOf - utcDate(latest.periodEnd) > 125 * day) return null;
 
   const concentration = sources.slice(0, 8).map(source => directCustomerConcentration(source, latest, asOf)).find(value => value !== null);

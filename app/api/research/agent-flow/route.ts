@@ -6,7 +6,7 @@ import { configuredAiProviders, type ProviderAttempt } from "@/lib/ai-fallback";
 import { explicitTradeResearch, makeResearchAnswer } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
 import { filingAnswer } from "@/lib/research-answer-filing";
-import { getResearchFilingEvidence } from "@/lib/research-answer-sec";
+import { getIssuerEarningsEvidence, type IssuerEarningsEvidence } from "@/lib/research-answer-sec";
 import type { ProviderRoutingDecision } from "@/lib/provider-health";
 import { buildEvidenceGraph } from "@/lib/evidence-graph";
 import { getBitgetAsset, getBitgetCandles, getBitgetStockPerp, getIssuerName, STOCK_PERP_UNIVERSE } from "@/lib/bitget-market";
@@ -17,7 +17,7 @@ import { agentKeyIssuerResearch } from "@/lib/agentkey-flow-sources";
 import { buildMacroNewsQueries, classifyMacroQuestion, gatherMacroEvidence, macroResearchLookbackDays, type MacroEvidence, type MacroTopic } from "@/lib/macro-research-sources";
 import { filterPersistableResearchSources } from "@/lib/research-source-limits";
 import { recordProviderHealth } from "@/lib/provider-health";
-import { getSecCompanyResearch } from "@/lib/sec-fundamentals";
+import { getSecCompanyIdentity, getSecCompanyResearch } from "@/lib/sec-fundamentals";
 import { createBacktestMarketObservation, verifyBacktestMarketObservation } from "@/lib/backtest-manifest";
 import { readRequestCorrelationId } from "@/lib/request-correlation";
 
@@ -26,7 +26,7 @@ export const maxDuration = 120;
 
 type Stage = { id: string; agent: string; status: "running" | "complete" | "blocked"; title: string; detail: string; at: string; asset?: string };
 type ResearchFact = { id: string; label: string; value: number; unit: string; periodEnd: string; fiscalPeriod?: string; filedAt: string; form: string; sourceUrl: string };
-type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
+type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; earningsEvidence: IssuerEarningsEvidence | null; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
 function secFactExcerpt(fact: ResearchFact) {
   return `${fact.label}: ${fact.value} ${fact.unit}; period ended ${fact.periodEnd}; filed ${fact.filedAt} (${fact.form}).`;
 }
@@ -338,12 +338,14 @@ export async function POST(request: Request) {
           }
           const capturedFacts = boundedSecFacts(financialFacts);
           stage("SEC filings", sec.status === "fulfilled" && capturedFacts.length ? "complete" : "blocked", sec.status === "fulfilled" ? `${ticker}: ${capturedFacts.length} filed facts` : `${ticker}: SEC facts unavailable`, capturedFacts.length ? `${capturedFacts.length} dated reported values from SEC company facts are available.` : "No eligible SEC facts were retrieved; missing financials are not inferred.", ticker);
-          const filing = secResearch ? await getResearchFilingEvidence(secResearch.cik, researchAsOf, sourceQuestion) : null;
-          const evidenceCandidates = [...new Map([...feedEvidence, ...liveEvidence, ...(filing ? [filing] : [])].map(source => [source.url, source])).values()];
+          const secIdentity = secResearch ?? await settleWithin(getSecCompanyIdentity(ticker), 2_500).catch(() => null);
+          const earningsEvidence = secIdentity ? await getIssuerEarningsEvidence(secIdentity.cik, researchAsOf, sourceQuestion) : null;
+          const official = new Set(earningsEvidence?.sources.map(source => source.url) ?? []);
+          const evidenceCandidates = [...new Map([...feedEvidence, ...liveEvidence, ...(earningsEvidence?.sources ?? [])].map(source => [source.url, source])).values()];
           const { items: persistableEvidence, omittedOversizedLinks: postEnrichmentOmissions } = filterPersistableResearchSources(evidenceCandidates);
           const omittedLongUrls = postEnrichmentOmissions + (oversizedIssuerLinks.get(ticker) ?? 0);
           const ranked = persistableEvidence.sort((a, b) => Date.parse(b.publishedAt ?? "") - Date.parse(a.publishedAt ?? ""));
-          const evidence = limitFlowSources(filing ? [filing, ...ranked.filter(source => source.url !== filing.url)] : ranked, 40);
+          const evidence = limitFlowSources([...ranked.filter(source => official.has(source.url)), ...ranked.filter(source => !official.has(source.url))], 40);
           const isPrimary = (item: FlowEvidence) => item.via === "Issuer primary source" || item.via === "Official source";
           const visibleSources = limitFlowSources(researchSourcesFor({ financialFacts: capturedFacts, sources: [...evidence.filter(isPrimary), ...evidence.filter(item => !isPrimary(item))] }), 30);
           const linkedAgentKeySources = visibleSources.filter(source => source.via === "AgentKey").length;
@@ -365,7 +367,7 @@ export async function POST(request: Request) {
                 : `AgentKey research was ${liveAgentKey.state}${liveAgentKey.reason ? ` (${liveAgentKey.reason})` : ""}; ${hasPublicEvidence ? "public-feed results are shown below." : "public feeds returned no recent, attributable links."}`}${omittedLongUrls ? ` Omitted ${omittedLongUrls} source link${omittedLongUrls === 1 ? "" : "s"} outside the database-safe 2,000-byte / 4,096-character URL limit.` : ""}`,
             ticker,
           );
-          return { ticker, issuer: market?.name ?? spotAsset?.name ?? getIssuerName(ticker), secStatus: sec.status === "fulfilled" ? "available" as const : "unavailable" as const, financialFacts: capturedFacts, agentKeyContext: liveAgentKey.context, agentKeyTools, perp: market, spot: spotAsset,
+          return { ticker, issuer: market?.name ?? spotAsset?.name ?? getIssuerName(ticker), secStatus: sec.status === "fulfilled" ? "available" as const : "unavailable" as const, financialFacts: capturedFacts, earningsEvidence, agentKeyContext: liveAgentKey.context, agentKeyTools, perp: market, spot: spotAsset,
             candles: market && candles.status === "fulfilled" ? candles.value : [], sources: evidence, visibleSources };
         }));
         const lookbackDays = issuerEvidenceLookbackDays(sourceQuestion);
@@ -402,7 +404,7 @@ export async function POST(request: Request) {
         const assessments = model?.assessments ?? {};
         const fallbackRows = !tokenizedMarketQuestion && !tradeRequested ? snapshots.flatMap(snap => {
           if (assessments[snap.ticker]) return [];
-          const fallback = filingAnswer(question, snap.financialFacts, Date.parse(researchAsOf), snap.sources.filter(source => source.via === "Official source"));
+          const fallback = filingAnswer(question, snap.financialFacts, Date.parse(researchAsOf), snap.sources.filter(source => source.via === "Official source"), snap.earningsEvidence ?? undefined);
           return fallback ? [{ ticker: snap.ticker, ...fallback, status: "partial" as const }] : [];
         }) : [];
         const answer = makeResearchAnswer([...(model?.rows ?? []), ...fallbackRows], snapshots.length);
