@@ -23,7 +23,7 @@ create table public.tic_research_jobs (
 alter table public.tic_research_jobs enable row level security;
 grant all on all tables in schema public to service_role;
 
-\ir ../supabase/migrations/20261216114204_tic_research_answer_contract.sql
+\ir ../supabase/migrations/20261216115742_tic_research_answer_contract.sql
 
 do $$
 begin
