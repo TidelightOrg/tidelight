@@ -207,3 +207,35 @@ test("research questions use normalized Unicode scalar counts before transport",
     assert.deepEqual(JSON.parse(body), { ticker: "NVDA", question, context_job_id: jobId });
   }
 });
+
+test("research reads, polls and cancellations reject a different or missing job ID without retry", async () => {
+  for (const response of [{}, { job_id: null }, { job_id: 41 }, { job_id: jobId + "\n" }, { job_id: "10000000-0000-4000-8000-000000000001" }]) {
+    const calls = [];
+    const client = new TidelightClient({ apiKey: key, fetch: async (_url, init) => {
+      calls.push(init.method);
+      return Response.json({ ...response, status: "complete", result: { answer: "Unrelated result" } }, {
+        status: init.method === "DELETE" ? 202 : 200, headers: { "X-Request-Id": "header-id" },
+      });
+    } });
+    for (const method of ["getResearchJob", "waitForResearchJob", "cancelResearchJob"]) {
+      await assert.rejects(client[method](jobId), error => {
+        assert.ok(error instanceof TidelightApiError);
+        assert.equal(error.code, "invalid_response");
+        assert.equal(error.status, method === "cancelResearchJob" ? 202 : 200);
+        assert.equal(error.requestId, "header-id");
+        assert.doesNotMatch(error.message, /Unrelated result/);
+        return true;
+      });
+    }
+    assert.deepEqual(calls, ["GET", "GET", "DELETE"]);
+  }
+});
+
+test("mixed-case job IDs preserve legacy snapshot and cancellation responses", async () => {
+  const job = { job_id: jobId, status: "complete", result: { summary: "Existing snapshot" } };
+  const cancellation = { job_id: jobId, status: "cancellation_requested", request_id: "r-cancel" };
+  const client = new TidelightClient({ apiKey: key, fetch: async (_url, init) =>
+    Response.json(init.method === "DELETE" ? cancellation : job) });
+  assert.deepEqual(await client.getResearchJob(jobId.toUpperCase()), job);
+  assert.deepEqual(await client.cancelResearchJob(jobId.toUpperCase()), cancellation);
+});

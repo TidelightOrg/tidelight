@@ -370,5 +370,41 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
+    def test_job_identity_errors_stop_reads_polls_and_cancellations_without_retries(self):
+        job_id = "01234567-89ab-4cde-8fab-0123456789ab"
+        for fields in ({}, {"job_id": None}, {"job_id": 41}, {"job_id": job_id + "\n"}, {"job_id": "10000000-0000-4000-8000-000000000001"}):
+            calls = []
+
+            def opener(request, timeout):
+                calls.append(request.get_method())
+                response = FakeResponse({**fields, "status": "complete", "result": {"summary": "Unrelated result"}})
+                response.headers = {"X-Request-Id": "header-id"}
+                response.status = 202 if request.get_method() == "DELETE" else 200
+                return response
+
+            client = Client(KEY, opener=opener)
+            for method in ("get_research_job", "wait_for_research_job", "cancel_research_job"):
+                with self.subTest(fields=fields, method=method):
+                    with self.assertRaises(ApiError) as raised:
+                        getattr(client, method)(job_id)
+                    self.assertEqual(raised.exception.code, "invalid_response")
+                    self.assertEqual(raised.exception.status, 202 if method == "cancel_research_job" else 200)
+                    self.assertEqual(raised.exception.request_id, "header-id")
+                    self.assertNotIn("Unrelated result", str(raised.exception))
+            self.assertEqual(calls, ["GET", "GET", "DELETE"])
+
+    def test_mixed_case_ids_keep_legacy_snapshot_and_cancellation_payloads(self):
+        job_id = "01234567-89ab-4cde-8fab-0123456789ab"
+        job = {
+            "job_id": job_id, "ticker": "NVDA", "status": "complete", "attempts": 1, "max_attempts": 3,
+            "result": {"summary": "Existing snapshot"}, "error": None, "created_at": "2026-12-01T00:00:00Z",
+            "started_at": None, "completed_at": None, "retry_at": None, "request_id": "r-get",
+        }
+        cancellation = {"job_id": job_id, "status": "cancellation_requested", "request_id": "r-cancel"}
+        client = Client(KEY, opener=lambda request, timeout: FakeResponse(cancellation if request.get_method() == "DELETE" else job))
+        self.assertEqual(client.get_research_job(job_id.upper()).result, job["result"])
+        self.assertEqual(client.cancel_research_job(job_id.upper()), cancellation)
+
+
 if __name__ == "__main__":
     unittest.main()
