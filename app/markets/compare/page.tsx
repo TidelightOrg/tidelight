@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ComparisonArticle from "./comparison-article";
 import Link from "next/link";
 import TokenPremium from "./token-premium";
 import {
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default function MarketComparisonPage() {
-  return <article aria-labelledby="comparison-title" className={`content-wrap inner-page ${styles.page}`}>
+  return <ComparisonArticle headingId="comparison-title" className={`content-wrap inner-page ${styles.page}`}>
     <header className={styles.intro}>
       <Link className={styles.back} href="/markets"><span aria-hidden="true">←</span> Market map</Link>
       <h1 id="comparison-title">Market comparisons</h1>
@@ -105,5 +106,5 @@ export default function MarketComparisonPage() {
       <p className={styles.method}>Only quotes for the same verified instrument, quote basis, currency, session, and time window can be compared. A DIA ETF price is not treated as the price of a company share, token, or perpetual.</p>
     </details>
     <footer className={styles.footer}><Link href="/markets">Open supported market data <span aria-hidden="true">↗</span></Link></footer>
-  </article>;
+  </ComparisonArticle>;
 }

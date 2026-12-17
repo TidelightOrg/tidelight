@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { localizeAfterHydration } from "@/app/ui/language-provider";
 import { calculateOptionExpiry, type ExpiryInputs, type ExpiryResult } from "@/lib/private-options-expiry";
 import styles from "./expiry.module.css";
 
@@ -91,7 +92,7 @@ export default function ExpiryScenario() {
   }
 
   return <>
-    <div className={styles.split}>
+    <div className={styles.split} {...localizeAfterHydration}>
       <section className={styles.inputs} aria-label="Hypothetical option terms">
         <fieldset>
           <legend>Option</legend>
@@ -126,7 +127,7 @@ export default function ExpiryScenario() {
         {result?.status === "calculated" ? <Summary result={result} /> : <Guide {...input} />}
       </section>
     </div>
-    <details className={styles.method}>
+    <details className={styles.method} {...localizeAfterHydration}>
       <summary>Assumptions and sources</summary>
       <p>One plain option held to expiry, measured per underlying share. A call’s intrinsic value is the share price minus the strike, floored at zero. A put reverses that subtraction. Net amounts include the entered premium and fees.</p>
       <p>This is not a contract quote or a prediction. No multiplier, assignment, exercise, settlement, margin, taxes, financing, early exit or adjustments are modeled. It does not represent a venue’s contract or imply a fill.</p>

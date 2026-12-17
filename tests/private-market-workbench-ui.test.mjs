@@ -33,7 +33,8 @@ test("guest workbench keeps data in memory, clears stale output, and rejects lat
 
   const engine = require("../lib/private-market-workbench.ts");
   const view = await component("private-workbench.tsx", name =>
-    name.endsWith(".css") ? { default: {} } : name === "@/lib/private-market-workbench" ? engine : require(name),
+    name.endsWith(".css") ? { default: {} } : name === "@/app/ui/language-provider" ? { localizeAfterHydration: {} }
+      : name === "@/lib/private-market-workbench" ? engine : require(name),
   () => { throw Error("no remote source allowed"); });
   await act(async () => root.render(React.createElement(view.default)));
   const button = title => [...document.querySelectorAll("button")].find(node => node.textContent === title);

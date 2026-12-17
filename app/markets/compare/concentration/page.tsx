@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ComparisonArticle from "../comparison-article";
 import ConcentrationTool from "./concentration-tool";
 import styles from "./concentration.module.css";
 
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default function ConcentrationPage() {
-  return <article aria-labelledby="concentration-title" className={`content-wrap inner-page ${styles.page}`}>
+  return <ComparisonArticle headingId="concentration-title" className={`content-wrap inner-page ${styles.page}`}>
     <ConcentrationTool />
-  </article>;
+  </ComparisonArticle>;
 }
