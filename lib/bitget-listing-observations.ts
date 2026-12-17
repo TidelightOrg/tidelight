@@ -107,7 +107,7 @@ export function applyBitgetCatalogObservation(
       clock = proof;
       rows.push(instrument);
     }
-    if (invalid || (clock && (clock.observedAtMs > nowMs + MAX_FUTURE_SKEW_MS || clock.providerMs > nowMs + MAX_FUTURE_SKEW_MS))) {
+    if (invalid || (clock && (clock.observedAtMs > nowMs || clock.providerMs > nowMs + MAX_FUTURE_SKEW_MS))) {
       result.sources[category] = "invalid_evidence";
       continue;
     }
@@ -149,8 +149,9 @@ export function applyBitgetCatalogObservation(
       const status = statusFor(instrument);
       const previousEntry = lastGoodEntries[id];
       const previousStatus = statusFor(previousEntry?.instrument);
+      if (status === null) continue;
       lastGoodEntries[id] = currentState;
-      if (status === null || previousStatus === status) continue;
+      if (previousStatus === status) continue;
       result.events.push({
         ...acceptedAt,
         id: JSON.stringify([id, clock.providerTimestamp, status]),

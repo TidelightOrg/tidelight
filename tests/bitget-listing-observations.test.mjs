@@ -82,3 +82,23 @@ test("contradictory current same-identity statuses are quarantined by the shared
   assert.equal(conflicted.events.length, 0);
   assert.equal(conflicted.sources.SPOT, "identity_conflict");
 });
+
+test("an unrecognized status cannot erase the prior backed status or generate a false recovery", () => {
+  const initial = apply(null, [record("RNVDAUSDT", "SPOT", "online", 0)], 0);
+  const missingStatus = apply(initial.state, [record("RNVDAUSDT", "SPOT", null, 1)], 1);
+  assert.equal(missingStatus.events.length, 0);
+  const same = apply(missingStatus.state, [record("RNVDAUSDT", "SPOT", "online", 2)], 2);
+  assert.equal(same.events.length, 0);
+  const changed = apply(missingStatus.state, [record("RNVDAUSDT", "SPOT", "offline", 2)], 2);
+  assert.equal(changed.events[0].previousStatus, "online");
+  assert.equal(changed.events[0].status, "offline_or_maintenance");
+});
+
+test("provider skew tolerance does not allow a future local observation", () => {
+  const invalid = apply(null, [record("RNVDAUSDT", "SPOT", "online", 3, 3)], 0);
+  assert.equal(invalid.sources.SPOT, "invalid_evidence");
+  assert.equal(invalid.events.length, 0);
+  const providerSkew = apply(null, [record("RNVDAUSDT", "SPOT", "online", 0, 1)], 0);
+  assert.equal(providerSkew.sources.SPOT, "available");
+  assert.equal(providerSkew.events.length, 1);
+});
