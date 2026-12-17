@@ -65,7 +65,7 @@ test("US feed response arrays reach stock detail and map without assigning the t
   t.mock.method(globalThis, "fetch", async input => {
     const path = new URL(input).pathname;
     const data = path.endsWith("/market/instruments") ? [spot, { category: "SPOT", symbol: "BTCUSDT", baseCoin: "BTC", quoteCoin: "USDT" }]
-      : path.endsWith("/market/tickers") ? [symbol, "BTCUSDT"].map(symbol => ({ symbol, ts: String(now), lastPrice: "1" }))
+      : path.endsWith("/market/tickers") ? [symbol, "BTCUSDT"].map(symbol => ({ symbol, category: "SPOT", ts: String(now), lastPrice: "1" }))
       : path.endsWith("/market/stock-info") ? [reference] : records;
     return Response.json({ code: "00000", requestTime: now, data });
   });

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { realityTimetable } from "@/lib/bitget-reality-timetable";
 import type { MarketAsset } from "@/lib/bitget-market";
 import { describeInstrumentFreshness } from "@/lib/instrument-identity";
+import { countFreshBitgetRealityQuotes } from "@/lib/bitget-spot-quote-evidence";
 import { issuerLogoUrl } from "@/lib/issuer-logo";
 import IssuerLogo from "@/app/ui/issuer-logo";
 
@@ -32,8 +33,8 @@ function price(value: number | null, maximumDecimals = 6) {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: digits, minimumFractionDigits: minimumDigits }).format(value);
 }
 
-function freshness(timestamp: number | null, staleAfterMs: number) {
-  const described = describeInstrumentFreshness({ providerTimestampMs: timestamp, evaluatedAtMs: Date.now(), staleAfterMs });
+function freshness(timestamp: number | null, staleAfterMs: number, now: number) {
+  const described = describeInstrumentFreshness({ providerTimestampMs: timestamp, evaluatedAtMs: now, staleAfterMs });
   if (described.status === "unverified") return { label: timestamp === null ? "Timestamp unavailable" : "Timestamp unverified", fresh: false };
   const age = Math.max(0, described.evaluatedAtMs - (described.providerTimestampMs ?? 0));
   if (described.status === "stale") return { label: `Updated ${Math.floor(age / 60_000)}m ago`, fresh: false };
@@ -46,6 +47,7 @@ export default function MarketUniverse() {
   const [filter, setFilter] = useState<Filter>("all");
   const [visibleCount, setVisibleCount] = useState(6);
   const [error, setError] = useState("");
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     let active = true;
@@ -54,14 +56,15 @@ export default function MarketUniverse() {
         const response = await fetch("/api/market/universe", { cache: "no-store" });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error ?? "Market data unavailable");
-        if (active) { setPayload(body as MarketPayload); setError(""); }
+        if (active) { setPayload(body as MarketPayload); setError(""); setNow(Date.now()); }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load market data");
       }
     };
     void load();
     const timer = window.setInterval(() => void load(), 15_000);
-    return () => { active = false; window.clearInterval(timer); };
+    const clockTimer = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => { active = false; window.clearInterval(timer); window.clearInterval(clockTimer); };
   }, []);
 
   const filteredAssets = useMemo(() => {
@@ -73,6 +76,9 @@ export default function MarketUniverse() {
     });
   }, [payload, query, filter]);
 
+  const freshRealityCount = payload ? countFreshBitgetRealityQuotes(payload.assets, now, payload.staleAfterMs) : null;
+  const listedRealityCount = payload ? payload.coverage.listedRTokens ?? payload.coverage.rTokens : null;
+  const withoutFreshQuotes = listedRealityCount === null ? 0 : Math.max(0, listedRealityCount - (freshRealityCount ?? 0));
   const sessionLabel = !payload && !error ? "Reading timetable…" : realityTimetable(payload?.session, error ? "unavailable" : payload?.marketSessionStatus).label;
 
   return <section className="universe-section" aria-labelledby="universe-title">
@@ -81,7 +87,7 @@ export default function MarketUniverse() {
       <div className="universe-source"><span className={error ? "universe-status stale" : "universe-status"}><i /> {error ? "Feed unavailable" : payload ? "Bitget connected" : "Connecting to Bitget"}</span><small>{payload?.receivedAt ? `Received ${new Date(payload.receivedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC" })} UTC` : "Connecting to public market data…"}</small></div>
     </div>
     <div className="universe-stats" aria-label="Market coverage">
-      <div><span>LIVE REALITY rTOKENS</span><b>{payload?.coverage.rTokens ?? "—"}</b><small>{payload ? `${payload.coverage.listedRTokens ?? payload.coverage.rTokens} in Bitget catalog${payload.coverage.unavailableRTokens ? ` · ${payload.coverage.unavailableRTokens} without live quotes` : ""}` : "Bitget classified"}</small></div>
+      <div><span>FRESH REALITY QUOTES</span><b>{freshRealityCount ?? "—"}</b><small>{listedRealityCount !== null ? `${listedRealityCount} in Bitget catalog${withoutFreshQuotes ? ` · ${withoutFreshQuotes} without fresh quotes` : ""}` : "Bitget classified"}</small></div>
       <div><span>USDT SPOT INSTRUMENTS</span><b>{payload?.coverage.listedSpotPairs ?? payload?.coverage.total ?? "—"}</b><small>Full Bitget spot catalog · Reality + crypto</small></div>
       <div><span>CRYPTO SPOT PAIRS</span><b>{payload?.coverage.crypto ?? "—"}</b><small>USDT quoted</small></div>
       <div><span>BITGET TIMETABLE</span><b className="session-value">{sessionLabel}</b><small>Template only · not exchange status</small></div>
@@ -93,9 +99,9 @@ export default function MarketUniverse() {
     {error && !payload ? <div className="universe-message" role="alert"><b>Live feed is unavailable right now.</b><span>{error}</span><small>We won’t substitute sample or stale prices.</small></div> : null}
     {!payload && !error ? <div className="universe-loading" role="status">Connecting to Bitget spot instruments and tickers…</div> : null}
     {payload ? <>
-      {error ? <div className="universe-stale" role="status">Last verified Bitget response is shown with its original timestamp. {error}</div> : null}
+      {error ? <div className="universe-stale" role="status">Showing the last Bitget response with its original timestamps. {error}</div> : null}
       <div className="universe-grid">{filteredAssets.slice(0, visibleCount).map((asset) => {
-        const age = freshness(asset.providerTimestamp, payload.staleAfterMs);
+        const age = freshness(asset.providerTimestamp, payload.staleAfterMs, now);
         const instrument = asset.underlyingTicker ? `${asset.underlyingTicker} · ${asset.symbol}` : asset.symbol;
         return <article className="universe-card" key={asset.symbol}>
           <div className="universe-card-head">

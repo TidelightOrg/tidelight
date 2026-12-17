@@ -5,7 +5,7 @@ export async function GET(request: Request) {
   try {
     const market = await getBitgetMarketUniverse();
     const payload = new URL(request.url).searchParams.get("view") === "landing"
-      ? { assets: landingMarkets(market.assets), count: market.coverage.rTokens }
+      ? { assets: landingMarkets(market.assets), count: market.coverage.listedRTokens }
       : { ...market, marketCategory: "SPOT" };
     return Response.json(payload, {
       headers: { "Cache-Control": "public, s-maxage=12, stale-while-revalidate=24" },

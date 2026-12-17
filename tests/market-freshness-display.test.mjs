@@ -13,7 +13,8 @@ test("market universe and radar use the shared future-safe quote freshness polic
   assert.equal(describeInstrumentFreshness({ providerTimestampMs: capturedAt + 60_001, evaluatedAtMs: capturedAt }).status, "unverified");
 
   assert.ok(universe.includes('import { describeInstrumentFreshness } from "@/lib/instrument-identity";'));
-  assert.ok(universe.includes("evaluatedAtMs: Date.now()"));
+  assert.ok(universe.includes("evaluatedAtMs: now"));
+  assert.ok(universe.includes("countFreshBitgetRealityQuotes(payload.assets, now, payload.staleAfterMs)"));
   assert.ok(universe.includes("staleAfterMs }"));
   assert.ok(universe.includes('label: timestamp === null ? "Timestamp unavailable" : "Timestamp unverified"'));
   assert.ok(!universe.includes("Math.max(0, Date.now() - timestamp)"));
