@@ -8,7 +8,7 @@ import { STOCK_PERP_UNIVERSE } from "@/lib/bitget-market";
 import PaperPositionStress from "@/app/ui/paper-position-stress";
 import ChartShareButton, { type ShareCandle, type ShareMarker } from "@/app/ui/chart-share-button";
 import { createClient } from "@/lib/supabase/client";
-import { useLanguage } from "@/app/ui/language-provider";
+import { localizeAfterHydration, useLanguage } from "@/app/ui/language-provider";
 import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 import { LeverageControl, OrderGuideSheet, OrderTypeControl, TradingToolsButton, type OrderType, type TradePreferences } from "@/app/ui/futures-workshop-panels";
 import { bestExecutableBookPrices, estimateBookSweep, estimateFundingAtRate, estimateSizeSensitivity, executionSidesForAction, isFreshBookTimestamp, serverAnchoredSnapshotNow, type ExecutionBookLevel, type ExecutionSide } from "@/lib/execution-feasibility";
@@ -36,47 +36,100 @@ const exactTime=(value:string|number)=>new Date(value).toISOString();
 const intervals=["15m","1H","4H","1D"] as const;
 type Interval=typeof intervals[number];
 type AccessStatus="not_requested"|"pending"|"approved"|"rejected";
-function PaperPortfolioIntelligence({position,fill,decision,lastPriceChange,lastPriceStatus,quoteSymbol,quoteTimestamp,chinese}:{position:PaperPosition;fill:PaperFillSource|null;decision:Decision|null;lastPriceChange:number|null;lastPriceStatus:string;quoteSymbol:string|null;quoteTimestamp:number|null;chinese:boolean}){
+function PaperPortfolioIntelligence({ position, review, quoteSymbol, chinese }: {
+  position: PaperPosition;
+  review: ReturnType<typeof buildPaperPortfolioAttribution<Decision>>;
+  quoteSymbol: string | null;
+  chinese: boolean;
+}) {
+  const { fill, decision, gross, amount, entryFee, entryPrice, lastPrice, providerTimestamp: quoteTimestamp, ageSeconds } = review;
+  const missing = chinese ? "暂无数据" : "Unavailable";
+  const signedAmount = (value: number | null) => value === null ? missing
+    : value !== 0 && Math.abs(value) < .000001 ? (value < 0 ? "−" : "+") + "<0.000001 USDT"
+    : value.toLocaleString("en-US", { signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 6 }) + " USDT";
+  const formatPrice = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 10 });
+  const quoteAge = ageSeconds === null ? null : chinese ? `报价于 ${ageSeconds} 秒前` : `Quote ${ageSeconds}s ago`;
+  const side = position.direction === "long" ? (chinese ? "做多" : "Long") : position.direction === "short" ? (chinese ? "做空" : "Short") : "—";
+
   const priceCopy=paperLastPriceAttributionCopy(chinese);
   const agent=decision?.snapshot?.agent;
   const evidence=Array.isArray(agent?.evidence)?agent.evidence.filter((item):item is string=>typeof item==="string").slice(0,4):[];
   const risks=Array.isArray(agent?.risks)?agent.risks.filter((item):item is string=>typeof item==="string").slice(0,4):[];
   const decisionSnapshot=decision?.snapshot;
   const captureStatus=decisionSnapshot?.marketEvidenceStatus??"missing";
-  const canShowAiNote=Boolean(agent?.rationale&&captureStatus==="verified");
-  const quoteLabel=quoteSymbol!==position.symbol
-    ? chinese?"选择持仓合约以查看报价":"Select the held contract to view its quote"
-    : lastPriceStatus==="fresh"?chinese?"最新成交价 · 新鲜":"Fresh last traded price"
-    : lastPriceStatus==="stale"?chinese?"最新成交价已过期":"Stale last traded price"
-    : lastPriceStatus==="unverified"?chinese?"最新成交价未验证":"Last traded price unverified"
-    : chinese?"报价不可用":"Quote unavailable";
+  const matchingCapture = captureStatus === "verified" && decisionSnapshot?.marketEvidence?.symbol === position.symbol;
+  const canShowAiNote = matchingCapture && typeof agent?.rationale === "string" && Boolean(agent.rationale.trim());
+  const quoteLabel = quoteSymbol && quoteSymbol !== position.symbol
+    ? chinese ? "请选择持仓合约以查看报价" : "Select the held contract to see its price."
+    : review.status === "stale" ? chinese ? "报价已过期，暂停计算。" : "This price is stale. The change is withheld."
+    : review.status === "before_entry" ? chinese ? "报价早于开仓，等待新成交。" : "This quote predates the entry. Waiting for a newer trade."
+    : review.status === "unverified" ? chinese ? "无法核实持仓或报价。" : "The position or quote could not be verified."
+    : lastPrice === null ? chinese ? "等待持仓合约的报价。" : "Waiting for a price for this position."
+    : chinese ? "最新成交价" : "Last traded price";
+  const gap = !fill ? (chinese ? "无法确定唯一的开仓成交。" : "No unique opening fill was found.")
+    : !decision ? (chinese ? "未找到关联的开仓决策。" : "No matching entry decision.")
+    : !canShowAiNote ? (chinese ? "未提供可验证的 AI 记录。" : "No verified AI note is available.")
+    : null;
+
   return <section className="station-portfolio-intelligence" aria-labelledby="station-portfolio-intelligence-title">
-    <div className="station-portfolio-head"><div><span className="station-eyebrow">{chinese?"模拟组合 · 证据归因":"PAPER PORTFOLIO · EVIDENCE ATTRIBUTION"}</span><h3 id="station-portfolio-intelligence-title">{chinese?"持仓归因":"Position attribution"}</h3></div><span className="station-portfolio-scope">{chinese?"只读":"READ ONLY"}</span></div>
-    <div className="station-portfolio-sources">
-      <div><span>{chinese?"持仓记录":"POSITION RECORD"}</span><code>{position.id}</code><small>{chinese?"已保存的模拟持仓":"Persisted paper position"} · {exactTime(position.opened_at)}</small></div>
-      <div><span>{chinese?"市场报价":"MARKET QUOTE"}</span><b>{quoteSymbol===position.symbol&&quoteTimestamp?`${quoteLabel} · ${quoteSymbol}`:quoteLabel}</b><small>{quoteSymbol===position.symbol?(quoteTimestamp?`Bitget USDT-FUTURES · ${exactTime(quoteTimestamp)}`:chinese?"Bitget USDT-FUTURES · 缺少提供方时间":"Bitget USDT-FUTURES · provider timestamp missing"):chinese?"没有与持仓合约匹配的可用报价":"No available quote matching the held contract"}</small></div>
-      <div><span>{chinese?"开仓成交":"OPENING FILL"}</span>{fill?<code>{fill.id}</code>:<b>{chinese?"未解析":"Unresolved"}</b>}<small>{fill?`decision ${fill.decision_id}`:chinese?"没有匹配的已保存成交":"No matching saved fill was resolved"}</small></div>
+    <div className="station-portfolio-head">
+      <div>
+        <span className="station-eyebrow">{chinese ? "模拟持仓" : "Paper position"} · {position.symbol} · {side}</span>
+        <h3 id="station-portfolio-intelligence-title">{chinese ? "开仓以来有何变化？" : "What changed since entry?"}</h3>
+      </div>
+      <span className="station-portfolio-scope">{chinese ? "只读" : "READ ONLY"}</span>
     </div>
     <article className="station-portfolio-calculation">
-      <div><span>{priceCopy.title}</span><b data-state={lastPriceChange===null?"unavailable":lastPriceChange>=0?"positive":"negative"}>{lastPriceChange===null?(chinese?"不可用":"Unavailable"):usdt(lastPriceChange)}</b></div>
-      <p>{priceCopy.formula}</p>
-      <small>{chinese?"来源":"Sources"}: position <code>{position.id}</code>{quoteTimestamp&&quoteSymbol===position.symbol?<> · Bitget last traded price at <code>{exactTime(quoteTimestamp)}</code></>:null}</small>
-      <small>{chinese?"不含平仓手续费或资金费；不是已实现盈亏或账户表现。数值为 USDT，不换算为 USD。":"Excludes exit fees and funding. This is not realized P&L or account performance. Values are USDT with no USD conversion."}</small>
+      <div>
+        <span>{chinese ? "扣除开仓手续费后的模拟变动" : "Paper change after entry fee"}</span>
+        <b data-state={amount === null ? "unavailable" : amount >= 0 ? "positive" : "negative"}>{signedAmount(amount)}</b>
+      </div>
+      <p>{lastPrice !== null && entryPrice !== null
+        ? <>{chinese ? `开仓价 ${formatPrice(entryPrice)} → 最新成交价 ${formatPrice(lastPrice)} USDT`
+          : `Entry ${formatPrice(entryPrice)} → last trade ${formatPrice(lastPrice)} USDT`}
+          <span className="station-paper-size">{chinese ? `${formatPrice(Number(position.quantity))} 份`
+            : `${formatPrice(Number(position.quantity))} ${Number(position.quantity) === 1 ? "unit" : "units"}`}
+            {quoteAge ? ` · ${quoteAge}` : null}</span></>
+        : <>{quoteLabel}{quoteAge ? ` ${quoteAge}.` : null}</>}</p>
+      <dl className="station-paper-bridge">
+        <div><dt>{chinese ? "价格变动影响" : "Price effect"}</dt><dd>{signedAmount(gross)}</dd></div>
+        <div><dt>{chinese ? "开仓手续费" : "Entry fee"}</dt><dd>{signedAmount(entryFee === null ? null : -entryFee)}</dd></div>
+        <div><dt>{chinese ? "资金费" : "Funding"}</dt><dd>{chinese ? "未模拟" : "Not modeled"}</dd></div>
+      </dl>
+      <small>{chinese ? "仅为未平仓模拟持仓的变动。不含平仓手续费，不是已实现盈亏或实盘收益。" : "Open paper position only. Excludes exit fees. This is not realized P&L or a live account return."}</small>
+      {review.status === "missing_fee" ? <small>{chinese ? "未记录有效开仓手续费，无法计算净变动。" : "The entry fee is missing or invalid, so the net change is unavailable."}</small> : null}
+      {gap ? <small>{gap}</small> : null}
     </article>
-    <div className="station-portfolio-ai">
-      <div className="station-portfolio-ai-head"><b>{chinese?"开仓时的 AI 记录":"AI note recorded at entry"}</b>{decision?<code>decision {decision.id}</code>:null}</div>
-      {canShowAiNote&&decision? <>
-        <p>{agent!.rationale}</p>
-        {evidence.length?<div><span>{chinese?"记录的观察":"RECORDED OBSERVATIONS"}</span><ul>{evidence.map((item,index)=><li key={`${index}-${item}`}>{item}</li>)}</ul></div>:null}
-        {risks.length?<div><span>{chinese?"记录的风险":"RECORDED RISKS"}</span><ul>{risks.map((item,index)=><li key={`${index}-${item}`}>{item}</li>)}</ul></div>:null}
-        <small>{chinese?"决策来源":"Decision source"}: fill <code>{fill?.id}</code> · market input captured <code>{decisionSnapshot?.marketEvidenceCapturedAt??exactTime(decision.as_of)}</code> · SHA-256 <code>{decisionSnapshot?.marketEvidenceDigest?.slice(0,16)}…</code></small>
-        {decisionSnapshot?.researchRunId?<small>{chinese?"关联研究记录":"Linked research record"}: <code>{decisionSnapshot.researchRunId}</code> · {chinese?"本面板未重新校验其来源内容。":"its source content is not revalidated in this panel."}</small>:null}
-        {decisionSnapshot?.marketEvidence?<details className="station-portfolio-capture"><summary>{chinese?`查看已验证的 4H 输入 · ${decisionSnapshot.marketEvidence.candles.length} 根 K 线`:`View verified 4H input · ${decisionSnapshot.marketEvidence.candles.length} candles`}</summary><div className="station-portfolio-capture-meta"><span>Bitget {decisionSnapshot.marketEvidence.marketCategory} · {decisionSnapshot.marketEvidence.source}</span><span>{chinese?"采集":"Captured"} {exactTime(decisionSnapshot.marketEvidence.capturedAt)} · {chinese?"提供方":"Provider"} {decisionSnapshot.marketEvidence.providerTimestamp?exactTime(decisionSnapshot.marketEvidence.providerTimestamp):chinese?"时间戳不可用":"timestamp unavailable"}</span><details><summary>{chinese?"完整 SHA-256":"Full SHA-256"}</summary><code>{decisionSnapshot.marketEvidenceDigest}</code></details></div><div className="station-portfolio-capture-table"><table aria-label={chinese?"已验证的 Bitget 4 小时 K 线输入":"Verified Bitget 4 hour candle input"}><thead><tr><th scope="col">{chinese?"时间 UTC":"Time UTC"}</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th><th scope="col">Turnover</th></tr></thead><tbody>{decisionSnapshot.marketEvidence.candles.map(candle=><tr key={candle.timestamp}><td><time dateTime={new Date(candle.timestamp).toISOString()}>{new Date(candle.timestamp).toISOString()}</time></td><td>{candle.open}</td><td>{candle.high}</td><td>{candle.low}</td><td>{candle.close}</td><td>{candle.volume??"—"}</td><td>{candle.turnover??"—"}</td></tr>)}</tbody></table></div></details>:null}
-        <small>{chinese?"该摘要和观察来自已保存的 AI 输出。哈希验证了保存的 Bitget K 线快照完整性；不会独立验证 AI 解释或市场含义。":"This is the saved AI output. The hash verifies the stored Bitget candle capture's integrity; it does not independently validate the AI interpretation or market meaning."}</small>
-      </>:decision?<p>{captureStatus==="unverified"?chinese?"该决策的市场输入校验失败，AI 摘要已隐藏。":"The decision's market input failed integrity verification, so its AI note is hidden.":chinese?"此旧决策没有可验证的 K 线输入快照，未显示 AI 摘要。":"This decision has no verifiable candle input capture, so its AI note is hidden."} <code>{decision.id}</code></p>
-      :<p>{fill?chinese?"找到了开仓成交，但没有匹配的已保存 AI 决策；仅显示持仓记录和报价计算。":"An opening fill was found, but no linked saved AI decision. Only the position record and quote calculation are shown.":chinese?"未在已加载的成交记录中找到可匹配的开仓成交；AI 归因不可用。":"No matching opening fill was found in the loaded ledger; AI attribution is unavailable."}</p>}
-    </div>
-    <p className="station-portfolio-limit">{chinese?"范围：仅此 Tidelight 模拟账户和单个合约。不会读取实盘余额或其他场所；陈旧报价不用于计算。数值为 USDT，不假设与 USD 等价。":"Scope: this Tidelight paper account and one contract only. No live balances or other venues are read; stale quotes are excluded. Values are USDT; no USD equivalence is assumed."}</p>
+    <details className="station-paper-records">
+      <summary>{chinese ? "查看计算过程和开仓记录" : "View calculation and entry records"}</summary>
+      <p>{priceCopy.formula} {chinese ? "做多方向为 +1，做空方向为 −1。" : "Long uses +1. Short uses −1."}</p>
+      <p>{chinese ? "名义敞口（数量 × 价格，并非账户权益）" : "Gross exposure (units × price, not account equity)"}:
+        {" "}{chinese ? "开仓时" : "at entry"} {review.entryExposure === null ? missing : usdt(review.entryExposure)}
+        {" · "}{chinese ? "最新成交时" : "at last trade"} {review.latestExposure === null ? missing : usdt(review.latestExposure)}
+      </p>
+
+      <div className="station-portfolio-sources">
+        <div><span>{chinese?"持仓记录":"POSITION RECORD"}</span><code>{position.id}</code><small>{chinese?"已保存的模拟持仓":"Persisted paper position"} · {Number.isFinite(Date.parse(position.opened_at)) ? exactTime(position.opened_at) : missing}</small></div>
+        <div><span>{chinese?"市场报价":"MARKET QUOTE"}</span><b>{quoteSymbol===position.symbol&&quoteTimestamp?`${quoteLabel} · ${quoteSymbol}`:quoteLabel}</b><small>{quoteSymbol===position.symbol?(quoteTimestamp?`Bitget USDT-FUTURES · ${exactTime(quoteTimestamp)}`:chinese?"Bitget USDT-FUTURES · 缺少提供方时间":"Bitget USDT-FUTURES · provider timestamp missing"):chinese?"没有与持仓合约匹配的可用报价":"No available quote matching the held contract"}</small></div>
+        <div><span>{chinese?"开仓成交":"OPENING FILL"}</span>{fill?<code>{fill.id}</code>:<b>{chinese?"未解析":"Unresolved"}</b>}<small>{fill?`decision ${fill.decision_id}`:chinese?"没有匹配的已保存成交":"No matching saved fill was resolved"}</small></div>
+      </div>
+      <div className="station-portfolio-ai">
+        <div className="station-portfolio-ai-head"><b>{chinese?"开仓时的 AI 记录":"AI note recorded at entry"}</b>{decision?<code>decision {decision.id}</code>:null}</div>
+        {canShowAiNote&&decision? <>
+          <p>{agent!.rationale}</p>
+          {evidence.length?<div><span>{chinese?"记录的观察":"RECORDED OBSERVATIONS"}</span><ul>{evidence.map((item,index)=><li key={`${index}-${item}`}>{item}</li>)}</ul></div>:null}
+          {risks.length?<div><span>{chinese?"记录的风险":"RECORDED RISKS"}</span><ul>{risks.map((item,index)=><li key={`${index}-${item}`}>{item}</li>)}</ul></div>:null}
+          <small>{chinese?"决策来源":"Decision source"}: fill <code>{fill?.id}</code> · market input captured <code>{decisionSnapshot?.marketEvidenceCapturedAt??exactTime(decision.as_of)}</code> · SHA-256 <code>{decisionSnapshot?.marketEvidenceDigest?.slice(0,16)}…</code></small>
+          {decisionSnapshot?.researchRunId?<small>{chinese?"关联研究记录":"Linked research record"}: <code>{decisionSnapshot.researchRunId}</code> · {chinese?"本面板未重新校验其来源内容。":"its source content is not revalidated in this panel."}</small>:null}
+          {decisionSnapshot?.marketEvidence?<details className="station-portfolio-capture"><summary>{chinese?`查看已验证的 4H 输入 · ${decisionSnapshot.marketEvidence.candles.length} 根 K 线`:`View verified 4H input · ${decisionSnapshot.marketEvidence.candles.length} candles`}</summary><div className="station-portfolio-capture-meta"><span>Bitget {decisionSnapshot.marketEvidence.marketCategory} · {decisionSnapshot.marketEvidence.source}</span><span>{chinese?"采集":"Captured"} {exactTime(decisionSnapshot.marketEvidence.capturedAt)} · {chinese?"提供方":"Provider"} {decisionSnapshot.marketEvidence.providerTimestamp?exactTime(decisionSnapshot.marketEvidence.providerTimestamp):chinese?"时间戳不可用":"timestamp unavailable"}</span><details><summary>{chinese?"完整 SHA-256":"Full SHA-256"}</summary><code>{decisionSnapshot.marketEvidenceDigest}</code></details></div><div className="station-portfolio-capture-table" role="region" tabIndex={0} aria-label={chinese?"4 小时 K 线明细":"4-hour candle data"}><table aria-label={chinese?"已验证的 Bitget 4 小时 K 线输入":"Verified Bitget 4 hour candle input"}><thead><tr><th scope="col">{chinese?"时间 UTC":"Time UTC"}</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th><th scope="col">Turnover</th></tr></thead><tbody>{decisionSnapshot.marketEvidence.candles.map(candle=><tr key={candle.timestamp}><td><time dateTime={new Date(candle.timestamp).toISOString()}>{new Date(candle.timestamp).toISOString()}</time></td><td>{candle.open}</td><td>{candle.high}</td><td>{candle.low}</td><td>{candle.close}</td><td>{candle.volume??"—"}</td><td>{candle.turnover??"—"}</td></tr>)}</tbody></table></div></details>:null}
+          <small>{chinese?"该摘要和观察来自已保存的 AI 输出。哈希验证了保存的 Bitget K 线快照完整性；不会独立验证 AI 解释或市场含义。":"This is the saved AI output. The hash verifies the stored Bitget candle capture's integrity; it does not independently validate the AI interpretation or market meaning."}</small>
+        </>:decision&&matchingCapture?<p>{chinese?"开仓时未记录 AI 说明。":"No AI note was recorded at entry."}</p>
+        :decision&&captureStatus==="verified"?<p>{chinese?"没有与此合约匹配的已验证市场快照，AI 记录已隐藏。":"There is no verified snapshot for this contract. The AI note is hidden."}</p>
+        :decision?<p>{captureStatus==="unverified"?chinese?"该决策的市场输入校验失败，AI 摘要已隐藏。":"The decision's market input failed integrity verification, so its AI note is hidden.":chinese?"此旧决策没有可验证的 K 线输入快照，未显示 AI 摘要。":"This decision has no verifiable candle input capture, so its AI note is hidden."} <code>{decision.id}</code></p>
+        :<p>{fill?chinese?"找到了开仓成交，但没有匹配的已保存 AI 决策；仅显示持仓记录和报价计算。":"An opening fill was found, but no linked saved AI decision. Only the position record and quote calculation are shown.":chinese?"未在已加载的成交记录中找到可匹配的开仓成交；AI 归因不可用。":"No matching opening fill was found in the loaded ledger; AI attribution is unavailable."}</p>}
+      </div>
+      <p className="station-portfolio-limit">{chinese?"范围：仅此 Tidelight 模拟账户和单个合约。不会读取实盘余额或其他场所；陈旧报价不用于计算。数值为 USDT，不假设与 USD 等价。":"Scope: this Tidelight paper account and one contract only. No live balances or other venues are read; stale quotes are excluded. Values are USDT; no USD equivalence is assumed."}</p>
+    </details>
   </section>;
 }
 const LIVE_TERMS=[
@@ -332,7 +385,8 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
   const price=currentPayload?.market.lastPrice??null;
   const quantity=price?Math.max(0,Number(size)||0)*leverage/price:0;
   const heldSymbol=position?.symbol;
-  const equityQuote=heldSymbol&&heldQuote?.market.symbol===heldSymbol?heldQuote:null;
+  const equityQuote=position&&heldQuote?.market.symbol===position.symbol&&heldQuote.market.providerTimestamp!==null
+    &&heldQuote.market.providerTimestamp>=Date.parse(position.opened_at)?heldQuote:null;
   const equityEvaluatedAt=equityQuote?serverAnchoredSnapshotNow(equityQuote.receivedAt,equityQuote.requestStartedAt,clockNow,equityQuote.processingMs):null;
   const {reservedMargin,subtotal,unrealized,equity}=summarizePaperEquity(cash,position,equityQuote?.market??null,equityEvaluatedAt);
   const equityLabel=equity===null?(chinese?"现金与保证金小计":"Cash + reserved margin"):(chinese?"账户权益":"Account equity");
@@ -470,12 +524,9 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
   const freshness=quoteFreshness&&quoteFreshness.status!=="unverified"&&quoteFreshness.providerTimestampMs!==null?Math.max(0,Math.floor((quoteFreshness.evaluatedAtMs-quoteFreshness.providerTimestampMs)/1000)):null;
   const freshnessAgeLabel=freshness===null?null:freshness<60?freshness+"s":Math.floor(freshness/60)+"m";
   const freshnessLabel=freshness===null?(quoteTimestamp===null||freshnessStatus===null?(chinese?"等待 Bitget 数据":"Waiting for Bitget"):chinese?"报价时间戳未验证":"Quote timestamp unverified"):freshnessStatus==="stale"?(chinese?"报价已过 "+freshnessAgeLabel+" · 已过期":"Quote is "+freshnessAgeLabel+" old · stale"):freshness<60?(chinese?"Bitget 报价 · "+freshness+" 秒前":"Bitget quote · "+freshness+"s ago"):(chinese?"报价已过 "+Math.floor(freshness/60)+" 分钟":"Quote is "+Math.floor(freshness/60)+"m old");
-  const portfolioAttribution=position?buildPaperPortfolioAttribution({position,fills:portfolioOpeningFill?[portfolioOpeningFill,...fills]:fills,decisions,quote:currentPayload?{symbol:currentPayload.market.symbol,lastPrice:currentPayload.market.lastPrice,providerTimestamp:currentPayload.market.providerTimestamp}:null,evaluatedAt:quoteEvaluatedAt}):null;
-  const portfolioFill=portfolioAttribution?.fill??null;
-  const portfolioDecision=portfolioAttribution?.decision??null;
-  const portfolioLastPrice=portfolioAttribution;
+  const portfolioAttribution=signedIn&&!liveMode&&position?buildPaperPortfolioAttribution({position,fills:portfolioOpeningFill?[portfolioOpeningFill,...fills]:fills,decisions,quote:currentPayload?{symbol:currentPayload.market.symbol,lastPrice:currentPayload.market.lastPrice,providerTimestamp:currentPayload.market.providerTimestamp}:null,evaluatedAt:quoteEvaluatedAt}):null;
   const paperReviewQuantity=paperConfirmation==="close"?(activePosition?.quantity??0):(price&&Number(size)>0?Number(size)*leverage/price:0);
-  return <div className="content-wrap inner-page futures-station">
+  return <div className="content-wrap inner-page futures-station" {...localizeAfterHydration}>
     <header className="station-heading"><div><span className="station-eyebrow">TIDELIGHT · {chinese?"BITGET 美股永续合约":"BITGET USDT FUTURES"}</span><h1>{chinese?<>美股 <span>永续交易台</span></>:<>Stocks <span>perpetual desk</span></>}</h1><p>{chinese?"Bitget 实时行情和 10,000 USDT 模拟账户。":"Bitget’s live market data and a funded $10,000 paper account."}{liveOrdersEnabled?(chinese?" 实盘权限需经过审批。":" Live access follows a separate approval flow."):(chinese?" 实盘订单已在此部署全局关闭。":" Live exchange orders are disabled across this deployment.")}</p></div><div className="station-mode"><i/>{liveMode?"LIVE ACCESS APPROVED":"PAPER ACCOUNT"}<span>{liveMode?"LIVE MODE":"SIMULATED EXECUTION"}</span><div className="station-mode-switch" role="group" aria-label="Execution mode"><button type="button" aria-pressed={!liveMode} onClick={()=>setLiveMode(false)}>{chinese?"模拟":"Paper"}</button><button type="button" aria-pressed={liveMode} onClick={switchToLive} disabled={!liveOrdersEnabled} title={!liveOrdersEnabled?"Live exchange execution is disabled":"Request or open approved live access"}>{chinese?"实盘":"Live"}</button></div></div></header>
     {!liveOrdersEnabled?<section className="station-live-status disabled"><b>Live exchange execution is disabled</b><span>Live access requests and real Bitget orders are blocked server-side. Paper futures continue to work normally.</span></section>:null}
     {liveOrdersEnabled&&liveStatus==="pending"?<section className="station-live-status pending"><b>Live access review in progress</b><span>Your request is securely queued for review. Reviews typically take minutes to a few hours. You can continue using paper mode while we review it.</span>{liveRequestedAt?<time>{time(liveRequestedAt)}</time>:null}</section>:null}
@@ -522,7 +573,7 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
           {liveMode?<div className="station-live-ledger-note"><b>Live activity stays with Bitget.</b><span>Use the live ticket above for the current position snapshot. Verify completed orders, fills and balances in your Bitget account.</span><a href="https://www.bitget.com/" target="_blank" rel="noreferrer">Open Bitget ↗</a></div>:<>
             {accountTab==="positions"?<div className="station-ledger-summary"><div><span>{chinese?"未平仓模拟持仓":"Open paper position"}</span><b>{position?.symbol===symbol?`${position.direction.toUpperCase()} · ${Number(position.quantity).toFixed(6)} ${symbol.replace("USDT","")}`:(chinese?"没有此合约的未平仓持仓":"No open position for this contract")}</b></div><div><span>{chinese?"最新成交价":"Last traded price"}</span><b>{price?usd(price,4)+" USDT":(chinese?"等待已验证报价":"Waiting for verified quote")}</b></div><div><span>{chinese?"未实现盈亏":"Unrealized P&L"}</span><b className={activePosition?pnlClass:undefined}>{activePosition?pnlValue:"—"}</b></div></div>:null}
             {accountTab==="positions"&&activePosition?<PaperPositionStress direction={activePosition.direction} quantity={activePosition.quantity} margin={activePosition.margin} mark={price} markAsOf={currentPayload?.market.providerTimestamp??null} now={marketRequestStartedAt===null?NaN:serverAnchoredSnapshotNow(currentPayload?.orderbook.receivedAt,marketRequestStartedAt,clockNow,currentPayload?.orderbook.processingMs)}/>:null}
-            {accountTab==="positions"&&position?<PaperPortfolioIntelligence position={position} fill={portfolioFill} decision={portfolioDecision} lastPriceChange={portfolioLastPrice?.amount??null} lastPriceStatus={portfolioLastPrice?.status??"unavailable"} quoteSymbol={currentPayload?.market.symbol??null} quoteTimestamp={portfolioLastPrice?.providerTimestamp??null} chinese={chinese}/>:accountTab==="positions"&&signedIn?<section className="station-portfolio-intelligence" aria-label={chinese?"模拟组合情报":"Paper portfolio intelligence"}><div className="station-portfolio-head"><div><span className="station-eyebrow">{chinese?"模拟组合 · 证据归因":"PAPER PORTFOLIO · EVIDENCE ATTRIBUTION"}</span><h3>{chinese?"没有未平仓持仓":"No open paper position"}</h3></div><span className="station-portfolio-scope">{chinese?"只读":"READ ONLY"}</span></div><p className="station-portfolio-limit">{chinese?"有未平仓模拟持仓时，会在这里显示带来源的归因。":"Source-linked attribution appears here when a paper position is open."}</p></section>:null}
+            {accountTab==="positions"&&position&&portfolioAttribution?<PaperPortfolioIntelligence position={position} review={portfolioAttribution} quoteSymbol={currentPayload?.market.symbol??null} chinese={chinese}/>:accountTab==="positions"&&signedIn?<section className="station-portfolio-intelligence" aria-label={chinese?"模拟组合情报":"Paper portfolio intelligence"}><div className="station-portfolio-head"><div><span className="station-eyebrow">{chinese?"模拟组合 · 证据归因":"PAPER PORTFOLIO · EVIDENCE ATTRIBUTION"}</span><h3>{chinese?"没有未平仓持仓":"No open paper position"}</h3></div><span className="station-portfolio-scope">{chinese?"只读":"READ ONLY"}</span></div><p className="station-portfolio-limit">{chinese?"有未平仓模拟持仓时，会在这里显示带来源的归因。":"Source-linked attribution appears here when a paper position is open."}</p></section>:null}
             {accountTab==="orders"?<><p className="workshop-paper-order-watch">Pending paper orders are checked against fresh public marks every 10 seconds while this desk is open. No background executor or Bitget order is running.</p>{paperOrders.length||fills.length?<div className="station-orders-list">{paperOrders.slice(0,12).map(order=><article key={order.id} className={`station-paper-order ${order.status}`}><div><b>{order.action==="open_long"?"BUY / LONG":"SELL / SHORT"} · {order.symbol}</b><span>{order.order_type.toUpperCase()} · {order.order_type==="limit"?usd(Number(order.limit_price),4):"Trigger "+usd(Number(order.trigger_price),4)} · {order.leverage}×</span>{order.reason?<small>{order.reason}</small>:null}</div><div><strong>{order.status.toUpperCase()}</strong>{order.status==="pending"?<button type="button" disabled={busy} onClick={()=>void cancelPaperOrder(order.id)}>Cancel</button>:order.fill_price?<small>Fill {usd(Number(order.fill_price),4)}</small>:null}</div></article>)}{fills.slice(0,4).map(fill=><div className="station-fill-row" key={fill.id}><b className={tradeSide(fill)==="B"?"buy":"sell"}>{tradeSide(fill)} · {fill.action.replaceAll("_"," ")}</b><span data-label="Contract">{fill.symbol}</span><span data-label="Fill price">{usd(fill.fill_price,4)}</span><span data-label="Quantity">{Number(fill.quantity).toFixed(5)}</span><small data-label="Time">{time(fill.created_at)}</small></div>)}</div>:<p className="station-empty">No open or completed paper orders yet.</p>}</>:null}
             {accountTab==="assets"?<div className="station-ledger-summary"><div><span>{equityLabel}</span><b>{usdt(equity??subtotal)}</b>{heldSymbol?<small>{heldSymbol} · {heldStatus}</small>:null}</div><div><span>{chinese?"可用现金":"Available cash"}</span><b>{usdt(cash)}</b></div><div><span>{chinese?"预留保证金":"Reserved margin"}</span><b>{usdt(reservedMargin)}</b></div></div>:null}
             <p className="station-data-note">Paper ledger entries are simulated and never sent to an exchange.</p>
@@ -570,7 +621,7 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
         </details>:null}
       </aside>
     </div>
-    {!liveMode?<div className="station-mobile-tradebar" role="group" aria-label={chinese?"模拟交易控制":"Paper trading controls"}>
+    {!liveMode&&!position?<div className="station-mobile-tradebar" role="group" aria-label={chinese?"模拟交易控制":"Paper trading controls"}>
       <button type="button" className="mobile-long" disabled={!!position||busy||isPaused||!price||!signedIn||!['Market','Limit','Conditional'].includes(orderType)} onClick={()=>requestPaperAction("open_long")}><span>{chinese?"做多":"Long"}</span><b>{price?price.toLocaleString(undefined,{maximumFractionDigits:4}):"—"}</b></button>
       <label className="mobile-size"><span>Margin · USDT</span><input type="number" min="10" max="250" step="1" inputMode="decimal" aria-label="Paper margin in USDT" value={size} onChange={event=>setSize(event.target.value)} disabled={!!position}/></label>
       <button type="button" className="mobile-short" disabled={!!position||busy||isPaused||!price||!signedIn||!['Market','Limit','Conditional'].includes(orderType)} onClick={()=>requestPaperAction("open_short")}><span>{chinese?"做空":"Short"}</span><b>{price?price.toLocaleString(undefined,{maximumFractionDigits:4}):"—"}</b></button>
