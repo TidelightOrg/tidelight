@@ -678,10 +678,10 @@ test("model-off Research Room answers a same-company guidance follow-up directly
   fixture.fixtureCik = "0001045810";
   fixture.earningsEvidence = evidence;
   const before = fixture.aiCalls;
-  const run = async () => {
+  const run = async (question = followUp) => {
     const response = await researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question: followUp, contextRunId: researchId }),
+      body: JSON.stringify({ question, contextRunId: researchId }),
     }));
     assert.equal(response.status, 200);
     return (await response.text()).split("\n\n").filter(frame => frame.startsWith("event: result")).map(frame => JSON.parse(frame.split("\ndata: ")[1])).at(-1);
@@ -691,6 +691,10 @@ test("model-off Research Room answers a same-company guidance follow-up directly
   assert.equal(reply.contextRunId, researchId);
   assert.equal(reply.tradeable, false);
   assert.ok(reply.assets[0].sources.some(source => source.url === url && source.publishedAt === publishedAt));
+  assert.deepEqual((await run(researchOutlookParity.revenueFollowUp)).answer, expected);
+  for (const unsupported of ["What about next quarter?", "What about next quarter’s EPS guidance?"]) {
+    assert.equal((await run(unsupported)).answer.status, "unavailable", unsupported);
+  }
   fixture.fixtureCik = "0000002488";
   assert.deepEqual((await run()).answer, unavailable);
   fixture.fixtureCik = "0001045810";
@@ -782,7 +786,7 @@ test("stored Room continuations preserve the verified subject through three foll
     fixture.savedResearchSummary = { assets: [{ ticker: "NVDA", summary: "Bitget verified rNVDA and its market performance. This sentence is not evidence." }], ...(scenario.stored ? { researchThreadScope: scenario.stored } : {}) };
     fixture.fixtureQuestion = scenario.text;
     fixture.fixtureCatalog = scenario.firstMissing ? null : tokenGuidanceParity.catalog;
-    for (const [n, question] of [followUp, "What was management’s revenue guidance for next quarter?", followUp].entries()) {
+    for (const [n, question] of [followUp, "What was management’s revenue guidance for next quarter?", researchOutlookParity.revenueFollowUp].entries()) {
       const reply = await continuation(question, "The previous prose alleges rNVDA, OKX and a paid quote.");
       const resolved = scenario.answer ?? (scenario.firstMissing && n > 0 ? tokenGuidanceParity.answer : null);
       if (resolved) {
@@ -832,7 +836,7 @@ test("guest follows a signed context across turns; older clients can relay it wi
   ]) {
     let reply = await parse(await ask({ question: scenario.text }));
     fixture.fixtureCatalog = scenario.firstMissing ? null : tokenGuidanceParity.catalog;
-    for (const [n, question] of [followUp, "What was management’s revenue guidance for next quarter?", followUp].entries()) {
+    for (const [n, question] of [followUp, "What was management’s revenue guidance for next quarter?", researchOutlookParity.revenueFollowUp].entries()) {
       reply = await parse(await ask({ question, ...(n === 1 ? { followUpQuestion: reply.guestThreadQuestion } : { followUpScope: reply.guestThreadScope }) }));
       const resolved = scenario.answer ?? (scenario.firstMissing && n > 0 ? tokenGuidanceParity.answer : null);
       if (resolved) {

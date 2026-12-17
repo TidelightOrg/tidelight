@@ -24,6 +24,7 @@ export const researchOutlookParity = {
   ...researchAnswerParity,
   previousQuestion: researchAnswerParity.questions[0],
   followUp: "What was management’s outlook for next quarter?",
+  revenueFollowUp: "What about next quarter’s revenue guidance?",
 };
 const { url, publishedAt } = researchOutlookParity;
 researchOutlookParity.evidence = {

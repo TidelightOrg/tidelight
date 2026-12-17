@@ -56,12 +56,14 @@ type FilingAnswer = { text: string; sourceUrls: string[]; status?: "answered" };
 export type FilingIssuer = { cik: string; ticker: string; companyName?: string };
 
 const guidanceWords = "(?:outlook|guidance|forecast)";
-const futureQuarter = "(?:(?:for|in) (?:the )?(?:next|following|upcoming) (?:fiscal )?quarter)";
+const relativeQuarter = "(?:next|following|upcoming) (?:fiscal )?quarter";
+const futureQuarter = "(?:for|in) (?:the )?" + relativeQuarter;
 const earningsRelease = "(?:(?:after|from|in|on) (?:its |the |their )?(?:latest|most recent) (?:earnings(?: (?:release|report|call))?|quarterly results))";
 const qualifier = "(?: " + futureQuarter + ")?(?: " + earningsRelease + ")?";
 const publisher = "(the company|management|they|it|[a-z][a-z0-9.-]{1,19}(?: [a-z][a-z0-9.-]{1,19}){0,3})";
 const owner = "(?:(the company's|company's|management's|its|their|[a-z][a-z0-9.-]{1,19}(?: [a-z][a-z0-9.-]{1,19}){0,3}'s) )?";
-const exactGuidanceQuestion = new RegExp("^(?:(?:what (?:is|was) |what's |any )?(?:the )?" + owner + "(?:latest )?(?:company(?:-wide)? |total )?(?:revenue )?" + guidanceWords + qualifier
+const exactGuidanceQuestion = new RegExp("^(?:what about (?:the )?" + relativeQuarter + "'s revenue " + guidanceWords
+  + "|(?:what (?:is|was) |what's |any )?(?:the )?" + owner + "(?:latest )?(?:company(?:-wide)? |total )?(?:revenue )?" + guidanceWords + qualifier
   + "|what (?:revenue )?" + guidanceWords + " did " + publisher + " (?:give|provide|share|report|publish|announce)" + qualifier
   + "|what did " + publisher + " (?:expect|forecast|guide to) " + futureQuarter + "(?: " + earningsRelease + ")?)$", "i");
 
@@ -92,7 +94,7 @@ function validUtcInstant(value: string) {
 }
 
 export function isContextualManagementOutlook(question: string) {
-  return /\b(?:management|company|revenue (?:guidance|outlook|forecast))\b/i.test(question) && asksForSupportedOutlook(question, null);
+  return /\b(?:management|company|revenue\s+(?:guidance|outlook|forecast))\b/i.test(question) && asksForSupportedOutlook(question, null);
 }
 
 export function filingAnswerLimitation(question: string): string | undefined {
