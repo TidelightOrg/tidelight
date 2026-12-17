@@ -27,7 +27,7 @@ function snapshot(symbol, interval, close) {
   };
 }
 
-test("the desk never relabels the prior contract's chart, depth, shares, errors or trades", async t => {
+async function mountDesk(t) {
   const dom = new JSDOM("<div id='app'></div>", { url: "https://example.test/futures" });
   const { window } = dom;
   const { document } = window;
@@ -47,6 +47,7 @@ test("the desk never relabels the prior contract's chart, depth, shares, errors 
   const fetch = (url, options) => new Promise(resolve => requests.push({ url, signal: options.signal, resolve }));
   const share = await component("chart-share-button.tsx", name => name.endsWith(".css") ? { default: {} } : require(name), fetch);
   const empty = () => null;
+  const { OrderTypeControl } = await component("futures-workshop-panels.tsx", name => name.startsWith("@/") ? { useModalKeyboard: empty, NavigationIcon: empty } : require(name), fetch);
   const dependencies = {
     "next/navigation": { useRouter: () => ({}) },
     "next/link": { default: empty },
@@ -58,7 +59,7 @@ test("the desk never relabels the prior contract's chart, depth, shares, errors 
     "@/lib/execution-feasibility": require("../lib/execution-feasibility.ts"),
     "@/lib/market-quote-freshness": require("../lib/market-quote-freshness.ts"),
     "@/lib/futures-paper-equity": require("../lib/futures-paper-equity.ts"),
-    "@/app/ui/futures-workshop-panels": { LeverageControl: empty, OrderGuideSheet: empty, OrderTypeControl: empty, TradingToolsButton: empty },
+    "@/app/ui/futures-workshop-panels": { LeverageControl: empty, OrderGuideSheet: empty, OrderTypeControl, TradingToolsButton: empty },
   };
   const { default: Desk } = await component("futures-trading-station.tsx", name => dependencies[name] ?? (name.startsWith("@/") ? { default: empty } : require(name)), fetch);
   await act(async () => root.render(React.createElement(Desk, { signedIn: false, cash: 10000, position: null, fills: [], decisions: [] })));
@@ -70,6 +71,11 @@ test("the desk never relabels the prior contract's chart, depth, shares, errors 
     select.dispatchEvent(new window.Event("change", { bubbles: true }));
   });
   const answer = (index, data) => act(async () => requests[index].resolve({ ok: !data.error, json: async () => data }));
+  return { window, find, click, change, answer, requests, poll: () => poll() };
+}
+
+test("the desk never relabels the prior contract's chart, depth, shares, errors or trades", async t => {
+  const { find, click, change, answer, requests, poll } = await mountDesk(t);
   const waiting = () => {
     assert.equal(find(".station-book-row, .station-trade-row, .station-depth-ratio, .station-spread"), null);
     assert.equal(find(".station-ohlc b").textContent, "—");
@@ -123,4 +129,56 @@ test("the desk never relabels the prior contract's chart, depth, shares, errors 
   await click("1H");
   assert.equal(requests.length, 7);
   ready(156);
+});
+
+test("paper limit and trigger drafts belong to one contract, not the chart timeframe", async t => {
+  const { window, find, click, change, answer, requests } = await mountDesk(t);
+  const field = () => find(".workshop-price-field input");
+  const selectType = async type => {
+    await act(async () => find(".workshop-order-current").click());
+    await act(async () => Array.from(window.document.querySelectorAll(".workshop-order-picker button")).find(button => button.querySelector("span")?.textContent === type).click());
+  };
+  const enter = (input, value) => act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  const margin = () => find('.station-ticket input[min="10"]');
+  await answer(0, snapshot("NVDAUSDT", "15m", 150));
+  await enter(margin(), "75");
+  await act(async () => find(".station-book-row.ask").click());
+  assert.equal(field().value, "151");
+  await selectType("Conditional");
+  await enter(field(), "149.75");
+  assert.equal(field().value, "149.75");
+  await click("1H");
+  assert.equal(field().value, "149.75");
+  await answer(1, snapshot("NVDAUSDT", "1H", 152));
+  await selectType("Limit");
+  assert.equal(field().value, "151");
+
+  await change("AMDUSDT");
+  assert.equal(field().value, "");
+  assert.equal(field().placeholder, "Waiting for quote");
+  assert.equal(margin().value, "75");
+  await selectType("Conditional");
+  assert.equal(field().value, "");
+  assert.equal(field().placeholder, "Waiting for quote");
+  await change("NVDAUSDT");
+  assert.equal(field().value, "");
+  assert.equal(field().placeholder, "Waiting for quote");
+  await selectType("Limit");
+  assert.equal(field().value, "");
+  assert.equal(field().placeholder, "Waiting for quote");
+  assert.equal(requests[2].signal.aborted, true);
+  await answer(2, snapshot("AMDUSDT", "1H", 98));
+  assert.equal(field().value, "");
+  assert.equal(field().placeholder, "Waiting for quote");
+  await answer(3, snapshot("NVDAUSDT", "1H", 154));
+  assert.equal(field().value, "");
+  assert.equal(field().placeholder, "154.0000");
+  await enter(field(), "156.125");
+  await change("NVDAUSDT");
+  assert.equal(requests.length, 4);
+  assert.equal(field().value, "156.125");
+  assert.ok(requests.every(({ url }) => url.startsWith("/api/futures/candles?")));
 });
