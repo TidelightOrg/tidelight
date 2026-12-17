@@ -9,6 +9,7 @@
 .tidelight-react-state{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;color:var(--tidelight-muted,#67766e)}
 .tidelight-react-state strong{color:var(--tidelight-foreground,#142822)}
 .tidelight-react-state button{margin-top:.35rem;border:1px solid var(--tidelight-border,#dfe5dc);border-radius:.6rem;background:transparent;color:inherit;padding:.55rem .8rem;font:inherit;cursor:pointer}
+.tidelight-react-answer p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .tidelight-react-card.is-loading{min-height:8.8rem;background:linear-gradient(100deg,var(--tidelight-surface,#fffefa) 35%,var(--tidelight-muted-surface,#f1f2eb) 50%,var(--tidelight-surface,#fffefa) 65%);background-size:220% 100%;animation:tidelight-react-shimmer 1.5s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.tidelight-react-card.is-loading{animation:none}}
 @keyframes tidelight-react-shimmer{to{background-position-x:-220%}}

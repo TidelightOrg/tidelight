@@ -86,3 +86,7 @@ tidelight research get "$FIRST_JOB_ID" --json
 ```sh
 tidelight research answer NVDA "What could change that assessment?" --context-job "$FIRST_JOB_ID" --wait
 ```
+
+## 研究回答的显示（0.1.4 源码）
+
+`research answer --wait` 先显示回答和已知限制。任务已完成但没有可用回答时，终端会明确说明，不会直接打印证据列表。按提示执行 `research get JOB_ID --json` 查看原任务的完整证据；这不会再次提交问题。当前公开的 0.1.3 不包含此源码功能。

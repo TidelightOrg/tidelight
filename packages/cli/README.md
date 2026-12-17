@@ -79,7 +79,7 @@ After configuring a scoped key, run:
 tidelight research answer NVDA "What changed after earnings?" --wait
 ```
 
-The CLI prints the answer before the command for inspecting its sources. After a polling timeout, look for the same command on stderr. Set `FIRST_JOB_ID` to the ID in that command. Read the original job instead of sending a new `research answer` request:
+The CLI prints the answer and its limits before the command for inspecting sources. If a completed question has no usable answer, it says so rather than printing a wall of evidence. After a polling timeout, look for the same read command on stderr. Set `FIRST_JOB_ID` to the ID in that command. Read the original job instead of sending a new `research answer` request:
 
 ```sh
 tidelight research get "$FIRST_JOB_ID" --json
