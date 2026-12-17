@@ -56,3 +56,14 @@ test("a generic report must bind the quarterly claim to the dated release; segme
   assert.equal(parse(head + explicitCompanyReport.replace(" The company posted", " A year ago, the company posted")), null);
   assert.equal(parseEarningsRelease({ html: explicitCompanyReport, url, accepted, asOf: Date.parse(accepted) - 1 }), null);
 });
+
+test("reported comparisons are not taken from adjusted parentheticals in either order", () => {
+  const report = comparisons => parse(head + explicitCompanyReport.replace(", up 12 percent year over year", comparisons));
+  for (const text of [
+    " (up 8% year over year in constant currency), up 5% year over year",
+    ", up 5% year over year (up 8% year over year in constant currency)",
+  ]) assert.deepEqual(report(text).revenue.yoy, { value: 5, direction: "up" });
+  assert.equal(report(" (up 8% year over year in constant currency)").revenue.yoy, undefined);
+  const legacy = "<p>Example today reported revenue for the fourth quarter ended September 26, 2026, of $95.1 billion on a non-GAAP basis.</p>";
+  assert.equal(parse(legacy), null);
+});
