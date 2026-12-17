@@ -34,7 +34,7 @@ export function isTokenPriceAmount(value: string) {
 }
 
 function scaledGap(input: TokenPriceInputs): Extract<TokenPriceGap, { status: "unavailable" }>
-  | { status: "scaled"; token: bigint; reference: bigint; difference: bigint } {
+  | { status: "scaled"; token: bigint; share: bigint; ratio: bigint; reference: bigint; difference: bigint } {
   const token = scaledAmount(input.tokenPrice);
   const share = scaledAmount(input.sharePrice);
   const ratio = scaledAmount(input.sharesPerToken);
@@ -44,7 +44,7 @@ function scaledGap(input: TokenPriceInputs): Extract<TokenPriceGap, { status: "u
     return { status: "unavailable", reason: "currency_mismatch" };
   }
   const reference = share * ratio;
-  return { status: "scaled", token, reference, difference: token * SCALE - reference };
+  return { status: "scaled", token, share, ratio, reference, difference: token * SCALE - reference };
 }
 
 export function tokenPriceGapBand(input: TokenPriceInputs, thresholdBps: number) {
@@ -56,13 +56,39 @@ export function tokenPriceGapBand(input: TokenPriceInputs, thresholdBps: number)
   return numerator >= boundary ? "premium" : numerator <= -boundary ? "discount" : "inside";
 }
 
+function direction(difference: bigint) {
+  return difference === BigInt(0) ? "parity" : difference > BigInt(0) ? "premium" : "discount";
+}
+
+function decimal(value: bigint, places: number, fixed = false) {
+  const text = value.toString().padStart(places + 1, "0");
+  const fraction = fixed ? text.slice(-places) : text.slice(-places).replace(/0+$/, "");
+  return text.slice(0, -places) + (fraction ? "." + fraction : "");
+}
+
+export function tokenPriceGapReadout(input: TokenPriceInputs) {
+  const result = scaledGap(input);
+  if (result.status === "unavailable") return result;
+  const { token, share, ratio, reference, difference } = result;
+  const magnitude = difference < BigInt(0) ? -difference : difference;
+  const numerator = magnitude * BigInt(10_000);
+  const percentage = numerator > BigInt(0) && numerator < reference ? "<0.01"
+    : difference < BigInt(0) && numerator > reference * BigInt(9_999) ? ">99.99"
+    : decimal((numerator + reference / BigInt(2)) / reference, 2, true);
+  return {
+    status: "calculated" as const, direction: direction(difference), currency: input.tokenCurrency,
+    tokenPrice: decimal(token, 18), sharePrice: decimal(share, 18), sharesPerToken: decimal(ratio, 18),
+    referencePerToken: decimal(reference, 36), absoluteDifference: decimal(magnitude, 36), percentage,
+  };
+}
+
 export function calculateTokenPriceGap(input: TokenPriceInputs): TokenPriceGap {
   const result = scaledGap(input);
   if (result.status === "unavailable") return result;
   const { token, reference, difference } = result;
   return {
     status: "calculated",
-    direction: difference === BigInt(0) ? "parity" : difference > BigInt(0) ? "premium" : "discount",
+    direction: direction(difference),
     currency: input.tokenCurrency,
     tokenPrice: Number(token.toString() + "e-18"),
     referencePerToken: Number(reference.toString() + "e-36"),

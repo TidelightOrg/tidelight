@@ -1,4 +1,4 @@
-import { calculateTokenPriceGap } from "./token-price-gap.ts";
+import { tokenPriceGapReadout } from "./token-price-gap.ts";
 
 export const MAX_DOCUMENT_BYTES = 24 * 1024;
 export const modes = ["premium", "funding", "depth"] as const;
@@ -192,22 +192,18 @@ export function compareWorksheet(input: Worksheet, nowMs: number): Comparison {
   if (mode !== "funding" && (!sessions.includes(a.session) || a.session !== b.session)) return blocked("Choose the same market session for both observations.");
 
   if (mode === "premium") {
-    const result = calculateTokenPriceGap({ tokenPrice: a.price, sharePrice: b.price, sharesPerToken: p.ratio, tokenCurrency: a.currency, shareCurrency: b.currency });
-    const token = amount(a.price), share = amount(b.price), ratio = amount(p.ratio);
-    if (result.status !== "calculated" || !token || !share || !ratio) return blocked("Enter positive last prices and the documented shares per token. Do not assume a 1:1 ratio.");
-    const reference = share * ratio;
-    const gap = token * scale - reference;
-    const numerator = (gap < zero ? -gap : gap) * bp;
-    const rounded = (numerator + reference / BigInt(2)) / reference;
-    const display = numerator < reference ? "<0.01" : result.direction === "discount" && numerator > reference * (bp - BigInt(1))
-      ? ">99.99" : exact(rounded, 2);
+    const result = tokenPriceGapReadout({ tokenPrice: a.price, sharePrice: b.price, sharesPerToken: p.ratio, tokenCurrency: a.currency, shareCurrency: b.currency });
+    if (result.status !== "calculated" || !amount(a.price) || !amount(b.price) || !amount(p.ratio)) {
+      return blocked("Enter positive last prices and the documented shares per token. Do not assume a 1:1 ratio.");
+    }
+    const display = result.percentage.replace(/\.00$/, "").replace(/(\.\d)0$/, "$1");
     return {
       status: "calculated", title: "Token versus share value", skewSeconds,
       summary: result.direction === "parity" ? "At parity" : display + "% " + result.direction,
       explanation: "One token is compared with " + p.ratio + " shares. Fees, redemption rights and FX are excluded.",
       readings: [
         { label: "Token price", value: a.price.trim(), unit: a.currency, detail: a.source },
-        { label: "Share value per token", value: exact(reference, 24), unit: a.currency, detail: b.source },
+        { label: "Share value per token", value: result.referencePerToken, unit: a.currency, detail: b.source },
       ],
     };
   }
