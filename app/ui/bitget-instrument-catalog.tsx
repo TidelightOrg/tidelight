@@ -126,6 +126,7 @@ export default function BitgetInstrumentCatalog({ surface }: { surface: Surface 
     return searchBitgetCatalog(filtered, query, order);
   }, [candidates, desk, fundId, funds, query, sort]);
 
+  const catalogError = zh ? "暂时无法获取 Bitget 产品目录。" : error;
   const heading = surface === "market-map" ? (zh ? "Bitget 产品目录" : "Bitget instrument catalog")
     : surface === "strategy-lab" ? (zh ? "研究产品目录" : "Catalog context for research")
       : (zh ? "永续合约目录" : "Perpetual listing context");
@@ -136,15 +137,15 @@ export default function BitgetInstrumentCatalog({ surface }: { surface: Surface 
       <button type="button" onClick={() => void load()} disabled={busy}>{busy ? (zh ? "更新中…" : "Checking…") : (zh ? "刷新目录" : "Refresh catalog")}</button>
     </header>
     <p className="bitget-catalog-intro">{zh ? "此目录仅供查阅。在 Bitget 上架并不代表可在 Tidelight 交易。" : "Read only. A Bitget listing does not grant trading access in Tidelight."}</p>
-    {error && !payload ? <div className="bitget-catalog-message" role="alert">{error} No sample instruments or inferred listings are shown.</div> : null}
-    {!payload && !error ? <div className="bitget-catalog-message" role="status">Loading Bitget instrument and Reality reference feeds…</div> : null}
+    {error && !payload ? <div className="bitget-catalog-message" role="alert">{catalogError} {zh ? "不显示示例或推测的产品。" : "No sample instruments or inferred listings are shown."}</div> : null}
+    {!payload && !error ? <div className="bitget-catalog-message" role="status">{zh ? "正在加载 Bitget 产品和 Reality 参考数据…" : "Loading Bitget instrument and Reality reference feeds…"}</div> : null}
     {payload ? <>
       <div className={`bitget-catalog-status ${payload.status}`} role="status">
         <span>{statusLabel(payload.status, zh)}</span>
         <small>{zh ? "记录时间" : "Observed"} {observedTime(payload.observedAt, zh)}<br />{zh ? "来源时间" : "Provider"} {observedTime(payload.providerTimestamp, zh)}</small>
       </div>
-      {error ? <p className="bitget-catalog-warning" role="alert">{error}</p> : null}
-      <div className="bitget-catalog-counts" aria-label="Discovered instrument counts">
+      {error ? <p className="bitget-catalog-warning" role="alert">{catalogError}</p> : null}
+      <div className="bitget-catalog-counts" aria-label={zh ? "已发现的产品数量" : "Discovered instrument counts"}>
         <div><b>{count(payload.coverage.realityTokens)}</b><span>{zh ? "Reality 现货代币" : "Reality spot tokens"}</span></div>
         <div><b>{count(payload.coverage.stockTokens)}</b><span>{zh ? "其他股票代币" : "Other stock tokens"}</span></div>
         <div><b>{count(payload.coverage.stockPerpetuals)}</b><span>{zh ? "美股永续合约" : "US stock perps"}</span></div>
@@ -163,7 +164,7 @@ export default function BitgetInstrumentCatalog({ surface }: { surface: Surface 
         <label className="bitget-catalog-search">
           <span>{zh ? "搜索" : "Search"}</span>
           <input type="search" value={query} onChange={event => { setQuery(event.target.value); setVisibleCount(8); }}
-            placeholder={zh ? "代码、发行人或基金主题" : "Symbol, issuer or theme"} aria-label="Search discovered Bitget instruments" />
+            placeholder={zh ? "代码、发行人或基金主题" : "Symbol, issuer or theme"} aria-label={zh ? "搜索已发现的 Bitget 产品" : "Search discovered Bitget instruments"} />
         </label>
         {(funds.length > 0 || fundId) && <label className="bitget-fund-filter">
           <span>{zh ? "基金主题" : "Fund focus"}</span>
