@@ -221,7 +221,11 @@ export class TidelightClient {
     if (!/^[A-Za-z][A-Za-z0-9.]{0,9}$/.test(ticker)) throw new TypeError("ticker must be a supported stock symbol.");
     if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) throw new TypeError("idempotencyKey must be 8 to 128 valid characters.");
     const normalized = question.trim().replace(/\s+/g, " ");
-    if (Array.from(normalized).length < 5 || Array.from(normalized).length > 500) throw new TypeError("question must be 5 to 500 characters.");
+    const characters = Array.from(normalized);
+    if (characters.length < 5 || characters.length > 500 || characters.some(character => {
+      const code = character.codePointAt(0)!;
+      return code < 32 || (code >= 0xd800 && code <= 0xdfff);
+    })) throw new TypeError("question must be 5 to 500 characters.");
     if (options.contextJobId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(options.contextJobId)) throw new TypeError("Invalid context research job ID.");
     return this.jobRequest<{ job_id: string; status: ResearchJobStatus; duplicate: boolean; request_id: string }>("/research/answers", "POST", { ticker, question: normalized, ...(options.contextJobId ? { context_job_id: options.contextJobId } : {}) }, idempotencyKey, options.signal);
   }

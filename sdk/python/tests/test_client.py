@@ -167,6 +167,26 @@ class ClientTests(unittest.TestCase):
         self.assertTrue(calls[0].full_url.endswith("/v1/research/answers"))
         self.assertEqual(json.loads(calls[0].data), {"ticker": "NVDA", "question": "What changed?", "context_job_id": job_id})
 
+    def test_questions_use_normalized_unicode_scalars_and_fit_the_wire_budget(self):
+        calls = []
+        previous = "10000000-0000-4000-8000-000000000001"
+
+        def opener(request, **_kwargs):
+            calls.append(request)
+            return FakeResponse({"job_id": previous, "status": "queued"})
+
+        client = Client(KEY, opener=opener)
+        for invalid in ("a      b", "📈" * 501, "e\u0301" * 250 + "x", "Risk\x00?", "Risk\x1e?", "Risk\ud800?"):
+            with self.subTest(invalid=repr(invalid)), self.assertRaises(ValueError):
+                client.submit_research_answer("NVDA", invalid, "request-utf8")
+        self.assertEqual(calls, [])
+        for question in ("📈" * 500, "e\u0301" * 250, "Ìròyìn wo?"):
+            client.submit_research_answer("NVDA", f"\ufeff  {question}\n ", f"request-{len(calls)}", context_job_id=previous)
+            body = calls[-1].data
+            self.assertLessEqual(len(body), 6000)
+            self.assertIn(question.encode("utf-8"), body)
+            self.assertEqual(json.loads(body), {"ticker": "NVDA", "question": question, "context_job_id": previous})
+
     def test_research_job_validates_before_network(self):
         client = Client(KEY, opener=lambda *_args, **_kwargs: self.fail("transport called"))
         with self.assertRaises(ValueError):

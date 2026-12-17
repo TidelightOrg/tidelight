@@ -16,6 +16,9 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
+_ECMASCRIPT_WHITESPACE = re.compile(r"[\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+")
+
+
 class _NoRedirect(HTTPRedirectHandler):
     """Keep bearer credentials on the configured API origin."""
 
@@ -306,8 +309,8 @@ class Client:
             raise ValueError("ticker must be a supported stock symbol.")
         if not isinstance(idempotency_key, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{8,128}", idempotency_key):
             raise ValueError("idempotency_key must be 8 to 128 valid characters.")
-        normalized = " ".join(question.split()) if isinstance(question, str) else ""
-        if not 5 <= len(normalized) <= 500:
+        normalized = _ECMASCRIPT_WHITESPACE.sub(" ", question).strip(" ") if isinstance(question, str) else ""
+        if not 5 <= len(normalized) <= 500 or any(ord(char) < 32 or 0xD800 <= ord(char) <= 0xDFFF for char in normalized):
             raise ValueError("question must be 5 to 500 characters.")
         if context_job_id is not None and (not isinstance(context_job_id, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", context_job_id, re.I)):
             raise ValueError("Invalid context research job ID.")
@@ -408,7 +411,7 @@ class Client:
         headers = {"Authorization": f"Bearer {self._api_key}", "Accept": "application/json"}
         data = None
         if body is not None:
-            data = json.dumps(body).encode()
+            data = json.dumps(body, ensure_ascii=path != "/research/answers").encode("utf-8")
             headers["Content-Type"] = "application/json"
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
