@@ -1,4 +1,42 @@
-.page{max-width:1010px}
+.page { max-width: 1010px; container-type: inline-size; }
+.intro { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.intro h1 { margin: 0; font: 600 clamp(29px, 4vw, 42px)/1.13 var(--display); letter-spacing: -.04em; text-wrap: balance; }
+.intro .back { margin: 0; order: 1; flex: none; }
+.tools {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 22px 0 30px;
+}
+.tools a {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 78px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--panel);
+  font: 550 15px/1.35 var(--font);
+  text-decoration: none;
+  text-wrap: balance;
+}
+.tools svg { width: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--mint-2); }
+.tools a > span:last-child { color: var(--muted); font: 400 19px/1 var(--font); }
+.tools a:hover { border-color: var(--mint-2); background: color-mix(in srgb, var(--mint-2) 6%, var(--panel)); }
+.tools a:focus-visible { outline: 2px solid var(--mint-2); outline-offset: 3px; }
+@container (max-width: 885px) {
+  .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 525px) {
+  .intro { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .intro .back { order: 0; margin-top: -8px; }
+  .tools { grid-template-columns: minmax(0, 1fr); margin: 18px 0 24px; gap: 6px; }
+  .tools a { grid-template-columns: 28px minmax(0, 1fr) auto; min-height: 54px; padding: 10px 13px; }
+}
 .back{display:inline-flex;align-items:center;min-height:40px;margin:-10px 0 18px;color:var(--muted);font-size:12px;text-decoration:none}
 .back:hover,.sourceCard a:hover,.venueCard a:hover,.footer a:hover{color:var(--mint)}
 .heading{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;padding-bottom:24px;border-bottom:1px solid var(--line)}

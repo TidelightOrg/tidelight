@@ -15,7 +15,7 @@ export default function MarketsPage() {
       <div className={styles.actions}>
         <Link href="/research">Research an event</Link>
         <Link href="/watchlist">Build your company radar</Link>
-        <Link href="/markets/compare">Compare token prices</Link>
+        <Link href="/markets/compare" prefetch={false}>Compare markets</Link>
         <Link href="/markets/corporate-actions">Corporate actions</Link>
       </div>
     </header>
