@@ -23,6 +23,10 @@ function book(fixture) {
       evidence: [{ kind: "catalog", sourceUrl, observedAt: new Date(now - 800).toISOString(), providerTimestamp: null, effectiveAt: null }],
     },
     source: { id: venueId + "-depth", name: venueId, url: sourceUrl + "book" },
+    snapshotEvidence: {
+      format: "aggregated_price_level_snapshot", instrumentId, sourceId: venueId + "-depth",
+      sourceUrl: sourceUrl + "depth-format", observedAtMs: now - 800,
+    },
     exactInstrumentMapping: {
       ...window, instrumentId, canonicalInstrumentId, verified: true, evidenceUrls: [sourceUrl + "mapping"],
     },
@@ -58,6 +62,8 @@ test("reports displayed quantities and the weaker side's fraction of the explici
   assert.equal(result.right.twoSidedCoveragePct, 66.66);
   assert.equal(result.right.termsUrl, input.right.distributionEvidence.termsUrl);
   assert.equal(result.right.sourceUrl, input.right.source.url);
+  assert.equal(result.right.snapshotFormat, "aggregated_price_level_snapshot");
+  assert.equal(result.right.snapshotFormatSourceUrl, input.right.snapshotEvidence.sourceUrl);
   assert.equal(Object.hasOwn(result, "winner"), false);
   const reversed = compareDisplayedTokenCoverage({ ...input, left: input.right, right: input.left });
   assert.deepEqual(reversed.right, result.left);
@@ -86,8 +92,8 @@ test("the midpoint band is inclusive and decimal targets cannot round up to full
   const input = pair();
   input.targetBaseQuantity = 0.3;
   input.depthBandBps = 10;
-  input.left.bids = [{ price: 99.9, quantity: 0.1 }, { price: 99.9, quantity: 0.2 }];
-  input.left.asks = [{ price: 100.1, quantity: 0.29999999999999993 }, { price: 100.10000000000001, quantity: 1 }];
+  input.left.bids = [{ price: 99.95, quantity: 0.1 }, { price: 99.9, quantity: 0.2 }];
+  input.left.asks = [{ price: 100.05, quantity: 0.29999999999999993 }, { price: 100.10000000000001, quantity: 1 }];
   const result = compareDisplayedTokenCoverage(input);
   assert.equal(result.left.bidBaseQuantity, "0.3");
   assert.equal(result.left.askBaseQuantity, "0.29999999999999993");
@@ -114,6 +120,8 @@ test("requires explicit capture limits, band, size, book order, permission and l
     ["invalid_depth", x => { x.left.asks.reverse(); }],
     ["invalid_depth", x => { x.left.bids = []; }],
     ["invalid_depth", x => { x.left.bids = Array(101).fill(x.left.bids[0]); }],
+    ["duplicate_price_levels", x => { x.left.bids.push({ ...x.left.bids.at(-1), quantity: 900 }); }],
+    ["duplicate_price_levels", x => { x.right.asks[1].price = x.right.asks[0].price; }],
     ["stale_book", x => { x.maxBookAgeMs = 499; }],
     ["timestamp_mismatch", x => { x.maxTimestampSkewMs = 499; }],
     ["inconsistent_clocks", x => { x.left.observedAtMs--; }],
@@ -144,6 +152,8 @@ test("an underlying match is not an exact token or venue-unit match", () => {
     x => { x.left.exactInstrumentMapping.evidenceUrls = Array(1); },
     x => { x.left.exactInstrumentMapping.canonicalInstrumentId = " " + x.left.underlying.assetId; },
     x => { x.left.instrument.underlying.assetId = "us-equity:OTHER"; },
+    x => { x.left.instrument.evidence = Array(1); },
+    x => { x.right.instrument.evidence.length++; },
     x => { x.left.instrument.venueStatus = "suspended"; },
     x => { x.left.instrument.instrumentType = "us_stock_perpetual"; },
     x => { x.left.instrument.evidence[0].observedAt = new Date(now + 1).toISOString(); },
@@ -157,6 +167,7 @@ test("an underlying match is not an exact token or venue-unit match", () => {
   for (const mutate of [
     x => { x.left.exactInstrumentMapping.canonicalInstrumentId = x.left.distributionEvidence.canonicalInstrumentId = "token:TEST:issuer-b"; },
     x => { x.left.instrument.instrumentType = "reality_token"; },
+    x => { x.left.instrument.underlying.symbol = "OTHER"; },
     x => { x.left.baseUnit = x.left.instrument.baseUnit = "TTEST"; },
     x => { x.left.quoteCurrency = x.left.instrument.quoteCurrency = x.left.instrument.priceUnit = "USDT"; },
   ]) {
@@ -164,4 +175,70 @@ test("an underlying match is not an exact token or venue-unit match", () => {
     mutate(input);
     assert.deepEqual(compareDisplayedTokenCoverage(input), { status: "unavailable", reason: "different_instrument" }, String(mutate));
   }
+});
+
+test("unknown formats, order rows and book deltas cannot be interpreted as normalized price levels", () => {
+  for (const mutate of [
+    x => { delete x.left.snapshotEvidence; },
+    x => { x.left.snapshotEvidence.format = "constituent_order_rows"; },
+    x => { x.left.snapshotEvidence.format = "aggregated_price_level_delta"; },
+    x => { x.left.snapshotEvidence.format = "unknown"; },
+    x => { x.left.snapshotEvidence.sourceId = x.right.source.id; },
+    x => { x.left.snapshotEvidence.instrumentId = x.right.instrument.id; },
+    x => { x.left.snapshotEvidence.sourceUrl = "http://venue-a.example.test/depth"; },
+    x => { x.left.snapshotEvidence.observedAtMs = x.left.observedAtMs + 1; },
+    x => { x.left.snapshotEvidence.observedAtMs = "1800000000000"; },
+  ]) {
+    const input = pair();
+    mutate(input);
+    assert.deepEqual(compareDisplayedTokenCoverage(input), { status: "unavailable", reason: "depth_schema_unverified" }, String(mutate));
+  }
+});
+
+test("a nominally different venue is not distinct provenance when provider, direct host or source is reused", () => {
+  for (const mutate of [
+    x => {
+      const sourceId = " " + x.left.source.id.toUpperCase() + " ";
+      x.right.source.id = x.right.distributionEvidence.sourceId = x.right.snapshotEvidence.sourceId = sourceId;
+    },
+    x => { x.right.source.url = "https://www.Venue-A.example.test.:443/another-book#latest"; },
+    x => {
+      x.right.instrument.providerId = x.left.instrument.providerId.toUpperCase();
+      const newId = buildMarketInstrumentId(x.right.instrument);
+      x.right.instrument.id = x.right.distributionEvidence.instrumentId = x.right.exactInstrumentMapping.instrumentId = x.right.snapshotEvidence.instrumentId = newId;
+    },
+  ]) {
+    const input = pair();
+    mutate(input);
+    assert.deepEqual(compareDisplayedTokenCoverage(input), { status: "unavailable", reason: "source_conflict" }, String(mutate));
+  }
+});
+
+test("identity, session and disclosure evidence cannot be postdated or retrofitted", () => {
+  const nanosLater = ms => new Date(ms).toISOString().replace(/Z$/, "000001Z");
+  for (const [reason, mutate] of [
+    ["unverified_token", x => { x.left.instrument.evidence[0].observedAt = nanosLater(x.left.observedAtMs); }],
+    ["unverified_token", x => {
+      x.left.instrument.evidence[0].providerTimestamp = nanosLater(Date.parse(x.left.instrument.evidence[0].observedAt));
+    }],
+    ["unverified_token", x => { x.right.instrument.evidence[0].effectiveAt = nanosLater(x.left.providerTimestampMs); }],
+    ["unverified_token", x => { x.left.exactInstrumentMapping.observedAtMs = x.left.observedAtMs + 1; }],
+    ["unverified_token", x => { x.right.exactInstrumentMapping.effectiveAtMs = x.left.providerTimestampMs + 1; }],
+    ["session_unverified", x => { x.left.sessionEvidence.observedAtMs = x.left.observedAtMs + 1; }],
+    ["session_unverified", x => { x.right.sessionEvidence.effectiveFromMs = x.left.providerTimestampMs + 1; }],
+    ["source_permission_not_cleared", x => { x.left.distributionEvidence.observedAtMs = x.left.observedAtMs + 1; }],
+    ["source_permission_not_cleared", x => { x.right.distributionEvidence.effectiveAtMs = x.left.providerTimestampMs + 1; }],
+  ]) {
+    const input = pair();
+    mutate(input);
+    assert.deepEqual(compareDisplayedTokenCoverage(input), { status: "unavailable", reason }, String(mutate));
+  }
+  const inclusive = pair();
+  inclusive.left.instrument.evidence[0].observedAt = new Date(inclusive.left.observedAtMs).toISOString();
+  inclusive.left.instrument.evidence[0].providerTimestamp = inclusive.left.instrument.evidence[0].observedAt;
+  inclusive.right.instrument.evidence[0].effectiveAt = inclusive.left.instrument.evidence[0].observedAt;
+  inclusive.right.sessionEvidence.effectiveFromMs = inclusive.left.providerTimestampMs;
+  inclusive.right.exactInstrumentMapping.effectiveAtMs = inclusive.left.providerTimestampMs;
+  inclusive.right.distributionEvidence.effectiveAtMs = inclusive.left.providerTimestampMs;
+  assert.equal(compareDisplayedTokenCoverage(inclusive).status, "available");
 });
