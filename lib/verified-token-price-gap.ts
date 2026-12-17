@@ -56,16 +56,22 @@ function evidenceClock(value: string) {
   return BigInt(ms) * BigInt(1_000_000) + BigInt(subMs.padEnd(6, "0"));
 }
 
-export function hasEffectiveInstrumentEvidence(quote: ExactMarketQuoteObservation, firstPriceMs: number) {
+export function hasEffectiveInstrumentEvidence(quote: Pick<ExactMarketQuoteObservation, "instrument" | "observedAtMs">, firstPriceMs: number) {
   if (!Number.isSafeInteger(firstPriceMs) || !Number.isSafeInteger(quote.observedAtMs)) return false;
-  return quote.instrument.evidence.every(item => {
+  const { evidence } = quote.instrument;
+  if (!evidence.length) return false;
+  const captured = BigInt(quote.observedAtMs) * BigInt(1_000_000);
+  const firstPrice = BigInt(firstPriceMs) * BigInt(1_000_000);
+  for (const item of evidence) {
+    if (!item) return false;
     const observed = evidenceClock(item.observedAt);
     const published = item.providerTimestamp === null ? null : evidenceClock(item.providerTimestamp);
     const effective = item.effectiveAt === null ? null : evidenceClock(item.effectiveAt);
-    return observed !== null && observed <= BigInt(quote.observedAtMs) * BigInt(1_000_000)
-      && (item.providerTimestamp === null || (published !== null && published <= observed))
-      && (item.effectiveAt === null || (effective !== null && effective <= BigInt(firstPriceMs) * BigInt(1_000_000)));
-  });
+    if (observed === null || observed > captured
+      || (item.providerTimestamp !== null && (published === null || published > observed))
+      || (item.effectiveAt !== null && (effective === null || effective > firstPrice))) return false;
+  }
+  return true;
 }
 
 export function measureVerifiedTokenPriceGap(input: TokenPriceObservation): VerifiedTokenPriceGap {

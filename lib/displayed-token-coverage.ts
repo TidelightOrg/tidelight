@@ -1,10 +1,18 @@
 import type { ExactMarketQuoteObservation } from "./exact-market-quote-comparison.ts";
 import { isMarketInstrumentDescriptorV1, type MarketInstrumentDescriptorV1 } from "./market-instrument-schema.ts";
 import { compareVenueLiquidity, type OrderBookLevel, type VenueOrderBookObservation } from "./market-liquidity-comparison.ts";
+import { hasEffectiveInstrumentEvidence } from "./verified-token-price-gap.ts";
 
 export type MappedTokenBook = VenueOrderBookObservation & {
   instrument: MarketInstrumentDescriptorV1;
   source: ExactMarketQuoteObservation["source"];
+  snapshotEvidence: {
+    format: "aggregated_price_level_snapshot";
+    sourceId: string;
+    instrumentId: string;
+    sourceUrl: string;
+    observedAtMs: number;
+  };
   sessionEvidence: ExactMarketQuoteObservation["sessionEvidence"];
   exactInstrumentMapping: ExactMarketQuoteObservation["exactInstrumentMapping"] & {
     instrumentId: string;
@@ -28,14 +36,19 @@ type CoverageInput = {
   targetBaseQuantity: number;
 };
 
-function sourceUrl(value: string) {
-  if (typeof value !== "string") return false;
+function sourceHost(value: string) {
+  if (typeof value !== "string") return null;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password;
+    return url.protocol === "https:" && !url.username && !url.password
+      ? url.hostname.replace(/^www\./, "").replace(/\.$/, "") : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function sameIdentity(left: string, right: string) {
+  return left.trim().toLowerCase() === right.trim().toLowerCase();
 }
 
 function clock(value: number | null): value is number {
@@ -43,20 +56,20 @@ function clock(value: number | null): value is number {
 }
 
 function current(evidence: Pick<MappedTokenBook["exactInstrumentMapping"], "observedAtMs" | "effectiveAtMs" | "expiresAtMs">,
-  providerTime: number, evaluatedAtMs: number) {
-  return clock(evidence.observedAtMs) && evidence.observedAtMs <= evaluatedAtMs
-    && clock(evidence.effectiveAtMs) && evidence.effectiveAtMs <= providerTime
+  capturedAtMs: number, firstPriceMs: number, evaluatedAtMs: number) {
+  return clock(evidence.observedAtMs) && evidence.observedAtMs <= capturedAtMs
+    && clock(evidence.effectiveAtMs) && evidence.effectiveAtMs <= firstPriceMs
     && (evidence.expiresAtMs === null || (clock(evidence.expiresAtMs) && evidence.expiresAtMs > evaluatedAtMs));
 }
 
-function blocker(book: MappedTokenBook, evaluatedAtMs: number) {
-  const { instrument, underlying, providerTimestampMs: time, sessionEvidence: session,
-    exactInstrumentMapping: mapping, distributionEvidence: rights, source } = book;
-  if (!clock(time) || !clock(book.observedAtMs) || time > book.observedAtMs || book.observedAtMs > evaluatedAtMs) {
+function blocker(book: MappedTokenBook, firstPriceMs: number, evaluatedAtMs: number) {
+  const { instrument, underlying, providerTimestampMs: time, observedAtMs, sessionEvidence: session,
+    exactInstrumentMapping: mapping, distributionEvidence: rights, source, snapshotEvidence } = book;
+  if (!clock(time) || !clock(observedAtMs) || time > observedAtMs || observedAtMs > evaluatedAtMs) {
     return "inconsistent_clocks";
   }
   if (!isMarketInstrumentDescriptorV1(instrument) || !underlying || underlying.verified !== true
-    || !Array.isArray(underlying.evidenceUrls) || !Array.from(underlying.evidenceUrls).every(sourceUrl)
+    || !Array.isArray(underlying.evidenceUrls) || !underlying.evidenceUrls.length || !Array.from(underlying.evidenceUrls).every(sourceHost)
     || !instrument.underlying || instrument.underlying.assetId !== underlying.assetId
     || !["equity", "etf"].includes(instrument.underlying.assetClass)
     || !["stock_token", "reality_token"].includes(instrument.instrumentType)
@@ -64,27 +77,29 @@ function blocker(book: MappedTokenBook, evaluatedAtMs: number) {
     || instrument.contract !== null || instrument.venueId !== book.venueId || instrument.venueProductId !== book.venueProductId
     || instrument.priceUnit !== book.quoteCurrency || instrument.quoteCurrency !== book.quoteCurrency
     || instrument.baseUnit !== book.baseUnit || instrument.riskFlags.some(flag => flag === "underlying_unverified" || flag === "session_unverified")
-    || instrument.evidence.some(item => !sourceUrl(item.sourceUrl) || Date.parse(item.observedAt) > evaluatedAtMs
-      || (item.effectiveAt !== null && Date.parse(item.effectiveAt) > time)
-      || (item.providerTimestamp !== null && Date.parse(item.providerTimestamp) > evaluatedAtMs))
+    || !instrument.evidence.every(item => sourceHost(item.sourceUrl))
+    || !hasEffectiveInstrumentEvidence(book, firstPriceMs)
     || !mapping || mapping.verified !== true || mapping.instrumentId !== instrument.id
     || typeof mapping.canonicalInstrumentId !== "string" || !mapping.canonicalInstrumentId.trim()
     || mapping.canonicalInstrumentId.trim() !== mapping.canonicalInstrumentId
-    || mapping.canonicalInstrumentId === underlying.assetId || !current(mapping, time, evaluatedAtMs)
-    || !Array.isArray(mapping.evidenceUrls) || !mapping.evidenceUrls.length || !Array.from(mapping.evidenceUrls).every(sourceUrl)) {
+    || mapping.canonicalInstrumentId === underlying.assetId || !current(mapping, observedAtMs, firstPriceMs, evaluatedAtMs)
+    || !Array.isArray(mapping.evidenceUrls) || !mapping.evidenceUrls.length || !Array.from(mapping.evidenceUrls).every(sourceHost)) {
     return "unverified_token";
   }
   if (!session || session.venueId !== book.venueId || session.phase !== book.session
-    || !["regular", "extended", "overnight"].includes(book.session) || !sourceUrl(session.sourceUrl)
-    || !clock(session.observedAtMs) || session.observedAtMs > evaluatedAtMs
-    || !clock(session.effectiveFromMs) || session.effectiveFromMs > time
+    || !["regular", "extended", "overnight"].includes(book.session) || !sourceHost(session.sourceUrl)
+    || !clock(session.observedAtMs) || session.observedAtMs > observedAtMs
+    || !clock(session.effectiveFromMs) || session.effectiveFromMs > firstPriceMs
     || !clock(session.effectiveUntilMs) || session.effectiveUntilMs <= evaluatedAtMs) {
     return "session_unverified";
   }
-  if (!source || !sourceUrl(source.url) || typeof source.id !== "string" || !source.id.trim()
+  if (!source || !sourceHost(source.url) || typeof source.id !== "string" || !source.id.trim()
     || !rights || rights.scope !== "public_depth_comparison" || rights.instrumentId !== instrument.id
     || rights.canonicalInstrumentId !== mapping.canonicalInstrumentId || rights.sourceId !== source.id
-    || !sourceUrl(rights.termsUrl) || !current(rights, time, evaluatedAtMs)) return "source_permission_not_cleared";
+    || !sourceHost(rights.termsUrl) || !current(rights, observedAtMs, firstPriceMs, evaluatedAtMs)) return "source_permission_not_cleared";
+  if (snapshotEvidence?.format !== "aggregated_price_level_snapshot" || snapshotEvidence.sourceId !== source.id
+    || snapshotEvidence.instrumentId !== instrument.id || !sourceHost(snapshotEvidence.sourceUrl)
+    || !clock(snapshotEvidence.observedAtMs) || snapshotEvidence.observedAtMs > observedAtMs) return "depth_schema_unverified";
   return null;
 }
 
@@ -125,6 +140,7 @@ function coverage(book: MappedTokenBook, target: bigint, band: number) {
   return {
     instrumentId: book.instrument.id, venueId: book.venueId, venueProductId: book.venueProductId,
     sourceId: book.source.id, sourceUrl: book.source.url, termsUrl: book.distributionEvidence.termsUrl,
+    snapshotFormat: book.snapshotEvidence.format, snapshotFormatSourceUrl: book.snapshotEvidence.sourceUrl,
     mappingEvidenceUrls: [...book.exactInstrumentMapping.evidenceUrls], sessionSourceUrl: book.sessionEvidence.sourceUrl,
     providerTimestampMs: book.providerTimestampMs, observedAtMs: book.observedAtMs,
     bidBaseQuantity: decimal(bids), askBaseQuantity: decimal(asks),
@@ -138,15 +154,26 @@ export function compareDisplayedTokenCoverage(input: CoverageInput) {
   if (!left || !right || !clock(evaluatedAtMs) || !target || !Number.isSafeInteger(depthBandBps)
     || depthBandBps < 1 || depthBandBps >= 10_000 || !Number.isSafeInteger(input.maxBookAgeMs)
     || !Number.isSafeInteger(input.maxTimestampSkewMs)) return { status: "unavailable", reason: "invalid_inputs" } as const;
-  const reason = blocker(left, evaluatedAtMs) ?? blocker(right, evaluatedAtMs);
+  const firstPriceMs = Math.min(left.providerTimestampMs ?? NaN, right.providerTimestampMs ?? NaN);
+  if (!clock(firstPriceMs)) return { status: "unavailable", reason: "inconsistent_clocks" } as const;
+  const reason = blocker(left, firstPriceMs, evaluatedAtMs) ?? blocker(right, firstPriceMs, evaluatedAtMs);
   if (reason) return { status: "unavailable", reason } as const;
   if (left.exactInstrumentMapping.canonicalInstrumentId !== right.exactInstrumentMapping.canonicalInstrumentId
     || left.instrument.instrumentType !== right.instrument.instrumentType || left.baseUnit !== right.baseUnit
-    || left.quoteCurrency !== right.quoteCurrency || left.instrument.underlying?.assetClass !== right.instrument.underlying?.assetClass) {
+    || left.quoteCurrency !== right.quoteCurrency || left.instrument.underlying?.assetClass !== right.instrument.underlying?.assetClass
+    || left.instrument.underlying?.symbol !== right.instrument.underlying?.symbol) {
     return { status: "unavailable", reason: "different_instrument" } as const;
+  }
+  if (sameIdentity(left.source.id, right.source.id) || sourceHost(left.source.url) === sourceHost(right.source.url)
+    || sameIdentity(left.instrument.providerId, right.instrument.providerId)) {
+    return { status: "unavailable", reason: "source_conflict" } as const;
   }
   const checked = compareVenueLiquidity({ ...input, left, right });
   if (checked.status !== "available") return checked;
+  if ([left.bids, left.asks, right.bids, right.asks].some(side =>
+    side.some((level, index) => index > 0 && level.price === side[index - 1].price))) {
+    return { status: "unavailable", reason: "duplicate_price_levels" } as const;
+  }
   const a = coverage(left, target, depthBandBps);
   const b = coverage(right, target, depthBandBps);
   if (!a || !b) return { status: "unavailable", reason: "unsupported_precision" } as const;
