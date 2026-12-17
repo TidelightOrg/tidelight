@@ -31,7 +31,8 @@ test("an explicitly year-over-year bullet keeps reported company growth apart fr
   assert.equal(parse(yoyLead.replace("corresponding period of last fiscal year", "immediately preceding fiscal quarter")+yoyRows), null);
   assert.equal(parse(yoyLead+yoyRows.replace("Revenue was", "Constant currency revenue was")), null);
   for (const adjusted of ["19% in constant currency", "19% (in constant currency)"]) {
-    assert.equal(parse(yoyLead+yoyRows.replace("19% (up 21% in constant currency)", adjusted)), null);
+    const trustedAmount = parse(yoyLead+yoyRows.replace("19% (up 21% in constant currency)", adjusted));
+    assert.deepEqual(trustedAmount.revenue, { value: 92_300_000_000 });
   }
 });
 
@@ -52,7 +53,9 @@ test("explicit consolidated two-year tables use the current year and reported ba
 test("a generic report must bind the quarterly claim to the dated release; segment and prior-year quotations are not totals", () => {
   assert.equal(parse(head + explicitCompanyReport.replace("posted quarterly", "posted services and hardware quarterly")), null);
   assert.equal(parse(head + explicitCompanyReport.replace("quarterly revenue", "full fiscal year revenue")), null);
-  assert.equal(parse(head + explicitCompanyReport.replace("year over year.", "year over year on an adjusted basis.")), null);
+  const qualified = parse(head + explicitCompanyReport.replace("year over year.", "year over year on an adjusted basis."));
+  assert.equal(qualified.revenue.value, 114_500_000_000);
+  assert.equal(qualified.revenue.yoy, undefined);
   assert.equal(parse(head + explicitCompanyReport.replace(" The company posted", " A year ago, the company posted")), null);
   assert.equal(parseEarningsRelease({ html: explicitCompanyReport, url, accepted, asOf: Date.parse(accepted) - 1 }), null);
 });
@@ -77,4 +80,17 @@ test("legacy dated-revenue prose must identify company totals, not a product or 
   for (const label of ["Revenue", "Total revenue", "Total company revenue"])
     assert.equal(parse("<p>" + label + ending + "</p>").revenue.value, 95_100_000_000);
   assert.equal(parse("<h1>Fiscal 2026 highlights</h1><p>Example today reported revenue" + ending + "</p>").revenue.value, 95_100_000_000);
+});
+
+
+test("keeps a separately stated reported comparison when an adjusted one follows inline or in parentheses", () => {
+  const revenue = "Example today reported revenue for the fourth quarter ended September 26, 2026, of $95.1 billion";
+  for (const compare of [" (up 12% from a year ago)", ", up 12% from a year ago and up 14% in constant currency", " (up 12% from a year ago and up 14% in constant currency)", ", up 12% from a year ago and up 14% on a constant-currency basis"]) {
+    const release = parse(revenue + compare + ".");
+    assert.equal(release.revenue.value, 95_100_000_000);
+    assert.deepEqual(release.revenue.yoy, { value: 12, direction: "up" });
+  }
+  const report = parse(revenue + ". Data Center segment revenue was $50 billion (up 8% year over year).");
+  assert.deepEqual(report.segment.results.yoy, { value: 8, direction: "up" });
+  assert.equal(parse(revenue + " (in constant currency), up 12% from a year ago."), null);
 });

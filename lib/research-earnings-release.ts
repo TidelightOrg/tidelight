@@ -72,20 +72,35 @@ function directional(value: string, direction: string) {
   return change(Number(value) * (direction.toLowerCase() === "down" ? -1 : 1));
 }
 
-function proseComparisons(text: string) {
-  const reported = text.replace(/\([^)]*\)/g, " ");
-  const qoq = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:from (?:the )?(?:prior|previous) quarter|sequentially|quarter[- ]over[- ]quarter)\\b", "i").exec(reported);
-  const yoy = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:from a year ago|from (?:the )?same quarter (?:a year earlier|last year)|year[- ]over[- ]year)\\b", "i").exec(reported);
-  return { qoq: qoq ? directional(qoq[2], qoq[1]) : undefined, yoy: yoy ? directional(yoy[2], yoy[1]) : undefined };
+const adjustedRevenueQualifier = /\b(?:(?:in|at) constant[- ]currency|on (?:an? )?(?:constant[- ]currency|adjusted|normalized|non-GAAP) basis|excluding (?:the |all )?(?:effects?|impact) of)\b/i;
+
+function comparisonClauses(text: string) {
+  return text.replace(/\(([^)]{0,150})\)/g, (_full, inner: string) =>
+    adjustedRevenueQualifier.test(inner) && !/\d+(?:\.\d+)?\s*(?:%|percent\b)/i.test(inner)
+      ? " " + inner + " "
+      : "; " + inner + "; ",
+  ).split(/;|(?:,\s*|\b(?:and|or)\s+)(?=(?:up|down|increased|decreased|flat)\b)/i);
 }
 
-const adjustedRevenueQualifier = /\b(?:in constant currency|on (?:an? )?(?:adjusted|normalized|non-GAAP) basis|excluding (?:the |all )?(?:effects?|impact) of)\b/i;
+function proseComparisons(text: string) {
+  const qoq = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:from (?:the )?(?:prior|previous) quarter|sequentially|quarter[- ]over[- ]quarter)\\b", "i");
+  const yoy = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:from a year ago|from (?:the )?same quarter (?:a year earlier|last year)|year[- ]over[- ]year)\\b", "i");
+  const reported = comparisonClauses(text).filter(clause => !adjustedRevenueQualifier.test(clause));
+  const find = (pattern: RegExp) => {
+    const values = reported.flatMap(clause => {
+      const match = pattern.exec(clause);
+      const comparison = match ? directional(match[2], match[1]) : undefined;
+      return comparison ? [comparison] : [];
+    });
+    const first = values[0];
+    return first && values.every(item => item.value === first.value && item.direction === first.direction) ? first : undefined;
+  };
+  return { qoq: find(qoq), yoy: find(yoy) };
+}
 
-function adjustedOnlyRevenue(tail: string) {
-  const plain = tail.replace(/\([^)]*\)/g, " ");
-  if (adjustedRevenueQualifier.test(plain)) return true;
-  return [...tail.matchAll(/\(([^)]{0,130})\)/g)].some(match =>
-    adjustedRevenueQualifier.test(match[1]) && !/\d+(?:\.\d+)?\s*(?:%|percent\b)/i.test(match[1]));
+function amountIsAdjusted(tail: string) {
+  const [unqualifiedAmount] = comparisonClauses(tail)[0].split(/\b(?:up|down|increased|decreased)\s+\d/i);
+  return adjustedRevenueQualifier.test(unqualifiedAmount);
 }
 
 function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount | null {
@@ -95,17 +110,19 @@ function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount
     + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,140})", "i").exec(cut);
   if (standalone && toDate(standalone[1], standalone[2], standalone[3]) === period.periodEnd) {
     const value = parseUsd(standalone[4], standalone[5]);
-    if (Number.isFinite(value) && !adjustedOnlyRevenue(standalone[6])) return { value, ...proseComparisons(standalone[6]) };
+    if (Number.isFinite(value) && !amountIsAdjusted(standalone[6])) return { value, ...proseComparisons(standalone[6]) };
   }
   const sameQuarterPriorYear = new RegExp(datedQuarter
     + ",?\\s+as compared to (?:the )?corresponding period (?:of|in) (?:the )?(?:last|prior|previous) fiscal year"
     + "\\s*:[\\s•·]*Revenue was\\s+" + moneyPattern
     + "\\s+and (increased|decreased)\\s+" + percentPattern + "((?:[^.!?•·]|\\.(?=\\d)){0,110})", "i").exec(cut);
   if (!sameQuarterPriorYear || toDate(sameQuarterPriorYear[1], sameQuarterPriorYear[2], sameQuarterPriorYear[3]) !== period.periodEnd
-      || adjustedOnlyRevenue(sameQuarterPriorYear[8])) return null;
+    ) return null;
   const value = parseUsd(sameQuarterPriorYear[4], sameQuarterPriorYear[5]);
-  const yoy = directional(sameQuarterPriorYear[7], sameQuarterPriorYear[6].toLowerCase() === "decreased" ? "down" : "up");
-  return Number.isFinite(value) && yoy ? { value, yoy } : null;
+  const firstComparison = comparisonClauses(sameQuarterPriorYear[6] + " " + sameQuarterPriorYear[7] + "%" + sameQuarterPriorYear[8])[0];
+  const yoy = adjustedRevenueQualifier.test(firstComparison) ? undefined
+    : directional(sameQuarterPriorYear[7], sameQuarterPriorYear[6].toLowerCase() === "decreased" ? "down" : "up");
+  return Number.isFinite(value) ? { value, ...(yoy ? { yoy } : {}) } : null;
 }
 
 function consolidatedRevenueTable(cut: string, period: ReportingPeriod): SourceAmount | null {
@@ -135,7 +152,7 @@ function readRevenue(text: string, period: ReportingPeriod): SourceAmount | null
   const release = new RegExp("(?:^|[.!?•·]\\s+|\\btoday (?:reported|posted)\\s+)(?:total(?: company)?\\s+)?revenue for the (?:first|second|third|fourth) quarter ended " + longDate + ",?\\s+(?:was|of)\\s+" + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,175})", "i").exec(cut);
   if (release && toDate(release[1], release[2], release[3]) === period.periodEnd) {
     const value = parseUsd(release[4], release[5]);
-    if (Number.isFinite(value) && !adjustedOnlyRevenue(release[6])) return { value, ...proseComparisons(release[6]) };
+    if (Number.isFinite(value) && !amountIsAdjusted(release[6])) return { value, ...proseComparisons(release[6]) };
   }
   const corroborated = datedCompanyRevenue(cut, period) ?? consolidatedRevenueTable(cut, period);
   if (corroborated) return corroborated;
@@ -160,7 +177,7 @@ function readSegment(text: string, url: string): EarningsRelease["segment"] {
   for (const match of text.slice(0, 14_000).matchAll(current)) {
     const value = parseUsd(match[2], match[3]);
     const comparisons = proseComparisons(match[4]);
-    if (!Number.isFinite(value) || adjustedOnlyRevenue(match[4]) || !comparisons.qoq && !comparisons.yoy) continue;
+    if (!Number.isFinite(value) || amountIsAdjusted(match[4]) || !comparisons.qoq && !comparisons.yoy) continue;
     const source = { name: match[1], results: { value, ...comparisons }, url };
     if (comparisons.qoq && comparisons.yoy) return source;
     candidate ??= source;
@@ -168,7 +185,7 @@ function readSegment(text: string, url: string): EarningsRelease["segment"] {
   const section = new RegExp("\\bHighlights\\s+" + names + "\\s*[•·]?\\s*(?:first|second|third|fourth)[- ]quarter revenue was\\s+" + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,135})", "i").exec(text.slice(0, 14_000));
   if (!section) return candidate;
   const value = parseUsd(section[2], section[3]);
-  return Number.isFinite(value) && !adjustedOnlyRevenue(section[4]) ? { name: section[1], results: { value, ...proseComparisons(section[4]) }, url } : candidate;
+  return Number.isFinite(value) && !amountIsAdjusted(section[4]) ? { name: section[1], results: { value, ...proseComparisons(section[4]) }, url } : candidate;
 }
 
 function readOutlook(text: string): EarningsRelease["outlook"] {
