@@ -618,6 +618,22 @@ export async function getBitgetCandles(symbol: string, interval: CandleInterval,
   }).sort((left, right) => left.timestamp - right.timestamp);
 }
 
+function replayFundingRows(body: BitgetEnvelope<unknown>, symbol: string, maxRows: number, receivedAt: number) {
+  const { requestTime, data } = body;
+  if (typeof requestTime !== "number" || !Number.isSafeInteger(requestTime)
+    || requestTime - receivedAt > 5_000 || receivedAt - requestTime > 120_000) {
+    throw new Error("Bitget returned a stale funding capture.");
+  }
+  if (!Array.isArray(data) || data.length > maxRows) throw new Error("Bitget returned an invalid funding page.");
+  for (const row of data) {
+    if (row?.symbol !== symbol || ("category" in row && row.category !== "USDT-FUTURES")
+      || ("productType" in row && row.productType !== "USDT-FUTURES")) {
+      throw new Error("Bitget funding evidence does not match the requested stock perpetual.");
+    }
+  }
+  return data as Array<Record<string, unknown>>;
+}
+
 export async function getBitgetHistoricalFunding(symbol: string, startTime: number, endTime: number): Promise<{ settlements: MarketFundingSettlement[]; settlementIntervalHours: 4 | 8; receivedAt: number }> {
   const historyCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
   if (!STOCK_PERP_UNIVERSE.includes(symbol as typeof STOCK_PERP_UNIVERSE[number]) || !Number.isSafeInteger(startTime) || !Number.isSafeInteger(endTime) || startTime < historyCutoff || endTime <= startTime || endTime > Date.now() || endTime - startTime > 90 * 24 * 60 * 60 * 1000) {
@@ -627,33 +643,28 @@ export async function getBitgetHistoricalFunding(symbol: string, startTime: numb
   const intervalQuery = new URLSearchParams({ category: "USDT-FUTURES", symbol });
   const currentFundingTask = (async () => {
     await paceBitgetFundingPage();
-    return fetchBitget<Array<{ fundingRateInterval?: string | number }>>(`/market/current-fund-rate?${intervalQuery}`, 0);
+    return fetchBitget<unknown>(`/market/current-fund-rate?${intervalQuery}`, 0);
   })();
   const pageTasks = Array.from({ length: 6 }, async (_, index) => {
     const pageNo = index + 1;
     const query = new URLSearchParams({ symbol, productType: "USDT-FUTURES", pageNo: String(pageNo), pageSize: String(pageSize) });
-    await paceBitgetFundingPage();
-    const response = await fetch(`https://api.bitget.com/api/v2/mix/market/history-fund-rate?${query}`, {
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(9_000),
-    });
-    if (!response.ok) throw new Error(`Bitget funding history returned HTTP ${response.status}`);
-    const body = await response.json() as { code?: string; data?: unknown };
-    if (body.code !== "00000" || !Array.isArray(body.data)) throw new Error("Bitget returned an invalid historical funding archive.");
-    return body.data as Array<{ fundingRate?: unknown; fundingTime?: unknown }>;
+    return fetchBitgetClassic<unknown>(`market/history-fund-rate?${query}`);
   });
   const [currentFunding, pages] = await Promise.all([currentFundingTask, Promise.all(pageTasks)]);
-  const rawInterval = currentFunding.data[0]?.fundingRateInterval;
-  const settlementIntervalHours = rawInterval == null || String(rawInterval).trim() === "" ? Number.NaN : Number(rawInterval);
+  const receivedAt = Date.now();
+  const rawInterval = replayFundingRows(currentFunding, symbol, 1, receivedAt)[0]?.fundingRateInterval;
+  const settlementIntervalHours = rawInterval === "4" ? 4 : rawInterval === "8" ? 8 : rawInterval;
   if (settlementIntervalHours !== 4 && settlementIntervalHours !== 8) throw new Error("Bitget did not return a supported current stock-perpetual funding interval.");
   const settlements = new Map<number, number>();
   for (const page of pages) {
-    for (const row of page) {
-      const timestamp = typeof row?.fundingTime === "number" || typeof row?.fundingTime === "string" ? Number(row.fundingTime) : Number.NaN;
-      const rawRate = row?.fundingRate;
-      const rate = rawRate == null || (typeof rawRate === "string" && rawRate.trim() === "") ? Number.NaN : typeof rawRate === "number" || typeof rawRate === "string" ? Number(rawRate) : Number.NaN;
-      if (!Number.isSafeInteger(timestamp) || timestamp <= 0 || timestamp > 100_000_000_000_000 || !Number.isFinite(rate) || Math.abs(rate) > 1) throw new Error("Bitget returned an invalid historical funding settlement.");
+    for (const row of replayFundingRows(page, symbol, pageSize, receivedAt)) {
+      const rawTime = row.fundingTime;
+      const timestamp = typeof rawTime === "number" ? rawTime : typeof rawTime === "string" && /^\d{13}$/.test(rawTime) ? Number(rawTime) : NaN;
+      const rawRate = row.fundingRate;
+      const rate = typeof rawRate === "number" ? rawRate
+        : typeof rawRate === "string" && /^-?(?:0(?:\.\d{1,18})?|1(?:\.0{1,18})?)$/.test(rawRate.trim()) ? Number(rawRate) : NaN;
+      if (!Number.isSafeInteger(timestamp) || timestamp < 1_000_000_000_000 || timestamp > page.requestTime!
+        || !Number.isFinite(rate) || Math.abs(rate) > 1) throw new Error("Bitget returned an invalid historical funding settlement.");
       if (timestamp >= startTime && timestamp <= endTime) {
         const existingRate = settlements.get(timestamp);
         if (existingRate !== undefined && existingRate !== rate) throw new Error("Bitget returned conflicting rates for one funding settlement time.");
@@ -662,5 +673,5 @@ export async function getBitgetHistoricalFunding(symbol: string, startTime: numb
     }
   }
   const ordered = [...settlements.entries()].map(([timestamp, rate]) => ({ timestamp, rate })).sort((left, right) => left.timestamp - right.timestamp);
-  return { settlements: ordered, settlementIntervalHours, receivedAt: Date.now() };
+  return { settlements: ordered, settlementIntervalHours, receivedAt };
 }

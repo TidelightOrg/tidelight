@@ -12,14 +12,14 @@ test("Bitget historical funding uses the stock-perpetual product, paginates safe
   t.mock.method(globalThis, "fetch", async (input, init) => {
     const url = new URL(String(input));
     calls.push({ url, init });
-    if (url.pathname === "/api/v3/market/current-fund-rate") return Response.json({ code: "00000", data: [{ fundingRateInterval: "8" }] });
+    if (url.pathname === "/api/v3/market/current-fund-rate") return Response.json({ code: "00000", requestTime: Date.now(), data: [{ symbol: "NVDAUSDT", fundingRateInterval: "8" }] });
     const pageNo = Number(url.searchParams.get("pageNo"));
-    if (pageNo === 1) return Response.json({ code: "00000", data: Array.from({ length: 100 }, (_, index) => ({ fundingRate: "0", fundingTime: String(end + (100 - index) * 1000) })) });
-    if (pageNo === 2) return Response.json({ code: "00000", data: [
-      { fundingRate: "0.002", fundingTime: String(end) },
-      { fundingRate: "0.001", fundingTime: String(start) },
+    if (pageNo === 1) return Response.json({ code: "00000", requestTime: Date.now(), data: Array.from({ length: 100 }, (_, index) => ({ symbol: "NVDAUSDT", fundingRate: "0", fundingTime: String(end + (100 - index) * 1000) })) });
+    if (pageNo === 2) return Response.json({ code: "00000", requestTime: Date.now(), data: [
+      { symbol: "NVDAUSDT", fundingRate: "0.002", fundingTime: String(end) },
+      { symbol: "NVDAUSDT", fundingRate: "0.001", fundingTime: String(start) },
     ] });
-    return Response.json({ code: "00000", data: [] });
+    return Response.json({ code: "00000", requestTime: Date.now(), data: [] });
   });
 
   const result = await getBitgetHistoricalFunding("NVDAUSDT", start, end);
@@ -43,14 +43,57 @@ test("Bitget funding rejects unsupported symbols, overlong windows and malformed
   await assert.rejects(getBitgetHistoricalFunding("UNKNOWNUSDT", start, end), /supported stock perpetuals/);
   await assert.rejects(getBitgetHistoricalFunding("NVDAUSDT", end - 91 * DAY, end), /90-day history window/);
   t.mock.method(globalThis, "fetch", async (input) => new URL(String(input)).pathname === "/api/v3/market/current-fund-rate"
-    ? Response.json({ code: "00000", data: [{ fundingRateInterval: "8" }] })
-    : Response.json({ code: "00000", data: [{ fundingRate: "", fundingTime: String(end) }] }));
+    ? Response.json({ code: "00000", requestTime: Date.now(), data: [{ symbol: "NVDAUSDT", fundingRateInterval: "8" }] })
+    : Response.json({ code: "00000", requestTime: Date.now(), data: [{ symbol: "NVDAUSDT", fundingRate: "", fundingTime: String(end) }] }));
   await assert.rejects(getBitgetHistoricalFunding("NVDAUSDT", start, end), /invalid historical funding settlement/);
 });
 
 test("Bitget funding rejects an unknown contract interval", async (t) => {
-  t.mock.method(globalThis, "fetch", async () => Response.json({ code: "00000", data: [{ fundingRateInterval: "12" }] }));
+  t.mock.method(globalThis, "fetch", async () => Response.json({ code: "00000", requestTime: Date.now(), data: [{ symbol: "NVDAUSDT", fundingRateInterval: "12" }] }));
   await assert.rejects(getBitgetHistoricalFunding("NVDAUSDT", start, end), /did not return a supported current stock-perpetual funding interval/);
+});
+
+function simulateFunding(t) {
+  let current, lastPage;
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const url = new URL(String(input));
+    const data = url.pathname === "/api/v3/market/current-fund-rate"
+      ? current : url.searchParams.get("pageNo") === "6" ? lastPage : { data: [] };
+    return Response.json({ code: "00000", requestTime: Date.now(), ...data });
+  });
+  return async (interval, history) => {
+    current = interval;
+    lastPage = history;
+    return getBitgetHistoricalFunding("NVDAUSDT", start, end);
+  };
+}
+
+const contract = { symbol: "NVDAUSDT", fundingRateInterval: "4" };
+const settled = { symbol: "NVDAUSDT", fundingTime: String(end), fundingRate: "-0.00001" };
+const interval = { data: [contract] };
+const history = { data: [settled] };
+
+test("replay funding needs exactly one matching interval and verifies every page before filtering", async (t) => {
+  const capture = simulateFunding(t);
+  const mismatch = /does not match the requested stock perpetual/;
+  await assert.rejects(capture({ data: [{ ...contract, symbol: "AMDUSDT" }] }, history), mismatch);
+  await assert.rejects(capture({ data: [contract, contract] }, history), /invalid funding page/);
+  await assert.rejects(capture({ data: [{ ...contract, fundingRateInterval: [4] }] }, history), /supported current stock-perpetual funding interval/);
+  for (const row of [{ ...settled, symbol: undefined }, { ...settled, productType: "COIN-FUTURES" }, { ...settled, fundingTime: String(start - 1), symbol: "AMDUSDT" }]) {
+    await assert.rejects(capture(interval, { data: [settled, row] }), mismatch);
+  }
+});
+
+test("replay rejects stale capture clocks, nondecimal settlements and conflicting rows", async (t) => {
+  const capture = simulateFunding(t);
+  await assert.rejects(capture({ ...interval, requestTime: Date.now() - 121_000 }, history), /stale funding capture/);
+  await assert.rejects(capture(interval, { ...history, requestTime: Date.now() + 60_000 }), /stale funding capture/);
+  await assert.rejects(capture(interval, { data: [{ ...settled, fundingRate: "0x0" }] }), /invalid historical funding settlement/);
+  await assert.rejects(capture(interval, { data: [{ ...settled, fundingTime: String(Date.now() + 60_000) }] }), /invalid historical funding settlement/);
+  await assert.rejects(capture(interval, { data: [settled, { ...settled, fundingRate: 0 }] }), /conflicting rates/);
+  const result = await capture(interval, { data: [settled, settled] });
+  assert.deepEqual(result.settlements, [{ timestamp: end, rate: -0.00001 }]);
+  assert.equal(result.settlementIntervalHours, 4);
 });
 
 test("Bitget contract capture retains exact exchange sizing, tick, fee and leverage inputs", async (t) => {
