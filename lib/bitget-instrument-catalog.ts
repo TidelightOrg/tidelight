@@ -62,7 +62,7 @@ export type BitgetInstrumentCatalog = {
     online: number;
     leveraged: number;
     inverse: number;
-  unclassified: number;
+    unclassified: number;
     underlyingUnverified: number;
     sectorUnavailable: number;
   };
@@ -91,11 +91,13 @@ type InstrumentRow = {
   launchTime?: unknown;
 };
 type RealityStockInfo = { symbol?: unknown; code?: unknown };
-type FeedValue<T> = { rows: T[]; providerTimestamp: number | null; observedAt: number };
+type InstrumentCategory = "SPOT" | "USDT-FUTURES";
+type FeedValue<T> = { rows: T[]; providerTimestamp: number | null; observedAt: number; requestOrder: number };
 type CacheState = { spot?: FeedValue<InstrumentRow>; futures?: FeedValue<InstrumentRow>; reality?: FeedValue<RealityStockInfo> };
 
 const lastGood: CacheState = {};
-let moduleCache: { value: BitgetInstrumentCatalog; expiresAt: number } | null = null;
+let moduleCache: { value: BitgetInstrumentCatalog; expiresAt: number; requestStartedAt: number; requestOrder: number } | null = null;
+let lastRequestOrder = 0;
 
 const verifiedEtfExposureByIdentity: Record<string, { dailyTarget: string; direction: "long" | "inverse"; sourceUrl: string; publisher: string }> = {
   "USDT-FUTURES:NVDUSDT:US38747R6291": { dailyTarget: "−2x daily", direction: "inverse", sourceUrl: "https://graniteshares.com/etfs/nvd/", publisher: "GraniteShares" },
@@ -118,6 +120,10 @@ export function resetBitgetInstrumentCatalogCache(): void {
 
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+
+function exactNativeSymbol(value: unknown): string | null {
+  return typeof value === "string" && value !== "" && value.trim() === value ? value : null;
 }
 
 function upper(value: unknown): string | null {
@@ -175,10 +181,20 @@ async function fetchEnvelope<T>(path: string, fetcher: typeof fetch): Promise<Bi
   return body;
 }
 
-async function loadFeed<T>(path: string, fetcher: typeof fetch, now: number): Promise<FeedValue<T>> {
+async function loadFeed<T>(path: string, fetcher: typeof fetch, now: number, requestOrder: number): Promise<FeedValue<T>> {
   const body = await fetchEnvelope<T[]>(path, fetcher);
   const providerTimestamp = parseTimestamp(body.requestTime);
-  return { rows: body.data, providerTimestamp, observedAt: now };
+  return { rows: body.data, providerTimestamp, observedAt: now, requestOrder };
+}
+
+async function loadInstrumentFeed(path: string, category: InstrumentCategory, fetcher: typeof fetch, now: number, requestOrder: number) {
+  const response = await loadFeed<InstrumentRow>(path, fetcher, now, requestOrder);
+  const rows = response.rows.filter(row => Boolean(row) && typeof row === "object" && !Array.isArray(row) && upper(row.category) === category);
+  return { ...response, rows, categoryMismatchCount: response.rows.length - rows.length };
+}
+
+function wrongCategoryOnly(feed: Awaited<ReturnType<typeof loadInstrumentFeed>> | null) {
+  return Boolean(feed?.categoryMismatchCount && feed.rows.length === 0);
 }
 
 function feedAgeStatus<T>(value: FeedValue<T> | undefined, now: number): BitgetCatalogFeedStatus {
@@ -193,16 +209,23 @@ function withinStaleLimit<T>(value: FeedValue<T>, now: number): boolean {
   return timestamp <= now + FUTURE_SKEW_MS && now - timestamp <= MAX_STALE_MS;
 }
 
+function receivedEarlier<T>(incoming: FeedValue<T>, current: FeedValue<T>) {
+  return incoming.observedAt < current.observedAt || (incoming.observedAt === current.observedAt && incoming.requestOrder < current.requestOrder);
+}
+
 function preserveOrLoad<T>(fresh: FeedValue<T> | null, cached: FeedValue<T> | undefined, now: number, error: unknown): { value?: FeedValue<T>; status: BitgetCatalogFeedStatus; warning?: string } {
   if (fresh && fresh.rows.length > 0) {
     const status = feedAgeStatus(fresh, now);
+    if (cached && withinStaleLimit(cached, now) && (receivedEarlier(fresh, cached)
+      || (cached.providerTimestamp !== null && (fresh.providerTimestamp === null || cached.providerTimestamp > fresh.providerTimestamp)))) {
+      return { value: cached, status: "stale", warning: "Bitget returned an older or unclocked catalog snapshot; the newest prior observation is retained." };
+    }
     if (status === "available") return { value: fresh, status };
     if (!withinStaleLimit(fresh, now)) {
       if (cached && withinStaleLimit(cached, now)) return { value: cached, status: "stale", warning: "Bitget returned a catalog older than seven days; the newest prior observation is retained." };
       return { status: "unavailable", warning: "Bitget returned a catalog older than seven days; no stale instruments are shown." };
     }
     if (!cached || !withinStaleLimit(cached, now)) return { value: fresh, status, warning: "Bitget catalog response is older than the six-hour freshness window." };
-    if (cached.providerTimestamp !== null && (fresh.providerTimestamp === null || cached.providerTimestamp > fresh.providerTimestamp)) return { value: cached, status: "stale", warning: "Bitget returned an older catalog snapshot; the newest prior observation is retained." };
     return { value: fresh, status: "stale", warning: "Bitget catalog response is older than the six-hour freshness window." };
   }
   if (fresh && !fresh.rows.length) {
@@ -215,13 +238,22 @@ function preserveOrLoad<T>(fresh: FeedValue<T> | null, cached: FeedValue<T> | un
   return { status: feedStatus, warning: message };
 }
 
-function stockInfoMap(rows: RealityStockInfo[]): Map<string, RealityStockInfo> {
-  const map = new Map<string, RealityStockInfo>();
+function stockInfoMap(rows: RealityStockInfo[]) {
+  const records = new Map<string, RealityStockInfo>();
+  const conflicting = new Set<string>();
   for (const row of rows) {
-    const symbol = upper(row?.symbol);
-    if (symbol) map.set(symbol, row);
+    const symbol = exactNativeSymbol(row?.symbol);
+    const code = upper(row?.code);
+    if (!symbol || !code || !/^[A-Z0-9][A-Z0-9._-]{0,23}$/.test(code) || conflicting.has(symbol)) continue;
+    const prior = records.get(symbol);
+    if (prior && upper(prior.code) !== code) {
+      records.delete(symbol);
+      conflicting.add(symbol);
+    } else if (!prior) {
+      records.set(symbol, row);
+    }
   }
-  return map;
+  return { records, conflictingCount: conflicting.size };
 }
 
 function typeFor(row: InstrumentRow): InstrumentType {
@@ -253,7 +285,7 @@ function evidenceUrl(category: string, symbol: string): string {
 
 function mapInstrument(row: InstrumentRow, info: RealityStockInfo | undefined, observedAt: number, providerTimestamp: number | null, realityObservedAt: number | null, realityProviderTimestamp: number | null): { instrument: BitgetCatalogDescriptor; sourceRecord: BitgetCatalogSourceRecord } | null {
   const category = upper(row.category);
-  const symbol = text(row.symbol);
+  const symbol = exactNativeSymbol(row.symbol);
   const baseCoin = text(row.baseCoin);
   const quoteCoin = text(row.quoteCoin);
   if (!category || !symbol || !baseCoin || !quoteCoin) return null;
@@ -386,50 +418,43 @@ export async function getBitgetInstrumentCatalog(options: { fetcher?: typeof fet
   const fetcher = options.fetcher ?? fetch;
   const now = options.now?.() ?? Date.now();
   if (!options.forceRefresh && moduleCache && now < moduleCache.expiresAt) return moduleCache.value;
+  const requestOrder = ++lastRequestOrder;
 
   const spotPath = "/market/instruments?category=SPOT";
   const futuresPath = "/market/instruments?category=USDT-FUTURES";
   const realityPath = "/reality/market/stock-info";
   const [spotResult, futuresResult, realityResult] = await Promise.allSettled([
-    loadFeed<InstrumentRow>(spotPath, fetcher, now),
-    loadFeed<InstrumentRow>(futuresPath, fetcher, now),
-    loadFeed<RealityStockInfo>(realityPath, fetcher, now),
+    loadInstrumentFeed(spotPath, "SPOT", fetcher, now, requestOrder),
+    loadInstrumentFeed(futuresPath, "USDT-FUTURES", fetcher, now, requestOrder),
+    loadFeed<RealityStockInfo>(realityPath, fetcher, now, requestOrder),
   ]);
   const spotFresh = spotResult.status === "fulfilled" ? spotResult.value : null;
   const futuresFresh = futuresResult.status === "fulfilled" ? futuresResult.value : null;
   const realityFresh = realityResult.status === "fulfilled" ? realityResult.value : null;
-  const spot = preserveOrLoad(spotFresh, lastGood.spot, now, spotResult.status === "rejected" ? spotResult.reason : null);
-  const futures = preserveOrLoad(futuresFresh, lastGood.futures, now, futuresResult.status === "rejected" ? futuresResult.reason : null);
+  const wrongSpot = wrongCategoryOnly(spotFresh);
+  const wrongFutures = wrongCategoryOnly(futuresFresh);
+  const wrongCategoryError = new BitgetCatalogError("Bitget catalog response contained no rows from the requested category.", "unavailable");
+  const spot = preserveOrLoad(wrongSpot ? null : spotFresh, lastGood.spot, now, wrongSpot ? wrongCategoryError : spotResult.status === "rejected" ? spotResult.reason : null);
+  const futures = preserveOrLoad(wrongFutures ? null : futuresFresh, lastGood.futures, now, wrongFutures ? wrongCategoryError : futuresResult.status === "rejected" ? futuresResult.reason : null);
   const reality = preserveOrLoad(realityFresh, lastGood.reality, now, realityResult.status === "rejected" ? realityResult.reason : null);
 
-  if (spot.value && (!lastGood.spot || spot.value.observedAt >= lastGood.spot.observedAt)) lastGood.spot = spot.value;
-  if (futures.value && (!lastGood.futures || futures.value.observedAt >= lastGood.futures.observedAt)) lastGood.futures = futures.value;
-  if (reality.value && (!lastGood.reality || reality.value.observedAt >= lastGood.reality.observedAt)) lastGood.reality = reality.value;
+  if (spot.value && (!lastGood.spot || !receivedEarlier(spot.value, lastGood.spot))) lastGood.spot = spot.value;
+  if (futures.value && (!lastGood.futures || !receivedEarlier(futures.value, lastGood.futures))) lastGood.futures = futures.value;
+  if (reality.value && (!lastGood.reality || !receivedEarlier(reality.value, lastGood.reality))) lastGood.reality = reality.value;
   const spotValue = asFeedValue(spot);
   const futuresValue = asFeedValue(futures);
   const realityValue = asFeedValue(reality);
-  const stockInfoBySymbol = stockInfoMap(realityValue?.rows ?? []);
-  const sourceRecords = [
-    ...(spotValue?.rows ?? []),
-    ...(futuresValue?.rows ?? []),
-  ].filter((row): row is InstrumentRow => Boolean(row) && typeof row === "object");
+  const { records: stockInfoBySymbol, conflictingCount: conflictingRealityCount } = stockInfoMap(realityValue?.rows ?? []);
+  const categoryMismatchCount = (spotFresh?.categoryMismatchCount ?? 0) + (futuresFresh?.categoryMismatchCount ?? 0);
   const providerTimestamp = [spotValue?.providerTimestamp, futuresValue?.providerTimestamp, realityValue?.providerTimestamp]
     .filter((value): value is number => value !== null && value !== undefined)
     .sort((left, right) => right - left)[0] ?? null;
-  const mappedInstruments = sourceRecords
-    .map(row => {
-      const symbol = upper(row?.symbol);
-      const info = symbol ? stockInfoBySymbol.get(symbol) : undefined;
-      return mapInstrument(
-        row,
-        info,
-        upper(row.category) === "SPOT" ? spotValue?.observedAt ?? now : futuresValue?.observedAt ?? now,
-        upper(row.category) === "SPOT" ? spotValue?.providerTimestamp ?? null : futuresValue?.providerTimestamp ?? null,
-        realityValue?.observedAt ?? null,
-        realityValue?.providerTimestamp ?? null,
-      );
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null);
+  const recordsForFeed = (value: FeedValue<InstrumentRow> | undefined, includeReality: boolean) => (value?.rows ?? []).map(row => {
+    const symbol = exactNativeSymbol(row.symbol);
+    const info = includeReality && symbol ? stockInfoBySymbol.get(symbol) : undefined;
+    return mapInstrument(row, info, value?.observedAt ?? now, value?.providerTimestamp ?? null, realityValue?.observedAt ?? null, realityValue?.providerTimestamp ?? null);
+  }).filter((item): item is NonNullable<typeof item> => item !== null);
+  const mappedInstruments = [...recordsForFeed(spotValue, true), ...recordsForFeed(futuresValue, false)];
   const deduplicated = dedupeMarketInstrumentDescriptors(mappedInstruments.map(item => item.instrument));
   const sourceRowsById = new Map<string, typeof mappedInstruments>();
   for (const item of mappedInstruments) sourceRowsById.set(item.instrument.id, [...(sourceRowsById.get(item.instrument.id) ?? []), item]);
@@ -456,6 +481,8 @@ export async function getBitgetInstrumentCatalog(options: { fetcher?: typeof fet
     });
   const feedStatuses = [spot.status, futures.status, reality.status];
   const warnings = [...new Set([spot.warning, futures.warning, reality.warning].filter((item): item is string => Boolean(item)))];
+  if (categoryMismatchCount > 0) warnings.push(`${categoryMismatchCount} Bitget instrument row(s) with a missing or mismatched endpoint category were omitted.`);
+  if (conflictingRealityCount > 0) warnings.push(`Conflicting Reality reference rows left ${conflictingRealityCount} exact instrument identity/identities unverified.`);
   if (deduplicated.duplicates.length > 0) warnings.push("Duplicate Bitget product identities were merged; duplicate raw provider records are retained for audit.");
   for (const conflict of deduplicated.conflicts) warnings.push(`Conflicting Bitget records for ${conflict.instrumentId} were omitted: ${conflict.reason}.`);
   if (deduplicated.invalidCount > 0) warnings.push(`${deduplicated.invalidCount} invalid Bitget instrument descriptor(s) were omitted.`);
@@ -474,7 +501,7 @@ export async function getBitgetInstrumentCatalog(options: { fetcher?: typeof fet
     sectorUnavailable: instruments.filter(item => item.instrument.sector === null).length,
   };
   let status = combineStatus(feedStatuses, instruments.length);
-  if (status !== "unavailable" && (deduplicated.conflicts.length > 0 || deduplicated.invalidCount > 0)) status = "partial";
+  if (status === "available" && (categoryMismatchCount > 0 || conflictingRealityCount > 0 || deduplicated.conflicts.length > 0 || deduplicated.invalidCount > 0)) status = "partial";
   if (status === "empty" && (spotResult.status === "rejected" || futuresResult.status === "rejected")) status = "unavailable";
   const observedAt = Math.max(spotValue?.observedAt ?? 0, futuresValue?.observedAt ?? 0, realityValue?.observedAt ?? 0) || now;
   const result: BitgetInstrumentCatalog = {
@@ -494,6 +521,6 @@ export async function getBitgetInstrumentCatalog(options: { fetcher?: typeof fet
     instruments,
     warnings,
   };
-  if (instruments.length > 0 && status !== "unavailable") moduleCache = { value: result, expiresAt: now + CACHE_TTL_MS };
+  if (instruments.length > 0 && status !== "unavailable" && (!moduleCache || now > moduleCache.requestStartedAt || (now === moduleCache.requestStartedAt && requestOrder > moduleCache.requestOrder))) moduleCache = { value: result, expiresAt: now + CACHE_TTL_MS, requestStartedAt: now, requestOrder };
   return result;
 }
