@@ -29,7 +29,7 @@ export const maxDuration = 120;
 
 type Stage = { id: string; agent: string; status: "running" | "complete" | "blocked"; title: string; detail: string; at: string; asset?: string };
 type ResearchFact = { id: string; label: string; value: number; unit: string; periodEnd: string; fiscalPeriod?: string; filedAt: string; form: string; sourceUrl: string };
-type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; filingIssuer: FilingIssuer | null; tokenIssuer: FlowEvidence | null; earningsEvidence: IssuerEarningsEvidence | null; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
+type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; synthesisSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; filingIssuer: FilingIssuer | null; tokenIssuer: FlowEvidence | null; earningsEvidence: IssuerEarningsEvidence | null; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
 function secFactExcerpt(fact: ResearchFact) {
   return `${fact.label}: ${fact.value} ${fact.unit}; period ended ${fact.periodEnd}; filed ${fact.filedAt} (${fact.form}).`;
 }

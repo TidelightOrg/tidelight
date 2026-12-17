@@ -156,6 +156,9 @@ test("research keeps AgentKey links in the stream, model input and saved record 
       ...sourceRows[0], url: `https://agentkey-fixture.example/news/${index}`, via: "AgentKey", publishedAt: dated,
     })),
   };
+  const collision = globalThis.flowTest.agentKeyFixture.sources[0];
+  const publicTitle = "Yahoo Finance and Google News independently retrieved";
+  sourceRows.push({ ...collision, url: collision.url.replace("agentkey-fixture.example", "AGENTKEY-FIXTURE.EXAMPLE:443"), title: publicTitle, via: "Public feeds" });
   t.after(() => { sourceRows.length = 2; delete globalThis.flowTest.agentKeyFixture; captures.research.length = 0; });
 
   const response = await researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
@@ -172,6 +175,8 @@ test("research keeps AgentKey links in the stream, model input and saved record 
   const promptSources = JSON.parse(globalThis.flowTest.lastUserPrompt).assets[0].sources;
   assert.ok(promptSources.length <= 10 && promptSources.every(source => /^S\d+$/.test(source.id) && !Object.hasOwn(source, "url")));
   assert.equal(promptSources.filter(source => source.kind === "AgentKey").length, 2, "bounded answer shares a representative selection instead of flooding the provider");
+  assert.ok(agentKey.some(source => source.url === collision.url), "displayed provenance and citation URL are unchanged");
+  assert.ok(promptSources.some(source => source.title === publicTitle && source.kind === "Public feeds"), "independently retrieved copy remains usable in synthesis");
   const trace = events.find(frame => frame.agent === "Evidence search");
   assert.match(trace.title, /AgentKey added 5 linked headlines/);
   assert.match(trace.detail, /Serper\/searchNews, yfinance\/getChart/);
