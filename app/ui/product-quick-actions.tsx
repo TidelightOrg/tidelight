@@ -21,6 +21,8 @@ export default function ProductQuickActions() {
   const drag = useRef<{ pointerId: number; startX: number; startY: number; left: number; top: number; moved: boolean } | null>(null);
   const suppressClick = useRef(false);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  const preferredPosition = useRef<typeof position>(null);
+  const controlsRef = useRef<HTMLElement>(null);
   const [footerVisible, setFooterVisible] = useState(false);
   const denseWorkspace = isDenseWorkspacePath(pathname);
   const publicCapsule = pathname.startsWith("/capsule/public/");
@@ -28,19 +30,33 @@ export default function ProductQuickActions() {
   useModalKeyboard({ open, dialogRef, initialFocusRef: messageRef, returnFocusRef: triggerRef, onEscape: () => setOpen(false), closeOnEscape: !busy });
 
   useEffect(() => {
-    if (denseWorkspace) return;
-    let timer = 0;
+    const controls = controlsRef.current;
+    if (denseWorkspace || !controls) return;
     try {
       const saved = window.localStorage.getItem(QUICK_ACTIONS_POSITION_KEY);
-      if (saved) {
+      if (saved && !preferredPosition.current) {
         const parsed = JSON.parse(saved) as { left?: unknown; top?: unknown };
         if (typeof parsed.left === "number" && typeof parsed.top === "number") {
-          timer = window.setTimeout(() => setPosition(denseWorkspace ? null : { left: Math.max(0, Math.min(parsed.left as number, window.innerWidth - 64)), top: Math.max(0, Math.min(parsed.top as number, window.innerHeight - 64)) }), 0);
+          preferredPosition.current = { left: parsed.left, top: parsed.top };
         }
       }
     } catch { }
-    return () => window.clearTimeout(timer);
-  }, [denseWorkspace]);
+    const restore = () => {
+      const point = preferredPosition.current;
+      if (!point || drag.current || !controls.offsetWidth || !controls.offsetHeight) return;
+      const fits = point.left >= 0 && point.top >= 0
+        && point.left + controls.offsetWidth <= document.documentElement.clientWidth
+        && point.top + controls.offsetHeight <= document.documentElement.clientHeight;
+      setPosition(fits ? point : null);
+    };
+    const observer = new ResizeObserver(restore);
+    observer.observe(controls);
+    window.addEventListener("resize", restore);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", restore);
+    };
+  }, [denseWorkspace, pathname]);
 
   useEffect(() => {
     const footer = document.querySelector(".page-footer");
@@ -52,10 +68,11 @@ export default function ProductQuickActions() {
 
   function startDrag(event: ReactPointerEvent<HTMLElement>) {
     if (window.matchMedia("(max-width: 780px)").matches) return;
-    if (event.button !== 0 || (event.target as HTMLElement).closest("button") === null) return;
+    const button = (event.target as HTMLElement).closest("button");
+    if (event.button !== 0 || !button) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     drag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, left: bounds.left, top: bounds.top, moved: false };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    button.setPointerCapture(event.pointerId);
   }
 
   function moveDrag(event: ReactPointerEvent<HTMLElement>) {
@@ -67,8 +84,8 @@ export default function ProductQuickActions() {
     active.moved = true;
     suppressClick.current = true;
     const next = {
-      left: Math.max(0, Math.min(active.left + dx, window.innerWidth - event.currentTarget.offsetWidth)),
-      top: Math.max(0, Math.min(active.top + dy, window.innerHeight - event.currentTarget.offsetHeight)),
+      left: Math.max(0, Math.min(active.left + dx, document.documentElement.clientWidth - event.currentTarget.offsetWidth)),
+      top: Math.max(0, Math.min(active.top + dy, document.documentElement.clientHeight - event.currentTarget.offsetHeight)),
     };
     setPosition(next);
   }
@@ -79,6 +96,7 @@ export default function ProductQuickActions() {
     if (active.moved) {
       const bounds = event.currentTarget.getBoundingClientRect();
       const next = { left: bounds.left, top: bounds.top };
+      preferredPosition.current = next;
       setPosition(next);
       try { window.localStorage.setItem(QUICK_ACTIONS_POSITION_KEY, JSON.stringify(next)); } catch { }
       window.setTimeout(() => { suppressClick.current = false; }, 0);
@@ -119,6 +137,7 @@ export default function ProductQuickActions() {
   if (pathname === "/status") return null;
   return <>
     <nav
+      ref={controlsRef}
       className={`product-quick-actions${pathname === "/" ? " is-landing" : ""}${position && !denseWorkspace ? " is-positioned" : ""}${denseWorkspace ? " is-dense-workspace" : ""}${footerVisible && !open ? " is-footer-visible" : ""}`}
       aria-label="Product help and feedback"
       title="On desktop, drag to move these controls"

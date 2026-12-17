@@ -425,19 +425,46 @@
   border-radius: 5px;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1279px) {
   .hero {
     padding: 34px 31px;
     grid-template-columns: minmax(0, 1.15fr) minmax(220px, 0.85fr);
     gap: 25px;
   }
 
+  .hero h1 { font-size: clamp(38px, 3.65vw, 46px); }
+
   .caseCard {
     min-height: 440px;
   }
 }
 
-@media (max-width: 720px) {
+@media (min-width: 781px) {
+  .page:global(.content-wrap) { padding-inline: 72px; }
+
+  body:has(.page) :global(.product-quick-actions) {
+    flex-direction: column;
+    gap: 0;
+    padding: 2px;
+  }
+
+  body:has(.page) :global(.product-quick-actions button) {
+    width: 44px;
+    height: 44px;
+  }
+
+  body:has(.page) :global(.tide-guide-launcher) {
+    width: 46px;
+    min-height: 46px;
+    justify-content: center;
+    padding: 2px;
+  }
+
+  body:has(.page) :global(.tide-guide-launcher > span),
+  body:has(.page) :global(.tide-guide-launcher > i) { display: none; }
+}
+
+@media (max-width: 1100px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
     padding: 27px 21px;

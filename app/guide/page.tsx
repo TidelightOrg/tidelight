@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import styles from "./guide.module.css";
-import GuidePaths from "./guide-paths";
+import GuidePaths, { GuideSurface } from "./guide-paths";
 
 export const metadata: Metadata = {
   title: "Start here | Tidelight",
@@ -59,7 +59,7 @@ const glossary = [
 ];
 
 export default function GuidePage() {
-  return <div className={`content-wrap inner-page ${styles.page}`}>
+  return <GuideSurface>
     <header className={styles.hero}>
       <div className={styles.heroCopy}>
         <div className="eyebrow"><span className="eyebrow-line"/> TIDELIGHT / GET STARTED</div>
@@ -102,5 +102,5 @@ export default function GuidePage() {
     </details>
 
     <footer className={styles.footerCta}><div><span className="eyebrow small-eyebrow">READY WHEN YOU ARE</span><h2>Bring one question. Check the sources.</h2></div><Link className="primary-link" href={sampleResearchHref}>Try the example question <span>↗</span></Link></footer>
-  </div>;
+  </GuideSurface>;
 }

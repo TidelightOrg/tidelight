@@ -28,3 +28,12 @@ test("mobile support tools follow the content while the open guide stays within 
   assert.match(mobile, /\.tide-guide\.is-open \.tide-guide-panel\s*\{\s*position: fixed/);
   assert.match(mobile, /100dvh .*safe-area-inset-bottom.*safe-area-inset-top/);
 });
+
+test("quick actions keep pointer capture on the pressed button so normal clicks still reach it", async () => {
+  const source = await readFile(new URL("../app/ui/product-quick-actions.tsx", import.meta.url), "utf8");
+  const start = source.slice(source.indexOf("function startDrag("), source.indexOf("function moveDrag("));
+  assert.match(start, /const button = .*\.closest\("button"\)/);
+  assert.match(start, /button\.setPointerCapture\(event\.pointerId\)/);
+  assert.doesNotMatch(start, /event\.currentTarget\.setPointerCapture/);
+  assert.match(source, /onClickCapture=.*suppressClick\.current/);
+});
