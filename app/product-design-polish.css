@@ -81,6 +81,53 @@
   }
 }
 
+.app-shell .main-area > .topbar .experience-switch button[aria-pressed="false"] {
+  color: var(--text-secondary);
+}
+
+.app-shell .main-area > .topbar .top-actions :is(.experience-switch button, .top-signin),
+.app-shell .main-area > .topbar .breadcrumb {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.app-shell .main-area > .topbar .top-actions .theme-quick-option {
+  width: 28px;
+  height: 28px;
+}
+
+.app-shell .main-area > .topbar .top-actions .top-signin {
+  white-space: nowrap;
+}
+
+@media (min-width: 781px) and (max-width: 1080px) {
+  .app-shell .main-area > .topbar {
+    gap: 10px;
+    padding-inline: 16px;
+  }
+
+  .app-shell .main-area > .topbar .top-actions {
+    flex: none;
+    gap: 8px;
+  }
+
+  .app-shell .main-area > .topbar .top-actions :is(.experience-switch button, .top-signin) {
+    padding-inline: 4px;
+  }
+
+  .app-shell .main-area > .topbar .breadcrumb {
+    gap: 4px;
+  }
+
+  .app-shell .main-area > .topbar .breadcrumb span {
+    padding-inline: 0;
+  }
+
+  .app-shell .main-area > .topbar .breadcrumb b {
+    overflow-wrap: anywhere;
+  }
+}
+
 .mobile-theme { display: none; }
 
 @media (max-width: 780px) {

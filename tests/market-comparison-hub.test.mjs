@@ -73,11 +73,10 @@ test("Market map leads to the published tools in one more click, not a live feed
   assert.equal(details.querySelectorAll('a[href^="https://"]').length, 3);
 });
 
-test("comparison destinations keep the correct page name instead of a COMPARE ticker", async () => {
-  let current;
+function workspace(usePathname) {
   const blank = () => null;
-  const shell = await component("ui/workspace-shell.tsx", {
-    "next/navigation": { usePathname: () => current },
+  return component("ui/workspace-shell.tsx", {
+    "next/navigation": { usePathname },
     "next/image": { default: blank },
     "./nightwatch-horizon": { default: blank },
     "@/app/actions": { signOut: blank },
@@ -85,6 +84,11 @@ test("comparison destinations keep the correct page name instead of a COMPARE ti
     "@/app/ui/navigation-icon": { NavigationIcon: blank, NavigationTrail: blank },
     "@/app/ui/language-provider": { LanguageToggle: blank, useLanguage: () => ({ translate: text => text }) },
   });
+}
+
+test("comparison destinations keep the correct page name instead of a COMPARE ticker", async () => {
+  let current;
+  const shell = await workspace(() => current);
   for (const [route, label] of [
     ["/markets/compare", "Market comparisons"],
     ["/markets/compare/workbench", "Market workbench"],
@@ -102,5 +106,30 @@ test("comparison destinations keep the correct page name instead of a COMPARE ti
       assert.equal(page.querySelector(".mobile-utility b").textContent, label);
       assert.equal(breadcrumb.querySelector('a[href="/markets"]').textContent, "Market map");
     }
+  }
+});
+
+test("each comparison tool names its article inside the single workspace main landmark", async () => {
+  for (const [route, client, engine] of [
+    ["workbench", "private-workbench", "private-market-workbench"],
+    ["daily-reset", "reset-lab", "etf-daily-reset"],
+    ["options-at-expiry", "expiry-scenario", "private-options-expiry"],
+    ["concentration", "concentration-tool", "portfolio-concentration"],
+  ]) {
+    const path = "markets/compare/" + route;
+    const shell = await workspace(() => "/" + path);
+    const tool = await component(path + "/" + client + ".tsx", {
+      ["@/lib/" + engine]: require("../lib/" + engine + ".ts"),
+      "@/app/ui/language-provider": { useLanguage: () => ({ language: "en" }) },
+    });
+    const Page = await component(path + "/page.tsx", { ["./" + client]: { default: tool } });
+    const page = JSDOM.fragment(renderToStaticMarkup(React.createElement(shell, null, React.createElement(Page))));
+    assert.equal(page.querySelectorAll("main").length, 1, route);
+    assert.equal(page.querySelectorAll("h1").length, 1, route);
+    const article = page.querySelector("main #workspace-content > article");
+    const heading = article.querySelector("h1");
+    assert.ok(heading.id && heading.textContent.trim(), route);
+    assert.equal(article.getAttribute("aria-labelledby"), heading.id, route);
+    assert.equal(page.querySelectorAll("#" + heading.id).length, 1, route);
   }
 });

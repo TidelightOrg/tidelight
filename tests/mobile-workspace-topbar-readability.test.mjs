@@ -27,3 +27,15 @@ test("mobile workspace controls stay readable and fit narrow screens", async () 
   assert.match(theme, /aria-label=\{option\.label\} aria-pressed=\{option\.selected\}/);
   assert.match(theme, /aria-label=\{translate\("Simple workspace view"\)\}/);
 });
+
+test("workspace switch contrast follows the active theme and desktop controls leave space for the breadcrumb", async () => {
+  const css = await readFile(new URL("../app/product-design-polish.css", import.meta.url), "utf8");
+  const header = css.slice(0, css.indexOf("@media (max-width: 780px)"));
+  assert.match(header, /\.topbar \.experience-switch button\[aria-pressed="false"\]\s*\{[^}]*color:\s*var\(--text-secondary\)/);
+  assert.match(header, /\.top-actions :is\(\.experience-switch button, \.top-signin\)[^{]*\.breadcrumb\s*\{[^}]*font-size:\s*12px/);
+  assert.match(header, /\.top-actions \.theme-quick-option\s*\{[^}]*width:\s*28px[^}]*height:\s*28px/);
+  assert.match(header, /\.top-actions \.top-signin\s*\{[^}]*white-space:\s*nowrap/);
+  const narrow = header.slice(header.indexOf("@media (min-width: 781px)"));
+  assert.match(narrow, /\.top-actions\s*\{[^}]*flex:\s*none/);
+  assert.match(narrow, /\.breadcrumb b\s*\{[^}]*overflow-wrap:\s*anywhere/);
+});

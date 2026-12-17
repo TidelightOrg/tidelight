@@ -9,12 +9,12 @@ export const metadata: Metadata = {
 };
 
 export default function MarketWorkbenchPage() {
-  return <main className={"content-wrap inner-page " + styles.page}>
+  return <article aria-labelledby="market-workbench-title" className={"content-wrap inner-page " + styles.page}>
     <Link className={styles.back} href="/markets/compare" prefetch={false}>← Market comparisons</Link>
     <header className={styles.heading}>
-      <h1>Market workbench</h1>
+      <h1 id="market-workbench-title">Market workbench</h1>
       <p>Compare two records you have permission to use. Entries stay in this tab unless you download a worksheet.</p>
     </header>
     <PrivateWorkbench />
-  </main>;
+  </article>;
 }
