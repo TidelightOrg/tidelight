@@ -37,3 +37,26 @@ test("ordinary earnings, funding and export questions do not ask for a trade", (
   assert.equal(explicitTradeResearch("How do new trade restrictions affect NVIDIA?"), false);
   assert.equal(explicitTradeResearch("Can you review a trade setup for NVDA?"), true);
 });
+
+test("synthesis keeps the primary record for a repeated document and drops malformed evidence", () => {
+  const duplicate = { ...official, url: "https://WWW.SEC.GOV:443/report", title: "Later headline", via: "Public feeds", publishedAt: "2026-12-16" };
+  const bad = { ...next, title: "Broken discovery link", url: "https://" };
+  for (const pack of [
+    [official, duplicate, bad], [bad, duplicate, official], [official, { ...duplicate, url: official.url }],
+    [{ ...duplicate, via: "Issuer primary source" }, official],
+  ]) {
+    const result = packResearchSources(pack, question);
+    assert.equal(result.length, 1);
+    assert.deepEqual(result[0].source, official);
+  }
+});
+
+test("only bounded, well-formed HTTPS references become citations; separate passages stay distinct", () => {
+  const row = { ticker: "NVDA", text: "Revenue rose", sourceUrls: [
+    "https://", "http://example.org", "https:example.org", "https://example.org/embedded whitespace",
+    "https://example.org/" + "é".repeat(1_002), official.url, "https://WWW.SEC.GOV:443/report", official.url + "#footnote",
+  ], status: "partial" };
+  const answer = makeResearchAnswer([row], 1);
+  assert.equal(answer.status, "partial");
+  assert.deepEqual(answer.sections[0].sourceUrls, [official.url, official.url + "#footnote"]);
+});

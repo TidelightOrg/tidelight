@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
 import { configuredAiProviders, type ProviderAttempt } from "@/lib/ai-fallback";
-import { explicitTradeResearch, makeResearchAnswer } from "@/lib/research-answer";
+import { explicitTradeResearch, makeResearchAnswer, takeResearchEvidence } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
 import { filingAnswer } from "@/lib/research-answer-filing";
 import { getIssuerEarningsEvidence, type IssuerEarningsEvidence } from "@/lib/research-answer-sec";
@@ -45,7 +45,7 @@ function researchSourcesFor(snapshot: Pick<MarketSnapshot, "financialFacts" | "s
   if (!snapshot.financialFacts.length) return snapshot.sources;
   const filedAt = [...snapshot.financialFacts].map(fact => fact.filedAt).sort().at(-1) ?? null;
   const excerpt = snapshot.financialFacts.map(secFactExcerpt).join(" ");
-  return [{ title: "SEC EDGAR company facts", url: snapshot.financialFacts[0].sourceUrl, publisher: "SEC EDGAR", publishedAt: filedAt, via: "Official source", snippet: excerpt }, ...snapshot.sources];
+  return takeResearchEvidence<FlowEvidence>([{ title: "SEC EDGAR company facts", url: snapshot.financialFacts[0].sourceUrl, publisher: "SEC EDGAR", publishedAt: filedAt, via: "Official source", snippet: excerpt }, ...snapshot.sources]);
 }
 async function settleWithin<T>(task: Promise<T>, timeoutMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -241,7 +241,8 @@ export async function POST(request: Request) {
           stage("Macro evidence", "running", "Finding official and independent sources", "Checking Federal Reserve or BLS coverage alongside bounded independent reporting for the requested period.");
           let omittedDuringMacroGather = 0;
           const macroCandidates: MacroEvidence[] = await settleWithin(gatherMacroEvidence(sourceQuestion, () => omittedDuringMacroGather++), 18_000);
-          const { items: macroSources, omittedOversizedLinks: omittedAfterMacroGather } = filterPersistableResearchSources(macroCandidates);
+          const { items: boundedMacroSources, omittedOversizedLinks: omittedAfterMacroGather } = filterPersistableResearchSources(macroCandidates.filter(source => typeof source?.url === "string"));
+          const macroSources = takeResearchEvidence([...boundedMacroSources.filter(source => source.sourceKind === "official"), ...boundedMacroSources]);
           const omittedMacroSources = omittedDuringMacroGather + omittedAfterMacroGather;
           const sourcesForMacro: FlowEvidence[] = macroSources.map(source => ({ ...source, via: source.sourceKind === "official" ? "Official source" : "Independent reporting" }));
           const officialCount = macroSources.filter(source => source.sourceKind === "official").length;
@@ -341,8 +342,13 @@ export async function POST(request: Request) {
           const secIdentity = secResearch ?? await settleWithin(getSecCompanyIdentity(ticker), 2_500).catch(() => null);
           const earningsEvidence = secIdentity ? await getIssuerEarningsEvidence(secIdentity.cik, researchAsOf, sourceQuestion) : null;
           const official = new Set(earningsEvidence?.sources.map(source => source.url) ?? []);
-          const evidenceCandidates = [...new Map([...feedEvidence, ...liveEvidence, ...(earningsEvidence?.sources ?? [])].map(source => [source.url, source])).values()];
-          const { items: persistableEvidence, omittedOversizedLinks: postEnrichmentOmissions } = filterPersistableResearchSources(evidenceCandidates);
+          const evidenceCandidates = [...(earningsEvidence?.sources ?? []), ...feedEvidence.filter(source => source?.via === "Issuer primary source"), ...liveEvidence, ...feedEvidence];
+          const distinctCandidates = new Map<string, FlowEvidence>();
+          for (const source of evidenceCandidates) {
+            if (typeof source?.url === "string" && !distinctCandidates.has(source.url)) distinctCandidates.set(source.url, source);
+          }
+          const { items: boundedEvidence, omittedOversizedLinks: postEnrichmentOmissions } = filterPersistableResearchSources([...distinctCandidates.values()]);
+          const persistableEvidence = takeResearchEvidence(boundedEvidence);
           const omittedLongUrls = postEnrichmentOmissions + (oversizedIssuerLinks.get(ticker) ?? 0);
           const ranked = persistableEvidence.sort((a, b) => Date.parse(b.publishedAt ?? "") - Date.parse(a.publishedAt ?? ""));
           const evidence = limitFlowSources([...ranked.filter(source => official.has(source.url)), ...ranked.filter(source => !official.has(source.url))], 40);
@@ -404,7 +410,7 @@ export async function POST(request: Request) {
         const assessments = model?.assessments ?? {};
         const fallbackRows = !tokenizedMarketQuestion && !tradeRequested ? snapshots.flatMap(snap => {
           if (assessments[snap.ticker]) return [];
-          const fallback = filingAnswer(question, snap.financialFacts, Date.parse(researchAsOf), snap.sources.filter(source => source.via === "Official source"), snap.earningsEvidence ?? undefined);
+          const fallback = filingAnswer(question, snap.financialFacts, Date.parse(researchAsOf), snap.visibleSources.filter(source => source.via === "Official source"), snap.earningsEvidence ?? undefined);
           return fallback ? [{ ticker: snap.ticker, ...fallback, status: "partial" as const }] : [];
         }) : [];
         const answer = makeResearchAnswer([...(model?.rows ?? []), ...fallbackRows], snapshots.length);

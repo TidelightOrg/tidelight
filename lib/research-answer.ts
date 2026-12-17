@@ -1,3 +1,5 @@
+import { isPersistableResearchSourceUrl } from "./research-source-limits.js";
+
 export type ResearchAnswerSection = { ticker: string; text: string; sourceUrls: string[] };
 export type ResearchAnswer = {
   status: "answered" | "partial" | "unavailable";
@@ -12,20 +14,37 @@ export const NO_RESEARCH_ANSWER = "I couldn’t verify enough to answer your que
 const PARTIAL_ANSWER = "I could verify part of your question, but not all of it.";
 const sourceCap = 10;
 
-function safeSourceUrl(url: string) {
+function researchEvidenceUrlKey(value: unknown): string | null {
+  if (typeof value !== "string" || !/^https:\/\/[^/?#]/i.test(value) || /[\x00-\x20\x7f\\]/.test(value) || !isPersistableResearchSourceUrl(value)) return null;
   try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
-  } catch { return false; }
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+
+export function takeResearchEvidence<T extends { url: string }>(
+  sources: readonly T[],
+  seen = new Set<string>(),
+  limit = Number.POSITIVE_INFINITY,
+): T[] {
+  const selected: T[] = [];
+  for (const source of sources) {
+    if (selected.length >= limit) break;
+    const key = researchEvidenceUrlKey(source?.url);
+    if (key === null || seen.has(key)) continue;
+    selected.push(source);
+    seen.add(key);
+  }
+  return selected;
 }
 
 export function makeResearchAnswer(rows: readonly AnswerRow[], expected: number): ResearchAnswer {
-  const verified = rows.filter(row => row.text.trim() && row.sourceUrls.some(safeSourceUrl));
+  const verified = rows.filter(row => row.text.trim() && row.sourceUrls.some(url => researchEvidenceUrlKey(url) !== null));
   if (!verified.length) return { status: "unavailable", sections: [], limitation: NO_RESEARCH_ANSWER };
   const partial = verified.length < expected || verified.some(row => row.status === "partial");
   return {
     status: partial ? "partial" : "answered",
-    sections: verified.map(({ ticker, text, sourceUrls }) => ({ ticker, text, sourceUrls: [...new Set(sourceUrls.filter(safeSourceUrl))] })),
+    sections: verified.map(({ ticker, text, sourceUrls }) => ({ ticker, text, sourceUrls: takeResearchEvidence(sourceUrls.map(url => ({ url }))).map(source => source.url) })),
     ...(partial ? { limitation: PARTIAL_ANSWER } : {}),
   };
 }
@@ -35,7 +54,8 @@ const primary = (source: Source) => source.via === "Issuer primary source" || so
 
 export function packResearchSources<T extends Source>(sources: readonly T[], question: string) {
   const words = [...new Set(question.toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? [])].filter(word => !stopWords.has(word));
-  const distinct = [...new Map(sources.filter(source => safeSourceUrl(source.url)).map(source => [source.url, source])).values()];
+  const distinct = takeResearchEvidence([...sources.filter(source => source.via === "Official source"),
+    ...sources.filter(source => source.via === "Issuer primary source"), ...sources]);
   const ranked = distinct.map((source, index) => {
     const combined = (source.title + " " + source.snippet.slice(0, 500)).toLowerCase();
     const score = words.reduce((n, word) => n + Number(combined.includes(word)), 0);

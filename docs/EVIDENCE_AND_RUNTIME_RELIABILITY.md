@@ -46,3 +46,9 @@ Read-only Supabase advisor checks for project `plmdnzbmvgigkzfmfwov`, observed 2
 - Performance: 53 unused-index notices (INFO); do not drop indexes based on a fresh/low-volume project snapshot alone.
 
 These are live dashboard findings, not conclusions that the app is exploitable. Resolve each table’s grants, access path, and intended service-role boundary; then change policies only with a verified test. Track configuration-only warnings separately from code/migration findings.
+
+## Research citation selection
+
+The Research Room and company-snapshot API validate evidence references before counting, storing or presenting them. Only well-formed HTTPS references within the existing URL size bounds are retained. A broken discovery reference is omitted; it does not erase an otherwise supported answer.
+
+Equivalent URLs share one selected record; original citation URLs are retained and distinct query strings and passages remain distinct. SEC earnings exhibits and reported facts win over duplicate secondary references. The developer worker uses the same selected sources for synthesis and published evidence, so a headline with a newer timestamp cannot relabel a cited filing. The existing source caps, answer status, ownership checks and wire schema remain unchanged.

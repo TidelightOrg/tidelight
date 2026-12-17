@@ -4,7 +4,7 @@ import { gatherIssuerEvidenceWithCoverage, type FlowEvidence } from "@/lib/agent
 import { agentKeyIssuerEvidence } from "@/lib/agentkey-flow-sources";
 import { canonicalKindForMarketAsset } from "@/lib/instrument-identity";
 import { buildFlowInstrumentDefinitions, isTokenizedMarketQuestion } from "@/lib/agent-flow-policy";
-import { makeResearchAnswer, type ResearchAnswer } from "@/lib/research-answer";
+import { makeResearchAnswer, takeResearchEvidence, type ResearchAnswer } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
 import { filingAnswer } from "@/lib/research-answer-filing";
 import { getIssuerEarningsEvidence, type IssuerEarningsEvidence } from "@/lib/research-answer-sec";
@@ -34,7 +34,7 @@ function projectInstrument(asset: MarketAsset) {
   };
 }
 
-export function buildCompanySnapshot(input: {
+type CompanySnapshotInput = {
   ticker: string;
   assets: MarketAsset[];
   perpetual: MarketAsset | null;
@@ -43,7 +43,21 @@ export function buildCompanySnapshot(input: {
   generatedAt?: number;
   officialSources?: FlowEvidence[];
   answer?: ResearchAnswer;
-}) {
+};
+
+function selectSnapshotEvidence(input: CompanySnapshotInput) {
+  const seen = new Set<string>();
+  const official = takeResearchEvidence(input.officialSources ?? [], seen, maxSnapshotReferences);
+  const agents = takeResearchEvidence(input.agentEvidence, seen, Math.min(20, maxSnapshotReferences - official.length));
+  const discovered = takeResearchEvidence(input.feeds.items, seen, maxSnapshotReferences - official.length - agents.length);
+  return { official, published: [...official, ...discovered, ...agents] };
+}
+
+export function buildCompanySnapshot(input: CompanySnapshotInput) {
+  return projectCompanySnapshot(input, selectSnapshotEvidence(input).published);
+}
+
+function projectCompanySnapshot(input: CompanySnapshotInput, sources: readonly FlowEvidence[]) {
   const tokenizedSpot = input.assets
     .filter(asset => asset.kind === "rtoken" && canonicalKindForMarketAsset(asset) === "reality_token" && asset.underlyingTicker === input.ticker)
     .sort((a, b) => a.symbol.localeCompare(b.symbol))
@@ -61,12 +75,7 @@ export function buildCompanySnapshot(input: {
         source: "Bitget USDT perpetual" as const,
       }
     : null;
-  const agentItems = [...new Map(input.agentEvidence.map(source => [source.url, source])).values()].slice(0, 20);
-  const agentUrls = new Set(agentItems.map(source => source.url));
-  const publicItems = [...new Map([...(input.officialSources ?? []), ...input.feeds.items].map(source => [source.url, source])).values()]
-    .filter(source => !agentUrls.has(source.url))
-    .slice(0, maxSnapshotReferences - agentItems.length);
-  const items = [...publicItems, ...agentItems].map(source => ({
+  const items = sources.map(source => ({
     title: source.title.slice(0, 300),
     url: source.url,
     publisher: source.publisher.slice(0, 120),
@@ -87,7 +96,7 @@ export function buildCompanySnapshot(input: {
     },
     evidence: {
       mode: "multi_query_headline_discovery" as const,
-      note: "Recent public headline discovery across bounded public feeds and AgentKey when configured. Headlines and snippets are pointers, not verified article contents, complete coverage, or independent research conclusions.",
+      note: "Official filing references when available, plus bounded headline discovery. Retrieved excerpts and headlines are not independent verification or complete coverage.",
       coverage: {
         query_count: input.feeds.succeeded + input.feeds.failed,
         public_feed_requests_succeeded: input.feeds.succeeded,
@@ -149,9 +158,9 @@ export async function runCompanySnapshot(ticker: string, request?: { question: s
     request ? Promise.resolve([]) : agentKeyIssuerEvidence(ticker, issuer),
     within(latestFilingEvidence(ticker, asOf, sourceQuestion), 18_000, { facts: [], officialSources: [], earningsEvidence: null as IssuerEarningsEvidence | null }),
   ]);
-  const base = buildCompanySnapshot({ ticker, assets: market.assets, perpetual, feeds, agentEvidence, generatedAt, officialSources });
-  const publishedUrls = new Set(base.evidence.items.map(item => item.url));
-  const sources = [...officialSources, ...feeds.items, ...agentEvidence].filter(source => publishedUrls.has(source.url));
+  const snapshotInput = { ticker, assets: market.assets, perpetual, feeds, agentEvidence, generatedAt, officialSources };
+  const { official, published: sources } = selectSnapshotEvidence(snapshotInput);
+  const base = projectCompanySnapshot(snapshotInput, sources);
   const spot = market.assets.find(asset => asset.underlyingTicker === ticker && canonicalKindForMarketAsset(asset) === "reality_token") ?? null;
   const verifiedPerpetual = perpetual && perpetual.underlyingTicker === ticker && canonicalKindForMarketAsset(perpetual) === "us_stock_perpetual" ? perpetual : null;
   const model = process.env.TIC_RESEARCH_ANSWER_SYNTHESIS === "1"
@@ -161,7 +170,7 @@ export async function runCompanySnapshot(ticker: string, request?: { question: s
       assets: [{ ticker, issuer, sources }],
     }, { budgetMs: 10_000, deadlineAt: generatedAt + 32_000 }).catch(() => null)
     : null;
-  const fallback = !model && !tokenized ? filingAnswer(question, facts, generatedAt, officialSources.filter(source => publishedUrls.has(source.url)), earningsEvidence ?? undefined) : null;
+  const fallback = !model && !tokenized ? filingAnswer(question, facts, generatedAt, official, earningsEvidence ?? undefined) : null;
   const answer = makeResearchAnswer(model?.rows ?? (fallback ? [{ ticker, ...fallback, status: "partial" as const }] : []), 1);
   return { ...base, answer, ...(request ? { question } : {}) };
 }

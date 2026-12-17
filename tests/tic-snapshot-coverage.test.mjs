@@ -9,9 +9,8 @@ import { makeResearchAnswer } from "../lib/research-answer.ts";
 const mockedModules = {
   "server-only": "",
   "@/lib/bitget-market": "export const STOCK_PERP_UNIVERSE = ['NVDAUSDT']; export async function getBitgetMarketUniverse() { return {assets:[]}; } export async function getBitgetStockPerp() { return null; } export function getIssuerName(ticker) { return ticker; }",
-  "@/lib/agent-flow-sources": "export async function gatherIssuerEvidenceWithCoverage() { return {items:[],succeeded:0,failed:0}; }",
+  "@/lib/agent-flow-sources": "export async function gatherIssuerEvidenceWithCoverage() { return globalThis.snapshotMocks?.feeds ?? { items: [], succeeded: 0, failed: 0 }; }",
   "@/lib/agentkey-flow-sources": "export function agentKeyIssuerEvidence() { throw Error('custom research must not invoke AgentKey'); }",
-  "@/lib/research-answer": "export const makeResearchAnswer = (...args) => globalThis.snapshotMocks.answer(...args);",
   "@/lib/research-answer-server": "export const synthesizeResearch = (...args) => globalThis.snapshotMocks.synthesize(...args);",
   "@/lib/research-answer-filing": "export const filingAnswer = (...args) => globalThis.snapshotMocks.filingAnswer(...args);",
   "@/lib/research-answer-sec": "export const getIssuerEarningsEvidence = (...args) => globalThis.snapshotMocks.filingEvidence(...args);",
@@ -20,6 +19,7 @@ const mockedModules = {
   "@/lib/instrument-identity": "export function canonicalKindForMarketAsset() {}",
 };
 const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
+  if (specifier === "@/lib/research-answer") return { url: new URL("../lib/research-answer.ts", import.meta.url).href, shortCircuit: true };
   if (Object.hasOwn(mockedModules, specifier)) return { url: `data:text/javascript,${encodeURIComponent(mockedModules[specifier])}`, shortCircuit: true };
   return nextResolve(specifier, context);
 } });
@@ -74,6 +74,10 @@ test("the model-off API job result preserves the SEC acceptance timestamp, direc
   });
   const question = "What changed for NVDA after its latest earnings, and which risks could alter the view?";
   globalThis.snapshotMocks = {
+    feeds: { succeeded: 1, failed: 0, items: [
+      { title: "Newer discovery pointer", url: url.replace("www.sec.gov", "WWW.SEC.GOV:443"), publisher: "Headline service", publishedAt: asOf, snippet: "Discovery only.", via: "Public feeds" },
+      { title: "Broken discovery pointer", url: "https://", publisher: "Headline service", publishedAt: asOf, snippet: "", via: "Public feeds" },
+    ] },
     sec: async (ticker, _site, options) => { assert.equal(ticker, "NVDA"); assert.equal(options.asOf, asOf); return { cik: "0001045810", financials: { quarterly: [] } }; },
     filingEvidence: async (cik, freeze, asked) => {
       assert.equal(cik, "0001045810"); assert.equal(freeze, asOf); assert.equal(asked, question);
@@ -83,7 +87,7 @@ test("the model-off API job result preserves the SEC acceptance timestamp, direc
         release: { periodEnd: "2026-10-25", fiscal: null, publishedAt, url, revenue: { value: 11e9, qoq: { direction: "up", value: 12 }, yoy: { direction: "up", value: 20 } } },
       };
     },
-    filingAnswer, answer: makeResearchAnswer, synthesize: () => assert.fail("model must stay off"),
+    filingAnswer, synthesize: () => assert.fail("model must stay off"),
   };
   const result = await runCompanySnapshot("NVDA", { question });
   assert.equal(result.generated_at, asOf);
@@ -92,5 +96,25 @@ test("the model-off API job result preserves the SEC acceptance timestamp, direc
   assert.deepEqual(result.answer.sections[0].sourceUrls, [url]);
   assert.equal(result.evidence.items[0].published_at, publishedAt);
   assert.equal(result.evidence.items[0].url, url);
+  assert.equal(result.evidence.items[0].discovered_via, "Official source");
+  assert.equal(result.evidence.items.length, 1);
   assert.equal(result.question, question);
+});
+
+test("the API snapshot preserves published SEC evidence when discovery and AgentKey repeat it or supply unusable links", () => {
+  const publishedAt = "2026-11-17T21:20:51.000Z";
+  const url = "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000088/exhibit.htm";
+  const source = { title: "Official earnings exhibit", publisher: "SEC EDGAR", url, publishedAt, snippet: "Quarterly earnings source.", via: "Official source" };
+  const feed = { ...source, url: url.replace("www.sec.gov", "WWW.SEC.GOV:443"), title: "Discovery mirror", publishedAt: "2026-11-17T21:24:00Z", via: "Public feeds" };
+  const agent = { ...source, title: "AgentKey pointer", publisher: "AgentKey", publishedAt: "2026-11-17T21:24:30Z", via: "AgentKey" };
+  const result = buildCompanySnapshot({
+    ticker: "NVDA", assets: [], perpetual: null, agentEvidence: [agent], officialSources: [source], generatedAt: Date.parse(publishedAt),
+    feeds: { items: [feed, { ...feed, url: "https://" }], succeeded: 1, failed: 0 },
+    answer: makeResearchAnswer([{ ticker: "NVDA", text: "An official fixture", sourceUrls: [url], status: "partial" }], 1),
+  });
+  assert.deepEqual(result.answer.sections[0].sourceUrls, [url]);
+  assert.deepEqual(result.evidence.items, [{ title: source.title, publisher: source.publisher, url, published_at: publishedAt,
+    snippet: source.snippet, discovered_via: source.via }]);
+  assert.equal(result.evidence.coverage.returned_items, 1);
+  assert.equal(result.evidence.coverage.source_domains, 1);
 });
