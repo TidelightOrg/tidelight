@@ -195,7 +195,7 @@ function OrderBook({payload,tab,setTab,chinese,onPrice}:{payload:MarketPayload|n
   const bestAsk=payload?.orderbook.asks[0]?.price,bestBid=payload?.orderbook.bids[0]?.price,spread=bestAsk&&bestBid?bestAsk-bestBid:null;
   return <section className="station-panel station-depth">
     <div className="station-panel-head"><div><span className="station-eyebrow">{chinese?"BITGET · 公开市场数据":"BITGET · PUBLIC MARKET DATA"}</span><h2>{chinese?"市场深度":"Market depth"}</h2></div><div className="station-tabs"><button type="button" aria-pressed={tab==="book"} onClick={()=>setTab("book")}>{chinese?"订单簿":"Order book"}</button><button type="button" aria-pressed={tab==="trades"} onClick={()=>setTab("trades")}>{chinese?"近期成交":"Recent trades"}</button></div></div>
-    {tab==="book"?<><div className="station-book-labels"><span>{chinese?"价格（USDT）":"Price (USDT)"}</span><span>{chinese?"数量":"Size"}</span><span>{chinese?"累计":"Total"}</span></div><div className="station-book-asks">{asks.map((level,index)=><button type="button" className="station-book-row ask" key={"a"+index} onClick={()=>onPrice(level.price)} title="Use this price in the limit ticket"><i style={{width:Math.max(2,level.size/maxSize*100)+"%"}}/><b>{level.price.toLocaleString(undefined,{maximumFractionDigits:4})}</b><span>{level.size.toFixed(4)}</span><small>{(level.price*level.size).toLocaleString(undefined,{maximumFractionDigits:2})}</small></button>)}</div><div className="station-spread"><b>{payload?usd(payload.market.lastPrice,4):"—"}</b><span>{spread===null?(chinese?"价差计算中":"Spread waiting"):(chinese?"价差 "+spread.toFixed(4)+" USDT":"Spread "+spread.toFixed(4)+" USDT")}</span></div><div className="station-book-bids">{bids.map((level,index)=><button type="button" className="station-book-row bid" key={"b"+index} onClick={()=>onPrice(level.price)} title="Use this price in the limit ticket"><i style={{width:Math.max(2,level.size/maxSize*100)+"%"}}/><b>{level.price.toLocaleString(undefined,{maximumFractionDigits:4})}</b><span>{level.size.toFixed(4)}</span><small>{(level.price*level.size).toLocaleString(undefined,{maximumFractionDigits:2})}</small></button>)}</div><div className="station-book-footer"><div className="station-depth-ratio" aria-label={`Bid depth ${buyRatio}%, ask depth ${100-buyRatio}%`}><b>B {buyRatio}%</b><i><span style={{width:buyRatio+"%"}}/></i><b>S {100-buyRatio}%</b></div><label>Group<select aria-label="Order book price grouping" value={groupSize} onChange={event=>setGroupSize(Number(event.target.value))}><option value={0.01}>0.01</option><option value={0.1}>0.1</option><option value={1}>1</option></select></label></div><p className="station-data-note">{chinese?"Bitget 公开市场深度 · 随行情快照更新":"Public depth from Bitget · grouped for display; select a price to populate the limit ticket"}</p></>:<div className="station-trades">{(payload?.trades??[]).slice(0,14).map(trade=><div className="station-trade-row" key={trade.id}><b className={trade.side==="buy"?"buy":"sell"}>{trade.price.toLocaleString(undefined,{maximumFractionDigits:4})}</b><span>{trade.size.toFixed(4)}</span><small>{time(trade.timestamp)}</small></div>)}</div>}
+    {!payload?<p className="station-data-note" role="status">{chinese?"正在等待 Bitget 市场数据…":"Waiting for Bitget market data…"}</p>:tab==="book"?<><div className="station-book-labels"><span>{chinese?"价格（USDT）":"Price (USDT)"}</span><span>{chinese?"数量":"Size"}</span><span>{chinese?"累计":"Total"}</span></div><div className="station-book-asks">{asks.map((level,index)=><button type="button" className="station-book-row ask" key={"a"+index} onClick={()=>onPrice(level.price)} title="Use this price in the limit ticket"><i style={{width:Math.max(2,level.size/maxSize*100)+"%"}}/><b>{level.price.toLocaleString(undefined,{maximumFractionDigits:4})}</b><span>{level.size.toFixed(4)}</span><small>{(level.price*level.size).toLocaleString(undefined,{maximumFractionDigits:2})}</small></button>)}</div><div className="station-spread"><b>{payload?usd(payload.market.lastPrice,4):"—"}</b><span>{spread===null?(chinese?"价差计算中":"Spread waiting"):(chinese?"价差 "+spread.toFixed(4)+" USDT":"Spread "+spread.toFixed(4)+" USDT")}</span></div><div className="station-book-bids">{bids.map((level,index)=><button type="button" className="station-book-row bid" key={"b"+index} onClick={()=>onPrice(level.price)} title="Use this price in the limit ticket"><i style={{width:Math.max(2,level.size/maxSize*100)+"%"}}/><b>{level.price.toLocaleString(undefined,{maximumFractionDigits:4})}</b><span>{level.size.toFixed(4)}</span><small>{(level.price*level.size).toLocaleString(undefined,{maximumFractionDigits:2})}</small></button>)}</div><div className="station-book-footer"><div className="station-depth-ratio" aria-label={`Bid depth ${buyRatio}%, ask depth ${100-buyRatio}%`}><b>B {buyRatio}%</b><i><span style={{width:buyRatio+"%"}}/></i><b>S {100-buyRatio}%</b></div><label>Group<select aria-label="Order book price grouping" value={groupSize} onChange={event=>setGroupSize(Number(event.target.value))}><option value={0.01}>0.01</option><option value={0.1}>0.1</option><option value={1}>1</option></select></label></div><p className="station-data-note">{chinese?"Bitget 公开市场深度 · 随行情快照更新":"Public depth from Bitget · grouped for display; select a price to populate the limit ticket"}</p></>:<div className="station-trades">{(payload?.trades??[]).slice(0,14).map(trade=><div className="station-trade-row" key={trade.id}><b className={trade.side==="buy"?"buy":"sell"}>{trade.price.toLocaleString(undefined,{maximumFractionDigits:4})}</b><span>{trade.size.toFixed(4)}</span><small>{time(trade.timestamp)}</small></div>)}</div>}
   </section>;
 }
 
@@ -272,13 +272,15 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
   const router=useRouter();
   const {language}=useLanguage();
   const chinese=language==="zh-CN";
-  const [symbol,setSymbol]=useState(initialSymbol??position?.symbol??"NVDAUSDT");
-  const [interval,setInterval]=useState<Interval>("15m");
-  const [payload,setPayload]=useState<MarketPayload|null>(null);
-  const [marketRequestStartedAt,setMarketRequestStartedAt]=useState<number|null>(null);
+  const [marketView,setMarketView]=useState<{symbol:string;interval:Interval}>({symbol:initialSymbol??position?.symbol??"NVDAUSDT",interval:"15m"});
+  const {symbol,interval}=marketView;
+  const [marketResult,setMarketResult]=useState<{view:typeof marketView;payload:MarketPayload;requestStartedAt:number}|null>(null);
+  const payload=marketResult?.payload??null;
+  const marketRequestStartedAt=marketResult?.requestStartedAt??null;
   const [heldQuote,setHeldQuote]=useState<{market:Pick<MarketPayload["market"],"symbol"|"lastPrice"|"providerTimestamp">;receivedAt:number;processingMs?:number;requestStartedAt:number}|null>(null);
   const [clockNow,setClockNow]=useState(0);
-  const [dataError,setDataError]=useState("");
+  const [marketFailure,setMarketFailure]=useState<{view:typeof marketView;message:string}|null>(null);
+  const dataError=marketFailure?.view===marketView?marketFailure.message:"";
   const [depthTab,setDepthTab]=useState<"book"|"trades">("book");
   const [accountTab,setAccountTab]=useState<"positions"|"orders"|"assets">("positions");
   const [orderType,setOrderType]=useState<OrderType>("Market");
@@ -317,6 +319,7 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
   const activePosition=position?.symbol===symbol?position:null;
   const allTermsAccepted=LIVE_TERMS.every(item=>terms[item.key]);
   const currentPayload=payload?.market.symbol===symbol?payload:null;
+  const visiblePayload=marketResult?.view===marketView?currentPayload:null;
   const price=currentPayload?.market.lastPrice??null;
   const quantity=price?Math.max(0,Number(size)||0)*leverage/price:0;
   const heldSymbol=position?.symbol;
@@ -337,15 +340,20 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
   const pnlValue=unrealized===null?unavailablePnl:usdt(unrealized);
   const fillsOnChart=useMemo(()=>fills.filter(fill=>fill.symbol===symbol).map(fill=>({side:tradeSide(fill),timestamp:new Date(fill.created_at).getTime(),price:fill.fill_price})),[fills,symbol]);
   useEffect(()=>{
-    let active=true;const controller=new AbortController();
+    let active=true,issued=0,applied=0;
+    const controller=new AbortController();
     const refresh=async()=>{
+      const sequence=++issued;
       try{
         const requestStartedAt=Date.now();
         const response=await fetch("/api/futures/candles?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval),{cache:"no-store",signal:controller.signal});
         const next=await response.json() as MarketPayload&{error?:string};
         if(!response.ok)throw new Error(next.error??"Bitget market data is unavailable.");
-        if(active){
-          setPayload(next);setMarketRequestStartedAt(requestStartedAt);setDataError("");
+        if(next?.market?.symbol!==symbol||next.interval!==interval)throw new Error("Waiting for matching Bitget market data.");
+        if(active&&sequence>applied){
+          applied=sequence;
+          setMarketResult({view:marketView,payload:next,requestStartedAt});
+          setMarketFailure(null);
           if(next.market.symbol===heldSymbol){
             const {symbol:quoteSymbol,lastPrice,providerTimestamp}=next.market;
             const {receivedAt,processingMs}=next.orderbook;
@@ -353,11 +361,16 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
               ?current:{market:{symbol:quoteSymbol,lastPrice,providerTimestamp},receivedAt,processingMs,requestStartedAt});
           }
         }
-      }catch(cause){if(active&&!(cause instanceof DOMException&&cause.name==="AbortError"))setDataError(cause instanceof Error?cause.message:"Bitget market data is unavailable.");}
+      }catch(cause){
+        if(active&&sequence>applied&&!(cause instanceof DOMException&&cause.name==="AbortError")){
+          applied=sequence;
+          setMarketFailure({view:marketView,message:cause instanceof Error?cause.message:"Bitget market data is unavailable."});
+        }
+      }
     };
     void refresh();const timer=window.setInterval(()=>void refresh(),8000);
     return()=>{active=false;controller.abort();window.clearInterval(timer);};
-  },[symbol,interval,heldSymbol]);
+  },[marketView,symbol,interval,heldSymbol]);
   useEffect(()=>{
     if(!signedIn||liveMode)return;
     let active=true;const controller=new AbortController();
@@ -462,7 +475,7 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
     {termsOpen?<div className="station-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setTermsOpen(false);}}><section ref={liveTermsDialogRef} tabIndex={-1} className="station-terms-modal" role="dialog" aria-modal="true" aria-labelledby="live-terms-title"><button ref={liveTermsCloseRef} className="station-modal-close" type="button" aria-label="Close live access terms" onClick={()=>setTermsOpen(false)}>×</button><span className="station-eyebrow">TIDELIGHT · LIVE ACCESS REVIEW</span><h2 id="live-terms-title">Before you enable live futures</h2><p className="station-terms-intro">Read and acknowledge each item. This requests access; it does not immediately place an order. Your Bitget futures permissions are checked before the request enters review.</p><div className="station-terms-list">{LIVE_TERMS.map(item=><label key={item.key}><input type="checkbox" checked={!!terms[item.key]} onChange={event=>setTerms(value=>({...value,[item.key]:event.target.checked}))}/><span><b>{item.title}</b><small>{item.body}</small></span></label>)}</div><p className="station-terms-note">Live access requires a verified Bitget live connection and operator approval. Approval can take minutes to hours. Your paper account remains available during review.</p>{accessError?<p className="station-error" role="alert">{accessError}</p>:null}<div className="station-terms-actions"><button type="button" className="station-cancel" onClick={()=>setTermsOpen(false)}>Cancel</button><button type="button" className="station-accept" disabled={!allTermsAccepted||accessBusy||liveStatus==="pending"} onClick={()=>void requestLiveAccess()}>{accessBusy?"Checking connection…":"Accept terms & request access"}</button></div></section></div>:null}
     {paperConfirmation?<div className="station-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)closePaperConfirmation()}}><section ref={paperConfirmationDialogRef} tabIndex={-1} className="station-terms-modal workshop-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="paper-confirm-title"><button ref={paperConfirmationCloseRef} className="station-modal-close" type="button" aria-label="Cancel paper order" onClick={closePaperConfirmation}>×</button><span className="station-eyebrow">TIDELIGHT · SIMULATED EXECUTION</span><h2 id="paper-confirm-title">Review {paperConfirmation==="close"?"position close":paperConfirmation==="open_long"?"long order":"short order"}</h2><div className="workshop-confirm-grid"><div><span>Contract</span><b>{symbol}</b></div><div><span>Order type</span><b>{paperConfirmation==="close"?"Market close":orderType}</b></div><div><span>Reference quote</span><b>{price?usd(price,4)+" USDT":"Waiting"}</b></div><div><span>Margin · leverage</span><b>{paperConfirmation==="close"?"Open position":usd(Number(size))+" · "+leverage+"×"}</b></div><div><span>Estimated notional</span><b>{paperConfirmation==="close"?"Open position":usd(Number(size)*leverage)}</b></div><div><span>Estimated paper fee</span><b>{paperConfirmation==="close"?"Calculated at close":usd(Number(size)*leverage*.001)}</b></div>{orderType==="Limit"&&paperConfirmation!=="close"?<div><span>Limit price</span><b>{usd(Number(limitPrice||price),4)} USDT</b></div>:null}{orderType==="Conditional"&&paperConfirmation!=="close"?<div><span>Trigger price</span><b>{usd(Number(triggerPrice||price),4)} USDT</b></div>:null}</div><PaperExecutionEstimate action={paperConfirmation} quantity={paperReviewQuantity} direction={activePosition?.direction??null} symbol={symbol} market={currentPayload} clientRequestStartedAt={marketRequestStartedAt} now={clockNow} chinese={chinese} pendingOrder={paperConfirmation!=="close"&&orderType!=="Market"}/>{tradePreferences.largeOrderAlert&&Number(size)*leverage>=5000&&paperConfirmation!=="close"?<p className="workshop-large-alert">Large order review · estimated exposure is at least $5,000 USDT.</p>:null}<p className="station-terms-note">This action updates your Tidelight paper account. It does not place an order with Bitget. Paper fees and slippage are estimates; simulated execution cannot reproduce exchange liquidity or liquidation.</p><label className="station-live-check"><input type="checkbox" checked={confirmationChecked} onChange={event=>setConfirmationChecked(event.target.checked)}/><span>I reviewed the direction, contract, size and simulated execution assumptions.</span></label><div className="station-terms-actions"><button type="button" className="station-cancel" onClick={closePaperConfirmation}>Back</button><button type="button" className="station-accept" disabled={!confirmationChecked||busy} onClick={()=>{const currentAction=paperConfirmation;closePaperConfirmation();if(currentAction)void place(currentAction);}}>{busy?"Submitting…":"Confirm paper order"}</button></div></section></div>:null}
     <section className="station-market-strip">
-      <label className="station-symbol"><span>{chinese?"选择合约":"Choose contract"}</span><select value={symbol} onChange={event=>setSymbol(event.target.value)}>{STOCK_PERP_UNIVERSE.map(item=><option value={item} key={item}>{item}</option>)}</select></label>
+      <label className="station-symbol"><span>{chinese?"选择合约":"Choose contract"}</span><select value={symbol} onChange={event=>setMarketView({symbol:event.target.value,interval})}>{STOCK_PERP_UNIVERSE.map(item=><option value={item} key={item}>{item}</option>)}</select></label>
       <div className="station-last"><span>{chinese?"最新成交价":"Last price"} · USDT</span><b>{price?usd(price,4):"—"}</b><small className={currentPayload?.market.change24h==null?undefined:currentPayload.market.change24h>=0?"positive":"negative"}>{currentPayload?.market.change24h===null||currentPayload?.market.change24h===undefined?"24h change —":(currentPayload.market.change24h>=0?"+":"")+(currentPayload.market.change24h*100).toFixed(2)+"% · 24h"}</small>
         <div className="station-feed" data-state={freshnessStatus??"waiting"}><i/>{freshnessLabel}</div>
       </div>
@@ -486,12 +499,12 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
     <div className="station-workspace">
       <main className="station-main">
         <section className="station-panel station-chart-panel">
-          <div className="station-chart-head"><div><span className="station-eyebrow">{chinese?"BITGET · K线":"BITGET · OHLCV"}</span><h2>{symbol}<small>{chinese?" / USDT 永续合约":" / USDT PERPETUAL"}</small></h2></div><div className="station-chart-tools"><div className="station-intervals" role="group" aria-label="Chart interval">{intervals.map(item=><button type="button" key={item} aria-pressed={interval===item} onClick={()=>setInterval(item)}>{item}</button>)}</div><ChartShareButton symbol={symbol} interval={interval} candles={payload?.candles??[]} markers={fillsOnChart} market="BITGET USDT FUTURES"/></div></div>
-          <div className="station-ohlc"><span>O <b>{payload?.candles.at(-1)?.open.toLocaleString(undefined,{maximumFractionDigits:4})??"—"}</b></span><span>H <b>{payload?.candles.at(-1)?.high.toLocaleString(undefined,{maximumFractionDigits:4})??"—"}</b></span><span>L <b>{payload?.candles.at(-1)?.low.toLocaleString(undefined,{maximumFractionDigits:4})??"—"}</b></span><span>C <b>{payload?.candles.at(-1)?.close.toLocaleString(undefined,{maximumFractionDigits:4})??"—"}</b></span><span className="station-volume-read">VOL <b>{payload?.candles.at(-1)?.volume?compact(payload.candles.at(-1)!.volume!):"—"}</b></span></div>
-          {payload?.candles.length?<CandlestickChart candles={payload.candles} symbol={symbol} lastPrice={price} interval={interval} fills={fills} position={position}/>:<div className="station-chart-empty" role="status">{dataError||"Loading verified Bitget candlesticks…"}</div>}
-          <div className="station-chart-foot"><span>{payload?.candles.length??0} candles · {interval} · Bitget USDT-FUTURES</span><span>Prices in USDT · completed and current market bars</span></div>
+          <div className="station-chart-head"><div><span className="station-eyebrow">{chinese?"BITGET · K线":"BITGET · OHLCV"}</span><h2>{symbol}<small>{chinese?" / USDT 永续合约":" / USDT PERPETUAL"}</small></h2></div><div className="station-chart-tools"><div className="station-intervals" role="group" aria-label="Chart interval">{intervals.map(item=><button type="button" key={item} aria-pressed={interval===item} onClick={()=>{if(item!==interval)setMarketView({symbol,interval:item});}}>{item}</button>)}</div><ChartShareButton key={symbol+":"+interval} symbol={symbol} interval={interval} candles={visiblePayload?.candles??[]} markers={fillsOnChart} market="BITGET USDT FUTURES"/></div></div>
+          <div className="station-ohlc"><span>O <b>{visiblePayload?.candles.at(-1)?.open.toLocaleString(undefined,{maximumFractionDigits:4})??"—"}</b></span><span>H <b>{visiblePayload?.candles.at(-1)?.high.toLocaleString(undefined,{maximumFractionDigits:4})??"—"}</b></span><span>L <b>{visiblePayload?.candles.at(-1)?.low.toLocaleString(undefined,{maximumFractionDigits:4})??"—"}</b></span><span>C <b>{visiblePayload?.candles.at(-1)?.close.toLocaleString(undefined,{maximumFractionDigits:4})??"—"}</b></span><span className="station-volume-read">VOL <b>{visiblePayload?.candles.at(-1)?.volume?compact(visiblePayload.candles.at(-1)!.volume!):"—"}</b></span></div>
+          {visiblePayload?.candles.length?<CandlestickChart candles={visiblePayload.candles} symbol={symbol} lastPrice={price} interval={interval} fills={fills} position={position}/>:<div className="station-chart-empty" role="status">{dataError||(chinese?"正在载入 Bitget K 线…":"Loading Bitget candlesticks…")}</div>}
+          <div className="station-chart-foot"><span>{visiblePayload?.candles.length??0} candles · {interval} · Bitget USDT-FUTURES</span><span>Prices in USDT · completed and current market bars</span></div>
         </section>
-        <OrderBook payload={payload} tab={depthTab} setTab={setDepthTab} chinese={chinese} onPrice={value=>{setOrderType("Limit");setLimitPrice(String(value));}}/>
+        <OrderBook payload={visiblePayload} tab={depthTab} setTab={setDepthTab} chinese={chinese} onPrice={value=>{setOrderType("Limit");setLimitPrice(String(value));}}/>
         <section className="station-panel station-account-ledger" aria-label="Account activity">
           <div className="station-panel-head"><div><span className="station-eyebrow">TIDELIGHT · ACCOUNT WORKSPACE</span><h2>Orders, positions & assets</h2></div><span className="station-subtle">{liveMode?"Live account":"Private paper ledger"}</span></div>
           <div className="station-ledger-tabs" role="tablist" aria-label="Account workspace">
