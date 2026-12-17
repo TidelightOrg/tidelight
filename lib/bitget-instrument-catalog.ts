@@ -6,6 +6,7 @@ import {
   type MarketInstrumentRiskFlag,
 } from "./market-instrument-schema.ts";
 import { dedupeMarketInstrumentDescriptors } from "./market-instrument-registry.ts";
+import { BITGET_SPOT_LISTING_PATH, readBitgetSpotListingJson } from "./bitget-spot-listing-cache.ts";
 
 const API = "https://api.bitget.com/api/v3";
 const API_DOCS = "https://www.bitget.com/docs/catalog/market/market-data";
@@ -98,6 +99,7 @@ type CacheState = { spot?: FeedValue<InstrumentRow>; futures?: FeedValue<Instrum
 const lastGood: CacheState = {};
 let moduleCache: { value: BitgetInstrumentCatalog; expiresAt: number; requestStartedAt: number; requestOrder: number } | null = null;
 let lastRequestOrder = 0;
+let normalCatalogRefresh: Promise<BitgetInstrumentCatalog> | null = null;
 
 const verifiedEtfExposureByIdentity: Record<string, { dailyTarget: string; direction: "long" | "inverse"; sourceUrl: string; publisher: string }> = {
   "USDT-FUTURES:NVDUSDT:US38747R6291": { dailyTarget: "−2x daily", direction: "inverse", sourceUrl: "https://graniteshares.com/etfs/nvd/", publisher: "GraniteShares" },
@@ -155,21 +157,22 @@ class BitgetCatalogError extends Error {
 }
 
 async function fetchEnvelope<T>(path: string, fetcher: typeof fetch): Promise<BitgetApiEnvelope<T>> {
+  const isBulkSpot = path === BITGET_SPOT_LISTING_PATH;
   let response: Response;
   try {
     response = await fetcher(`${API}${path}`, {
       headers: { Accept: "application/json" },
-      next: { revalidate: CACHE_TTL_MS / 1000 },
+      ...(isBulkSpot ? { cache: "no-store" as const } : { next: { revalidate: CACHE_TTL_MS / 1000 } }),
       signal: AbortSignal.timeout(12_000),
     });
   } catch {
     throw new BitgetCatalogError("Bitget catalog request failed before a response was received.", "unavailable");
   }
   if (response.status === 429) throw new BitgetCatalogError("Bitget catalog endpoint rate limited the request.", "rate_limited");
-  if (!response.ok) throw new BitgetCatalogError(`Bitget catalog endpoint returned HTTP ${response.status}.`, "unavailable");
+  if (!response.ok || (isBulkSpot && response.status !== 200)) throw new BitgetCatalogError(`Bitget catalog endpoint returned HTTP ${response.status}.`, "unavailable");
   let body: BitgetApiEnvelope<T>;
   try {
-    body = await response.json() as BitgetApiEnvelope<T>;
+    body = (isBulkSpot ? await readBitgetSpotListingJson(response) : await response.json()) as BitgetApiEnvelope<T>;
   } catch {
     throw new BitgetCatalogError("Bitget catalog endpoint returned invalid JSON.", "unavailable");
   }
@@ -414,13 +417,21 @@ function combineStatus(statuses: BitgetCatalogFeedStatus[], instrumentCount: num
   return "partial";
 }
 
-export async function getBitgetInstrumentCatalog(options: { fetcher?: typeof fetch; now?: () => number; forceRefresh?: boolean } = {}): Promise<BitgetInstrumentCatalog> {
+type CatalogOptions = { fetcher?: typeof fetch; now?: () => number; forceRefresh?: boolean };
+
+export function getBitgetInstrumentCatalog(options: CatalogOptions = {}): Promise<BitgetInstrumentCatalog> {
+  if (options.forceRefresh || options.fetcher || options.now) return loadBitgetInstrumentCatalog(options);
+  if (!normalCatalogRefresh) normalCatalogRefresh = loadBitgetInstrumentCatalog(options).finally(() => { normalCatalogRefresh = null; });
+  return normalCatalogRefresh;
+}
+
+async function loadBitgetInstrumentCatalog(options: CatalogOptions): Promise<BitgetInstrumentCatalog> {
   const fetcher = options.fetcher ?? fetch;
   const now = options.now?.() ?? Date.now();
   if (!options.forceRefresh && moduleCache && now < moduleCache.expiresAt) return moduleCache.value;
   const requestOrder = ++lastRequestOrder;
 
-  const spotPath = "/market/instruments?category=SPOT";
+  const spotPath = BITGET_SPOT_LISTING_PATH;
   const futuresPath = "/market/instruments?category=USDT-FUTURES";
   const realityPath = "/reality/market/stock-info";
   const [spotResult, futuresResult, realityResult] = await Promise.allSettled([
