@@ -1,6 +1,6 @@
 import { hasCurrentPublicQuoteEvidence, type ExactMarketQuoteObservation } from "./exact-market-quote-comparison.ts";
 import { DEFAULT_MARKET_COMPARISON_WINDOW_MS } from "./source-aware-market-data.ts";
-import { calculateTokenPriceGap, type TokenPriceGap } from "./token-price-gap.ts";
+import { calculateTokenPriceGap, tokenPriceGapBand, type TokenPriceGap } from "./token-price-gap.ts";
 
 export type ShareRatioEvidence = {
   tokenInstrumentId: string;
@@ -21,8 +21,8 @@ type VerifiedTokenPriceGap =
       gap: Extract<TokenPriceGap, { status: "calculated" }>;
       evaluatedAtMs: number;
       ratio: ShareRatioEvidence;
-      token: ExactMarketQuoteObservation;
-      reference: ExactMarketQuoteObservation;
+      token: ExactMarketQuoteObservation & { providerTimestampMs: number };
+      reference: ExactMarketQuoteObservation & { providerTimestampMs: number };
     };
 
 function validRatioSource(url: string) {
@@ -42,12 +42,14 @@ function plainPrice(value: number) {
   return "0." + "0".repeat(Number(exponent) - 1) + digits.replace(".", "");
 }
 
-export function measureVerifiedTokenPriceGap(input: {
+export type TokenPriceObservation = {
   token: ExactMarketQuoteObservation | null;
   reference: ExactMarketQuoteObservation | null;
   ratio: ShareRatioEvidence | null;
   evaluatedAtMs: number;
-}): VerifiedTokenPriceGap {
+};
+
+export function measureVerifiedTokenPriceGap(input: TokenPriceObservation): VerifiedTokenPriceGap {
   const { token, reference, ratio, evaluatedAtMs } = input;
   if (!hasCurrentPublicQuoteEvidence(token, evaluatedAtMs)
     || !hasCurrentPublicQuoteEvidence(reference, evaluatedAtMs)) {
@@ -82,12 +84,95 @@ export function measureVerifiedTokenPriceGap(input: {
     || Math.abs(token.providerTimestampMs - reference.providerTimestampMs) > DEFAULT_MARKET_COMPARISON_WINDOW_MS) {
     return { status: "unavailable", reason: "quote_mismatch" };
   }
-  const gap = calculateTokenPriceGap({
+  const gap = calculateTokenPriceGap(amounts(token, reference, ratio));
+  return gap.status === "unavailable" ? gap : { status: "verified", gap, evaluatedAtMs, ratio, token, reference };
+}
+
+function amounts(token: ExactMarketQuoteObservation, reference: ExactMarketQuoteObservation, ratio: ShareRatioEvidence) {
+  return {
     tokenPrice: plainPrice(token.quote.value),
     sharePrice: plainPrice(reference.quote.value),
     sharesPerToken: ratio.sharesPerToken,
     tokenCurrency: token.quote.currency,
     shareCurrency: reference.quote.currency,
-  });
-  return gap.status === "unavailable" ? gap : { status: "verified", gap, evaluatedAtMs, ratio, token, reference };
+  };
+}
+
+type Verified = Extract<VerifiedTokenPriceGap, { status: "verified" }>;
+
+function sameSeries(before: Verified, after: Verified) {
+  return before.ratio.sourceUrl === after.ratio.sourceUrl
+    && before.ratio.sharesPerToken === after.ratio.sharesPerToken
+    && before.ratio.effectiveFromMs === after.ratio.effectiveFromMs
+    && before.ratio.effectiveUntilMs === after.ratio.effectiveUntilMs
+    && (["token", "reference"] as const).every(key => {
+      const older = before[key];
+      const newer = after[key];
+      return older.instrument.id === newer.instrument.id
+        && older.instrument.instrumentType === newer.instrument.instrumentType
+        && older.exactInstrumentMapping.canonicalInstrumentId === newer.exactInstrumentMapping.canonicalInstrumentId
+        && older.quote.baseUnit === newer.quote.baseUnit && older.quote.currency === newer.quote.currency
+        && older.quote.basis === newer.quote.basis && older.session === newer.session
+        && older.sessionEvidence.effectiveFromMs === newer.sessionEvidence.effectiveFromMs
+        && older.sessionEvidence.effectiveUntilMs === newer.sessionEvidence.effectiveUntilMs
+        && older.source.id === newer.source.id && older.source.url === newer.source.url
+        && older.distributionEvidence.termsUrl === newer.distributionEvidence.termsUrl;
+    });
+}
+
+function sample(data: Verified, thresholdBps: number) {
+  return {
+    band: tokenPriceGapBand(amounts(data.token, data.reference, data.ratio), thresholdBps),
+    differenceBps: data.gap.differenceBps,
+    tokenTimeMs: data.token.providerTimestampMs,
+    referenceTimeMs: data.reference.providerTimestampMs,
+  };
+}
+
+export function evaluateTokenGapTransition(input: {
+  current: TokenPriceObservation | null;
+  previous: TokenPriceObservation | null;
+  thresholdBps: number;
+}) {
+  const { current, previous, thresholdBps } = input;
+  if (!Number.isSafeInteger(thresholdBps) || thresholdBps < 1 || thresholdBps >= 10_000) {
+    return { status: "unavailable", reason: "invalid_threshold" } as const;
+  }
+  if (!current) return { status: "unavailable", reason: "missing_current" } as const;
+  const after = measureVerifiedTokenPriceGap(current);
+  if (after.status !== "verified") return after;
+  const latest = sample(after, thresholdBps);
+  const identity = {
+    tokenInstrumentId: after.token.instrument.id, referenceInstrumentId: after.reference.instrument.id,
+    underlyingAssetId: after.ratio.underlyingAssetId, ratioSource: after.ratio.sourceUrl,
+    tokenSourceId: after.token.source.id, referenceSourceId: after.reference.source.id,
+    currency: after.gap.currency, basis: after.token.quote.basis, session: after.token.session,
+    thresholdBps, evaluatedAtMs: current.evaluatedAtMs,
+  };
+  if (previous === null) {
+    return { status: "observed", event: "baseline", ...identity, latest, prior: null } as const;
+  }
+  if (!previous || previous.evaluatedAtMs > current.evaluatedAtMs
+    || measureVerifiedTokenPriceGap(previous).status !== "verified") {
+    return { status: "unavailable", reason: "invalid_previous" } as const;
+  }
+  const before = measureVerifiedTokenPriceGap({ ...previous, evaluatedAtMs: current.evaluatedAtMs });
+  if (before.status !== "verified") return { status: "unavailable", reason: "expired_previous" } as const;
+  if (!sameSeries(before, after)) return { status: "unavailable", reason: "series_changed" } as const;
+  for (const key of ["token", "reference"] as const) {
+    const older = before[key];
+    const newer = after[key];
+    if (newer.observedAtMs < older.observedAtMs || newer.providerTimestampMs < older.providerTimestampMs
+      || (newer.providerTimestampMs === older.providerTimestampMs && newer.quote.value !== older.quote.value)) {
+      return { status: "unavailable", reason: "conflicting_observations" } as const;
+    }
+  }
+  const prior = sample(before, thresholdBps);
+  const duplicate = prior.tokenTimeMs === latest.tokenTimeMs && prior.referenceTimeMs === latest.referenceTimeMs;
+  const event = duplicate ? "duplicate"
+    : prior.band === latest.band ? "unchanged"
+    : prior.band === "inside" ? "entered"
+    : latest.band === "inside" ? "returned"
+    : "reversed";
+  return { status: "observed", event, ...identity, latest, prior } as const;
 }
