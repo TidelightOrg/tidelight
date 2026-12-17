@@ -312,3 +312,53 @@ test("the API worker persists exact trusted scope, rejects legacy ambiguity, and
     assert.deepEqual((await follow(followUp, 4, claimed.id)).answer, expected);
   }
 });
+
+test("the model-off API evidence contains the exact forward range, assumption and SEC receipt", async t => {
+  const loadFiling = (await import("../lib/research-answer-sec.ts")).getIssuerEarningsEvidence;
+  const model = process.env.TIC_RESEARCH_ANSWER_SYNTHESIS, priorFetch = globalThis.fetch;
+  const { followUp: question, asOf, publishedAt, url } = researchOutlookParity;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  delete process.env.TIC_RESEARCH_ANSWER_SYNTHESIS;
+  t.after(() => {
+    if (model === undefined) delete process.env.TIC_RESEARCH_ANSWER_SYNTHESIS;
+    else process.env.TIC_RESEARCH_ANSWER_SYNTHESIS = model;
+    globalThis.fetch = priorFetch;
+    delete globalThis.snapshotMocks;
+  });
+  const sentence = "Revenue is expected to be between $120 billion and $130 billion for the following quarter.";
+  const accession = "0001045810-26-000088";
+  const recent = { form: ["8-K"], reportDate: ["2026-11-17"], acceptanceDateTime: [publishedAt], accessionNumber: [accession], items: ["2.02,9.01"] };
+  globalThis.fetch = async raw => {
+    const ref = String(raw);
+    if (ref === "https://data.sec.gov/submissions/CIK0001045810.json") return Response.json({ cik: 1045810, filings: { recent } });
+    if (ref === url.replace("exhibit.htm", accession + "-index.htm")) return new Response("<h1>Form 8-K</h1><p>SEC Accession No. " + accession +
+      "</p><p>Item 2.02: Results of Operations and Financial Condition</p><p>CIK: 0001045810</p><table><tr><td>2</td><td>Earnings exhibit</td><td><a href='exhibit.htm'>file</a></td><td>EX-99.1</td><td>900</td></tr></table>");
+    if (ref === url) return new Response("<h1>Example reports Third Quarter Fiscal 2027 results</h1><p>Example today reported revenue for the third quarter ended October 25, 2026, of $115.8 billion, up 20% from the previous quarter.</p><p>" +
+      "Historical statement context. ".repeat(115) + "</p><h2>Outlook</h2><p>The outlook includes an additional week. " + sentence + "</p>");
+    assert.fail("Unmocked URL: " + ref);
+  };
+  globalThis.snapshotMocks = {
+    sec: async () => ({ cik: "0001045810", financials: { quarterly: [] } }),
+    filingEvidence: loadFiling,
+    feeds: { succeeded: 1, failed: 0, items: [{ url, title: "Headline copy of the release", snippet: "Unverified headline", publisher: "Discovery", publishedAt: asOf, via: "Public feeds" }] },
+    synthesize: () => assert.fail("model must stay off"),
+  };
+  const result = await runCompanySnapshot("NVDA", { question, priorContext: {
+    question: "What changed for NVDA after its latest earnings?", answer: [],
+  } });
+  assert.equal(result.answer.status, "answered");
+  assert.deepEqual(result.answer.sections[0].sourceUrls, [url]);
+  assert.match(result.answer.sections[0].text, /Q4 FY2027 revenue of \$120B to \$130B, including an extra week/);
+  const related = result.evidence.items.filter(item => item.url === url);
+  assert.equal(related.length, 1);
+  assert.equal(related[0].published_at, publishedAt);
+  assert.equal(related[0].publisher, "SEC EDGAR");
+  assert.ok(related[0].snippet.startsWith(sentence));
+  assert.ok(related[0].snippet.includes("includes an additional week"));
+  assert.ok(related[0].snippet.length <= 400);
+  for (const unsupportedQuestion of ["What was management’s EPS guidance for next quarter?", "What was AMD’s outlook for next quarter?"]) {
+    const unavailable = await runCompanySnapshot("NVDA", { question: unsupportedQuestion });
+    assert.equal(unavailable.answer.status, "unavailable");
+    assert.ok(unavailable.evidence.items.find(item => item.url === url).snippet.startsWith("Example reports"), unsupportedQuestion);
+  }
+});

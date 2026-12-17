@@ -7,6 +7,7 @@ type ForwardRevenueOutlook = {
   approximate?: boolean;
   extraWeek: boolean;
   excludesChinaCompute: boolean;
+  evidenceExcerpt: string;
 } & ({ estimate: number; band?: number } | { low: number; high: number });
 export type EarningsRelease = ReportingPeriod & {
   publishedAt: string; url: string; revenue: SourceAmount;
@@ -293,9 +294,9 @@ function readOutlook(text: string, fiscal: FiscalQuarter | null): ForwardRevenue
   const [statement, first, firstUnit, connector, second, secondUnit, spread] = matches[0];
   const after = outlook.slice(matches[0].index + statement.length);
   const terminal = "\\s*(?:[.!?;•·]|$)";
-  const complete = new RegExp("^" + terminal + "|^\\s+(?:for|in) (?:the )?(?:" + quarter + ")(?: of fiscal(?: year)? 20\\d{2})?" + terminal
-    + "|^\\s*,?\\s+(?:including|reflecting) (?:an additional|an extra|one more) week" + terminal, "i").test(after);
-  if (!complete) return undefined;
+  const terminator = new RegExp("^" + terminal + "|^\\s+(?:for|in) (?:the )?(?:" + quarter + ")(?: of fiscal(?: year)? 20\\d{2})?" + terminal
+    + "|^\\s*,?\\s+(?:including|reflecting) (?:an additional|an extra|one more) week" + terminal, "i").exec(after);
+  if (!terminator) return undefined;
   const low = parseUsd(first, firstUnit);
   const high = second ? parseUsd(second, secondUnit) : undefined;
   const isRange = /\b(?:between|range of)\b/i.test(statement);
@@ -303,12 +304,18 @@ function readOutlook(text: string, fiscal: FiscalQuarter | null): ForwardRevenue
       || high !== undefined && (!Number.isFinite(high) || high <= low || spread !== undefined)) return undefined;
   const tolerance = spread !== undefined ? Number(spread) : undefined;
   if (tolerance !== undefined && (!Number.isFinite(tolerance) || tolerance <= 0 || tolerance > 25)) return undefined;
+  const extraWeek = /\b(?:includes?|reflects?|including|reflecting)\s+(?:an additional|an extra|one more) week\b|\b(?:next|first|second|third|fourth)[- ]quarter(?: of fiscal(?: year)? 20\d{2})? (?:is|will be) (?:a )?14[- ]week quarter\b/i.exec(outlook);
+  const chinaCompute = /\b(?:not assuming|excludes?) (?:any )?Data Center compute revenue (?:from|in) China\b/i.exec(outlook);
+  const exactForecast = (statement.replace(/^[.!?;•·:]\s*/, "") + terminator[0]).trim();
+  const evidenceExcerpt = [exactForecast, ...[extraWeek?.[0], chinaCompute?.[0]].filter((part): part is string =>
+    Boolean(part && !exactForecast.includes(part)))].join(" […] ");
   return {
     ...(high === undefined ? { estimate: low, band: tolerance } : { low, high }),
     period: next,
     approximate: /\bapproximately\b/i.test(statement),
-    extraWeek: /\b(?:includes?|reflects?|including|reflecting)\s+(?:an additional|an extra|one more) week\b|\b(?:next|first|second|third|fourth)[- ]quarter(?: of fiscal(?: year)? 20\d{2})? (?:is|will be) (?:a )?14[- ]week quarter\b/i.test(outlook),
-    excludesChinaCompute: /\b(?:not assuming|excludes?) (?:any )?Data Center compute revenue (?:from|in) China\b/i.test(outlook),
+    extraWeek: Boolean(extraWeek),
+    excludesChinaCompute: Boolean(chinaCompute),
+    evidenceExcerpt,
   };
 }
 

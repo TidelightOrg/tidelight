@@ -1,6 +1,6 @@
 import { renderEarningsRelease, renderForwardRevenueOutlook } from "./research-earnings-release.ts";
 import type { IssuerEarningsEvidence } from "./research-answer-sec.ts";
-type ResearchFact = {
+export type ResearchFact = {
   id: string;
   label: string;
   value: number;

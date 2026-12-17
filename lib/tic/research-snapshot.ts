@@ -118,7 +118,7 @@ function projectCompanySnapshot(input: CompanySnapshotInput, sources: readonly F
   };
 }
 
-async function latestFilingEvidence(ticker: string, asOf: string, question: string) {
+async function latestFilingEvidence(ticker: string, asOf: string, question: string, displayQuestion: string, allowGuidance: boolean | Promise<boolean>) {
   const company = await getSecCompanyResearch(ticker, null, { asOf, includeAnalystTargets: false }).catch(() => null);
   const identity = company ?? await within(getSecCompanyIdentity(ticker), 2_500, null);
   if (!identity) return { facts: [], officialSources: [], earningsEvidence: null, filingIssuer: null };
@@ -131,9 +131,10 @@ async function latestFilingEvidence(ticker: string, asOf: string, question: stri
     title: "SEC EDGAR reported quarterly revenue", url: sourceUrl, publisher: "SEC EDGAR", publishedAt: facts[0].filedAt, via: "Official source",
     snippet: facts.map(fact => `Quarter ended ${fact.periodEnd}: ${fact.value} USD in reported revenue; filed ${fact.filedAt}.`).join(" "),
   }] : [];
-  const earningsEvidence = await getIssuerEarningsEvidence(identity.cik, asOf, question);
+  const filingIssuer = { cik: identity.cik, ticker, companyName: identity.companyName };
+  const earningsEvidence = await getIssuerEarningsEvidence(identity.cik, asOf, question, { question: displayQuestion, issuer: filingIssuer, facts, allowGuidance });
   officialSources.unshift(...earningsEvidence.sources);
-  return { facts, officialSources, earningsEvidence, filingIssuer: { cik: identity.cik, ticker, companyName: identity.companyName } };
+  return { facts, officialSources, earningsEvidence, filingIssuer };
 }
 
 async function within<T>(task: Promise<T>, ms: number, fallback: T) {
@@ -161,12 +162,13 @@ export async function runCompanySnapshot(ticker: string, request?: { question: s
   const linkedOutlook = marketScope.kind === "token_issuer_outlook" ? marketScope : null;
   const tokenEvidence = linkedOutlook?.ticker ? within(getBitgetCatalogObservation(), 6_000, null)
     .then(catalog => bitgetTokenIssuerEvidence(catalog, linkedOutlook.ticker, Date.now())) : Promise.resolve(null);
+  const allowGuidance = allowAnalysis && !tokenized ? linkedOutlook ? tokenEvidence.then(Boolean) : true : false;
   const [market, perpetualRead, feeds, agentEvidence, { facts, officialSources, earningsEvidence, filingIssuer }, tokenIssuer] = await Promise.all([
     within(getBitgetMarketUniverse(), 18_000, null),
     within(getBitgetStockPerp(`${ticker}USDT`).then(asset => ({ asset })), 18_000, null),
     gatherIssuerEvidenceWithCoverage(ticker, issuer, sourceQuestion),
     request ? Promise.resolve([]) : agentKeyIssuerEvidence(ticker, issuer),
-    within(latestFilingEvidence(ticker, asOf, sourceQuestion), 18_000, { facts: [], officialSources: [], earningsEvidence: null, filingIssuer: null }),
+    within(latestFilingEvidence(ticker, asOf, sourceQuestion, question, allowGuidance), 18_000, { facts: [], officialSources: [], earningsEvidence: null, filingIssuer: null }),
     tokenEvidence,
   ]);
   const assets = market?.assets ?? [];

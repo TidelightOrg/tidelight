@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getIssuerEarningsEvidence, selectEarningsNotice, selectEarningsExhibits } from "../lib/research-answer-sec.ts";
 import { filingAnswer } from "../lib/research-answer-filing.ts";
+import { buildEvidenceGraph } from "../lib/evidence-graph.ts";
+import { withEvidenceGraphExcerpts } from "../app/ui/research-source-excerpts.ts";
 
 const cik = "0001045810";
 const question = "What changed for NVDA after its latest earnings, and which risks could alter the view?";
@@ -185,4 +187,59 @@ test("Item 2.02 amendments fence older guidance from the exact EDGAR acceptance 
     rows = [original, [amendment[0], amendment[1], "2026-11-31", "2026-11-31T21:20:51Z", ...amendment.slice(4)]];
     assert.equal(selectEarningsNotice(cik, snapshot(rows), Date.parse("2026-12-05")).accession, original[4]);
   } finally { globalThis.fetch = previous; }
+});
+
+test("the official guidance passage reaches Room and the compact API excerpt before surrounding text", async () => {
+  const before = globalThis.fetch;
+  const ask = "What was management’s outlook for next quarter?";
+  const filler = "<p>" + "This paragraph discusses historical operating results and additional disclosures. ".repeat(45) + "</p>";
+  const stem = release.split("<h2>Outlook</h2>")[0] + filler;
+  const pressURL = official + "release.htm";
+  let earningsHtml = "";
+  try {
+    globalThis.fetch = async raw => {
+      const url = String(raw);
+      if (url.includes("/submissions/")) return Response.json(snapshot([filings[1]]));
+      if (url === official + filings[1][4] + "-index.htm") return new Response(indexHTML);
+      if (url === pressURL) return new Response(earningsHtml);
+      return new Response("", {status: 404});
+    };
+    for (const quarter of ["Q4", "the following quarter", "next quarter"]) {
+      const sentence = "For " + quarter + ", revenue is expected to be $130.0 billion, plus or minus 3%.";
+      earningsHtml = stem + "<h2>Outlook</h2><p>Our outlook includes an additional week. " + sentence +
+        " We are not assuming any Data Center compute revenue from China.</p>";
+      for (const retrieval of [ask, ask + " (following: What changed for NVDA after its earnings?)"]) {
+        const presentation = { question: ask, issuer: { cik, ticker: "NVDA" }, facts: [], allowGuidance: true };
+        const bundle = await getIssuerEarningsEvidence(cik, asOf, retrieval, presentation);
+        const answer = filingAnswer(ask, [], Date.parse(asOf), bundle.sources, bundle, { cik, ticker: "NVDA" });
+        assert.deepEqual(answer.sourceUrls, [pressURL]);
+        assert.ok(answer.text.includes("$130B (±3%)"));
+        const evidence = bundle.sources[0];
+        assert.equal(evidence.publishedAt, asOf);
+        assert.ok(evidence.snippet.startsWith(sentence), quarter);
+        assert.ok(evidence.snippet.slice(0, 400).includes("includes an additional week"));
+        assert.ok(evidence.snippet.slice(0, 400).includes("not assuming any Data Center compute revenue from China"));
+        const graph = buildEvidenceGraph({ question: ask, asOf, synthesisMode: "source_only",
+          assets: [{ticker: "NVDA", issuer: "NVIDIA", summary: answer.text, stance: "unclear", confidence: 0, sources: bundle.sources}] });
+        const [display] = withEvidenceGraphExcerpts([{ ...evidence, snippet: undefined }], graph);
+        assert.equal(display.url, pressURL);
+        assert.equal(display.publishedAt, asOf);
+        assert.ok(display.snippet.startsWith(sentence), quarter);
+      }
+      const regular = await getIssuerEarningsEvidence(cik, asOf, question);
+      assert.ok(regular.sources[0].snippet.startsWith("Example Announces"));
+      for (const request of [
+        { question: ask, issuer: { cik, ticker: "NVDA" }, facts: [], allowGuidance: Promise.resolve(false) },
+        { question: "What was AMD’s outlook for next quarter?", issuer: { cik, ticker: "NVDA" }, facts: [], allowGuidance: true },
+        { question: "What was NVDA’s outlook for next quarter?", issuer: { cik: "0000002488", ticker: "NVDA" }, facts: [], allowGuidance: true },
+      ]) {
+        const unavailable = await getIssuerEarningsEvidence(cik, asOf, ask, request);
+        assert.ok(unavailable.sources[0].snippet.startsWith("Example Announces"));
+      }
+    }
+    earningsHtml = stem + "<h2>Outlook</h2><p>For next quarter, revenue is expected to be $37 billion; revenue is expected to be $40 billion.</p>";
+    const unresolved = await getIssuerEarningsEvidence(cik, asOf, ask);
+    assert.equal(filingAnswer(ask, [], Date.parse(asOf), unresolved.sources, unresolved, {cik,ticker:"NVDA"}), null);
+    assert.ok(unresolved.sources[0].snippet.startsWith("Example Announces"));
+  } finally { globalThis.fetch = before; }
 });

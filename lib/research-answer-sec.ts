@@ -1,5 +1,6 @@
 import { parseEarningsRelease, publicFilingText, type EarningsRelease } from "./research-earnings-release.ts";
 import type { FlowEvidence } from "./agent-flow-sources";
+import { filingAnswer, filingAnswerLimitation, type FilingIssuer, type ResearchFact } from "./research-answer-filing.ts";
 
 type Filing = { form: string; reportDate: string; publishedAt: string; url: string };
 const day = 86_400_000;
@@ -173,7 +174,9 @@ async function fetchFilingEvidence(filing: Filing, signal: AbortSignal): Promise
   return excerpt ? { title: "SEC " + filing.form + " for the period ended " + filing.reportDate, url: filing.url, publisher: "SEC EDGAR", publishedAt: filing.publishedAt, via: "Official source", snippet: "Selected excerpts from the issuer's SEC filing, not the complete filing: " + excerpt } : null;
 }
 
-export async function getIssuerEarningsEvidence(cik: string, asOf: string | number, question: string): Promise<IssuerEarningsEvidence> {
+type FilingPresentation = { question: string; issuer: FilingIssuer; facts: readonly ResearchFact[]; allowGuidance: boolean | Promise<boolean> };
+
+export async function getIssuerEarningsEvidence(cik: string, asOf: string | number, question: string, presentation?: FilingPresentation): Promise<IssuerEarningsEvidence> {
   const none = { sources: [], release: null, latestNoticeAt: null };
   const timestamp = typeof asOf === "number" ? asOf : Date.parse(asOf);
   if (!/^\d{10}$/.test(cik) || Number(cik) === 0 || !Number.isFinite(timestamp) ||
@@ -205,11 +208,23 @@ export async function getIssuerEarningsEvidence(cik: string, asOf: string | numb
         if (!release) return pending;
         const pressText = publicFilingText(press);
         const outlookAt = pressText.search(/\b(?:Business Outlook|Outlook)\b(?=.{0,130}\b(?:next|first|second|third|fourth)[- ]quarter\b)/i);
-        const pressExcerpt = pressText.slice(0, 1_270) + (outlookAt >= 0 ? " […] " + pressText.slice(outlookAt, outlookAt + 560) : "");
-        const sources: FlowEvidence[] = [{
+        const reportedExcerpt = pressText.slice(0, 1_270);
+        const primary: FlowEvidence = {
           title: "SEC " + notice.form + " earnings release for the quarter ended " + release.periodEnd, url: urls.press, publisher: "SEC EDGAR",
-          publishedAt: notice.publishedAt, via: "Official source", snippet: pressExcerpt,
-        }];
+          publishedAt: notice.publishedAt, via: "Official source", snippet: reportedExcerpt,
+        };
+        const displayQuestion = presentation?.question ?? question;
+        const guidanceFocus = Boolean(filingAnswerLimitation(displayQuestion));
+        const currentGuidance = guidanceFocus && release.outlook && presentation?.issuer.cik === cik && await presentation.allowGuidance
+          ? filingAnswer(displayQuestion, presentation.facts, timestamp, [primary], {
+            release, latestNoticeAt: notice.publishedAt, ...(filing ? { latestPublishedReportEnd: filing.reportDate } : {}),
+          }, presentation.issuer)
+          : null;
+        const verifiedPassage = currentGuidance?.status === "answered" ? release.outlook?.evidenceExcerpt : undefined;
+        const pressExcerpt = guidanceFocus
+          ? (verifiedPassage ? verifiedPassage + " […] " : "") + reportedExcerpt
+          : reportedExcerpt + (outlookAt >= 0 ? " […] " + pressText.slice(outlookAt, outlookAt + 560) : "");
+        const sources: FlowEvidence[] = [{ ...primary, snippet: pressExcerpt }];
         if (comment && urls.comment && (release.financing || release.segment?.url === urls.comment)) {
           const text = publicFilingText(comment);
           const driver = text.search(/\brevenue for the (?:first|second|third|fourth) quarter\b/i);
