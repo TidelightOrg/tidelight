@@ -164,3 +164,22 @@ test("historical issuer research resolves public-feed canonical links only to th
     assert.match(items[0].snippet, /\$78\.0 billion/);
   } finally { globalThis.fetch = previousFetch; }
 });
+
+test("malformed references do not poison a feed before publisher fallback or oversized reporting", async t => {
+  let request = 0;
+  const pubDate = new Date(Date.now() - 30_000).toUTCString();
+  t.mock.method(globalThis, "fetch", async () => {
+    const feed = ++request;
+    const good = [1, 2].map(index =>
+      `<item><title>NVDA item ${feed} ${index}</title><link>https://wire.example/feed-${feed}/story-${index}</link><pubDate>${pubDate}</pubDate></item>`).join("");
+    const broken = `<item><title>NVDA broken identifier</title><link>https://</link><pubDate>${pubDate}</pubDate></item>`;
+    const brokenNamed = `<item><title>NVDA invalid secondary identifier</title><link>https:// bad</link><source>Wire</source><pubDate>${pubDate}</pubDate></item>`;
+    const oversized = `<item><title>NVDA long locator</title><link>https://wire.example/${"x".repeat(2_000)}</link><pubDate>${pubDate}</pubDate></item>`;
+    return new Response(`<rss><channel>${good}${broken}${brokenNamed}${oversized}</channel></rss>`);
+  });
+  let omitted = 0;
+  const actual = await gatherIssuerEvidenceWithCoverage("NVDA", "NVIDIA", "", () => omitted++);
+  assert.deepEqual([actual.succeeded, actual.failed, actual.items.length, omitted], [8, 0, 16, 8]);
+  assert.equal(request, 8);
+  assert.ok(actual.items.every(item => item.publisher === "wire.example"));
+});

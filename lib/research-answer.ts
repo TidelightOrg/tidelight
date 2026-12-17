@@ -14,12 +14,17 @@ export const NO_RESEARCH_ANSWER = "I couldn’t verify enough to answer your que
 const PARTIAL_ANSWER = "I could verify part of your question, but not all of it.";
 const sourceCap = 10;
 
-function researchEvidenceUrlKey(value: unknown): string | null {
-  if (typeof value !== "string" || !/^https:\/\/[^/?#]/i.test(value) || /[\x00-\x20\x7f\\]/.test(value) || !isPersistableResearchSourceUrl(value)) return null;
+export function parseResearchEvidenceUrl(value: unknown): URL | null {
+  if (typeof value !== "string" || !/^https:\/\/[^/?#]/i.test(value) || /[\x00-\x20\x7f\\]/.test(value)) return null;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.hostname && !url.username && !url.password ? url.href : null;
+    return url.protocol === "https:" && url.hostname && !url.username && !url.password ? url : null;
   } catch { return null; }
+}
+
+function researchEvidenceUrlKey(value: unknown): string | null {
+  if (typeof value !== "string" || !isPersistableResearchSourceUrl(value)) return null;
+  return parseResearchEvidenceUrl(value)?.href ?? null;
 }
 
 export function takeResearchEvidence<T extends { url: string }>(

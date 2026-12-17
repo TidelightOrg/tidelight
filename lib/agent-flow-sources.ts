@@ -1,5 +1,6 @@
 import type { FlowSource } from "./agent-flow-policy";
 import { isPersistableResearchSourceUrl } from "./research-source-limits.js";
+import { parseResearchEvidenceUrl } from "./research-answer.ts";
 
 export type FlowEvidence = FlowSource & { snippet: string };
 const issuerNames: Record<string, string> = { NVDA: "NVIDIA", TSLA: "Tesla", AAPL: "Apple", AMD: "Advanced Micro Devices", MSFT: "Microsoft", META: "Meta", AMZN: "Amazon", GOOGL: "Alphabet", INTC: "Intel", ASML: "ASML", QCOM: "Qualcomm", MU: "Micron" };
@@ -46,9 +47,10 @@ async function rss(url: URL): Promise<FlowEvidence[]> {
   if (!/<rss(?:\s|>)/i.test(xml) || !/<\/rss\s*>/i.test(xml)) throw new Error("invalid-rss");
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 30).flatMap(match => {
     const item = match[1], title = field(item, "title"), link = field(item, "link");
-    if (!title || !link.startsWith("https://")) return [];
+    const target = parseResearchEvidenceUrl(link);
+    if (!title || !target) return [];
     const published = Date.parse(field(item, "pubDate"));
-    return [{ title, url: link, publisher: field(item, "source") || new URL(link).hostname.replace(/^www\./, ""),
+    return [{ title, url: link, publisher: field(item, "source") || target.hostname.replace(/^www\./, ""),
       publishedAt: Number.isFinite(published) ? new Date(published).toISOString() : null,
       snippet: field(item, "description").slice(0, 500), via: "Public feeds" as const }];
   });
