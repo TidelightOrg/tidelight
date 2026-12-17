@@ -425,6 +425,9 @@ class Client:
                     payload = json.load(response)
                     if not isinstance(payload, dict):
                         raise ApiError(response.status, "invalid_response", "The Tidelight API returned an invalid response.", response.headers.get("X-Request-Id"))
+                    expected = re.fullmatch(r"/research/jobs/([^/]+)", path) if method in {"GET", "DELETE"} else None
+                    if expected and (not isinstance(payload.get("job_id"), str) or payload["job_id"].lower() != expected.group(1).lower()):
+                        raise ApiError(response.status, "invalid_response", "The research response does not match the requested job.", response.headers.get("X-Request-Id"))
                     return payload
             except HTTPError as error:
                 try:
