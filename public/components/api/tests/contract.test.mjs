@@ -23,6 +23,7 @@ test("contract is versioned OpenAPI 3.1 on the production API origin", () => {
 test("contract covers every currently supported public operation with unique IDs", () => {
   assert.deepEqual(methods("/market/instruments"), ["get"]);
   assert.deepEqual(methods("/research/jobs"), ["post"]);
+  assert.deepEqual(methods("/research/answers"), ["post"]);
   assert.deepEqual(methods("/research/agentkey"), ["post"]);
   assert.deepEqual(methods("/research/jobs/{job_id}"), ["get", "delete"]);
   assert.deepEqual(methods("/webhooks"), ["get", "post"]);
@@ -45,6 +46,29 @@ test("contract preserves async idempotency and distinct financial instrument pro
   assert.equal(schemas.StockPerpetual.properties.instrument_type.const, "stock_perpetual");
   assert.notEqual(schemas.Instrument.properties.source.const, schemas.StockPerpetual.properties.source.const);
   assert.equal(spec.paths["/market/instruments"].get.parameters.find(parameter => parameter.name === "underlying_ticker")?.schema.pattern, "^[A-Za-z][A-Za-z0-9.]{0,9}$");
+});
+
+test("free-form answers use the published polling path and structured error responses", () => {
+  const operation = spec.paths["/research/answers"].post;
+  const pollPath = Object.keys(spec.paths).find(path => spec.paths[path].get?.operationId === "getResearchJob");
+  assert.ok(pollPath && operation.description.includes(pollPath), "use the documented job ID placeholder");
+  const { schema: body, example } = operation.requestBody.content["application/json"];
+  assert.match(example.ticker, new RegExp(body.properties.ticker.pattern));
+  assert.ok(example.question.length >= body.properties.question.minLength && example.question.length <= body.properties.question.maxLength);
+  assert.deepEqual(body.required, ["ticker", "question"]);
+  assert.equal(body.properties.context_job_id.format, "uuid");
+  assert.equal(operation.parameters.find(parameter => parameter.name === "Idempotency-Key")?.required, true);
+  for (const code of [200, 202]) {
+    assert.equal(operation.responses[code].content["application/json"].schema.$ref, "#/components/schemas/StartResearchJobResponse");
+  }
+  for (const code of [400, 401, 403, 404, 409, 429, 503]) {
+    const response = operation.responses[code];
+    assert.equal(response.$ref, "#/components/responses/Error");
+    assert.deepEqual(Object.keys(response).sort(), ["$ref", "description"]);
+    assert.ok(response.description.trim());
+  }
+  const error = spec.components.responses.Error.content["application/json"].schema.properties.error;
+  assert.deepEqual(error.required, ["code", "message", "request_id"]);
 });
 
 test("webhook secrets are documented as one-time output and excluded from list schema", () => {
