@@ -102,3 +102,18 @@ The adapter revalidates each discovery feed every 30 minutes, marks provider dat
 Freshness is checked before replacing the last usable observation. Even inside the six-hour allowance, a lower provider timestamp or an older overlapping request does not replace a newer snapshot. The retained data is labeled stale on that refresh; a late request cannot replace the newer completed request in the cache. Rows that do not match their requested product category are omitted instead of being assigned another endpoint's timestamps. A partially usable response remains partial. If a feed is wholly misrouted, the adapter keeps its last usable snapshot or reports it unavailable.
 
 Reality lookup matches the exact native symbol. Conflicting ticker values for that symbol leave the underlying unresolved rather than picking an arbitrary update. These checks do not make absence proof of delisting and do not widen venue, data, or order eligibility.
+
+### Review notice evidence against a captured catalog
+
+Build a private local report only after capturing any notice scans of interest and the local Bitget observation state. The report itself makes no network calls or file writes; use a private destination if you redirect its output. Use Node.js 22.18 or newer.
+
+```shell
+node scripts/report-bitget-listing-evidence.mjs \
+  --as-of 2026-12-17T02:00:00.000Z --state /private/catalog-state.json \
+  /private/listing-scan.json /private/delisting-scan.json > /private/listing-evidence.json
+```
+
+- A recognized announcement subtype or title, an exact native symbol, and explicit product evidence are required before a catalog comparison. For futures the title must name the USDT-margined product; a generic “futures” tag and an `USDT` suffix do not prove the same category. A generic delisting subtype alone cannot say whether the notice applies to spot or futures. Older exports without raw type/subtype remain announcement evidence, without a join. Exports predating captured query windows show an unknown window rather than inferred completeness.
+- A provider release timestamp can be compared to both catalog receipt and provider clocks. The unverified display time cannot establish before/after release. Catalog launch metadata is shown separately and does not establish actual trading or settlement.
+- A matching row at the captured scope clock is not a live query. An older row is last-known only. Offline, maintenance, no match, and incomplete coverage never imply delisting or permission to trade.
+- The report checks consistency of supplied capture fields; it does not authenticate the local files, recover article contents or prove an event occurred. Nonzero exit distinguishes invalid input/partial scan or contradictory evidence from complete local comparison. It is not a hosted watcher or a public data channel.
