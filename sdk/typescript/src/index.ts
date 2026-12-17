@@ -338,7 +338,13 @@ export class TidelightClient {
         if (attempt >= retryLimit) throw new TidelightApiError(0, "network_error", "The Tidelight API could not be reached.", null);
         await this.pause(attempt, undefined, signal); continue;
       } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
-      if (response.ok && payload && typeof payload === "object") return payload as T;
+      if (response.ok && payload && typeof payload === "object") {
+        const expectedJobId = method === "GET" || method === "DELETE" ? /^\/research\/jobs\/([^/]+)$/.exec(path)?.[1] : undefined;
+        if (expectedJobId && (!("job_id" in payload) || typeof payload.job_id !== "string" || payload.job_id.toLowerCase() !== expectedJobId.toLowerCase())) {
+          throw new TidelightApiError(response.status, "invalid_response", "The research response does not match the requested job.", response.headers.get("x-request-id"));
+        }
+        return payload as T;
+      }
       const detail = payload && typeof payload === "object" && "error" in payload && payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : {};
       if ([429, 502, 503, 504].includes(response.status) && attempt < retryLimit) { await this.pause(attempt, response.headers.get("retry-after"), signal); continue; }
       if (response.ok) throw new TidelightApiError(response.status, "invalid_response", "The Tidelight API returned an invalid response.", response.headers.get("x-request-id"));
