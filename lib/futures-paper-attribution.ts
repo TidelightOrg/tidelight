@@ -160,3 +160,78 @@ export function paperLastPriceAttributionCopy(chinese: boolean) {
       formula: "Quantity × (last traded price − entry price) × direction − entry fee.",
     };
 }
+
+type PaperLedgerFill = Pick<PaperFillSource, "id" | "decision_id" | "action" | "symbol" | "direction" | "created_at"> & {
+  fee: number | string;
+  realized_pnl: number | string;
+};
+
+const maxDisplayCents = 2 ** 45 * 100;
+
+function ledgerCents(value: number | string): number | null {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const parts = /^(-?\d{1,14})(?:\.(\d{1,2}))?$/.exec(String(value));
+  if (!parts) return null;
+  const cents = Number(parts[1] + (parts[2] ?? "").padEnd(2, "0"));
+  return Number.isSafeInteger(cents) && Math.abs(cents) < maxDisplayCents ? cents : null;
+}
+
+function paperFillUtc(value: string): string | null {
+  if (typeof value !== "string") return null;
+  const parts = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:[0-5]\d)$/.exec(value);
+  if (!parts) return null;
+  const day = Date.parse(parts[1]);
+  const at = Date.parse(value);
+  if (!Number.isFinite(day) || !Number.isFinite(at) || new Date(day).toISOString().slice(0, 10) !== parts[1]) return null;
+  return new Date(at).toISOString().slice(0, 19) + "." + (parts[2] ?? "").padEnd(6, "0") + "Z";
+}
+
+export function summarizePaperFillWindow(fills: readonly PaperLedgerFill[]) {
+  if (!fills.length) return { status: "empty" } as const;
+  const invalid = { status: "invalid" } as const;
+  if (fills.length > 30) return invalid;
+  const ids = new Set<string>();
+  const decisions = new Set<string>();
+  const bySymbol = new Map<string, { count: number; net: number; fees: number }>();
+  const rows = [];
+  let net = 0;
+  let entryFees = 0;
+  let exitFees = 0;
+  for (const fill of fills) {
+    const fee = ledgerCents(fill.fee);
+    const realized = ledgerCents(fill.realized_pnl);
+    const closed = fill.action === "close";
+    const timestamp = paperFillUtc(fill.created_at);
+    if (typeof fill.id !== "string" || !fill.id.trim() || typeof fill.decision_id !== "string" || !fill.decision_id.trim()
+      || ids.has(fill.id) || decisions.has(fill.decision_id)
+      || !/^[A-Z]{2,10}USDT$/.test(fill.symbol) || !timestamp
+      || (fill.direction !== "long" && fill.direction !== "short")
+      || realized === null || fee === null || fee < 0
+      || (!closed && (fill.action !== "open_" + fill.direction || realized !== -fee))) return invalid;
+    ids.add(fill.id);
+    decisions.add(fill.decision_id);
+    net += realized;
+    if (closed) exitFees += fee;
+    else entryFees += fee;
+    const group = bySymbol.get(fill.symbol) ?? { count: 0, net: 0, fees: 0 };
+    group.count++;
+    group.net += realized;
+    group.fees += fee;
+    bySymbol.set(fill.symbol, group);
+    rows.push({ id: fill.id, decision: fill.decision_id, symbol: fill.symbol, closed, timestamp, net: realized, fee });
+    if ([net, entryFees + exitFees, net + entryFees + exitFees, group.net, group.net + group.fees]
+      .some(amount => !Number.isSafeInteger(amount) || Math.abs(amount) >= maxDisplayCents)) return invalid;
+  }
+  rows.sort((a, b) => b.timestamp.localeCompare(a.timestamp) || a.id.localeCompare(b.id));
+  const contracts = Array.from(bySymbol, ([symbol, group]) => ({ symbol, ...group }))
+    .sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || a.symbol.localeCompare(b.symbol));
+  return {
+    status: "ready" as const,
+    rows,
+    contracts,
+    net,
+    entryFees,
+    exitFees,
+    priceEffect: net + entryFees + exitFees,
+  };
+}

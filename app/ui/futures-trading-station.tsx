@@ -13,7 +13,7 @@ import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 import { LeverageControl, OrderGuideSheet, OrderTypeControl, TradingToolsButton, type OrderType, type TradePreferences } from "@/app/ui/futures-workshop-panels";
 import { bestExecutableBookPrices, estimateBookSweep, estimateFundingAtRate, estimateSizeSensitivity, executionSidesForAction, isFreshBookTimestamp, serverAnchoredSnapshotNow, type ExecutionBookLevel, type ExecutionSide } from "@/lib/execution-feasibility";
 import { describeMarketQuoteFreshness, FUTURES_LIVE_QUOTE_MAX_AGE_MS, FUTURES_PAPER_QUOTE_MAX_AGE_MS } from "@/lib/market-quote-freshness";
-import { buildPaperPortfolioAttribution, paperLastPriceAttributionCopy, type PaperFillSource, type PaperPositionSource } from "@/lib/futures-paper-attribution";
+import { buildPaperPortfolioAttribution, paperLastPriceAttributionCopy, summarizePaperFillWindow, type PaperFillSource, type PaperPositionSource } from "@/lib/futures-paper-attribution";
 import { summarizePaperEquity } from "@/lib/futures-paper-equity";
 import type { FuturesPaperMarketEvidence } from "@/lib/futures-paper-market-evidence";
 import DiscoveredPerpetualContext from "@/app/ui/discovered-perpetual-context";
@@ -36,6 +36,80 @@ const exactTime=(value:string|number)=>new Date(value).toISOString();
 const intervals=["15m","1H","4H","1D"] as const;
 type Interval=typeof intervals[number];
 type AccessStatus="not_requested"|"pending"|"approved"|"rejected";
+
+function PaperFillReview({ fills, chinese }: { fills: Fill[]; chinese: boolean }) {
+  const review = summarizePaperFillWindow(fills);
+  const asMoney = (cents: number) => (cents / 100).toLocaleString("en-US", {
+    signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 2,
+  }) + " USDT";
+  if (review.status !== "ready") {
+    return <p className="station-portfolio-limit">{review.status === "invalid"
+      ? chinese ? "成交记录不完整或不一致，暂不汇总。" : "Some paper fills are incomplete or inconsistent. Totals are unavailable."
+      : chinese ? "没有可供查看的模拟成交记录。" : "No paper fills are loaded for review."}</p>;
+  }
+  const { rows, contracts, net, entryFees, exitFees, priceEffect } = review;
+  const largest = Math.abs(contracts[0].net);
+  const dates = [rows[rows.length - 1], rows[0]].map(row => row.timestamp.slice(0, 10));
+  const dateRange = dates[0] === dates[1] ? dates[0] : dates.join(" → ");
+  return <section className="station-portfolio-intelligence" aria-labelledby="paper-fill-review-title">
+    <div className="station-portfolio-head">
+      <div>
+        <span className="station-eyebrow">{chinese ? "模拟成交" : "Paper fills"} · {dateRange} UTC</span>
+        <h3 id="paper-fill-review-title">{chinese ? "哪些成交影响了结果？" : "What drove the result?"}</h3>
+      </div>
+      <span className="station-portfolio-scope">{chinese ? "只读" : "READ ONLY"}</span>
+    </div>
+    <article className="station-portfolio-calculation">
+      <div>
+        <span>{chinese ? "已记录的模拟净盈亏" : "Recorded paper P&L after fees"}</span>
+        <b data-state={net === 0 ? "flat" : net > 0 ? "positive" : "negative"}>{asMoney(net)}</b>
+      </div>
+      <p>{chinese ? rows.length + " 笔成交 · " + contracts.length + " 个合约"
+        : rows.length + (rows.length === 1 ? " fill · " : " fills · ")
+          + contracts.length + (contracts.length === 1 ? " contract" : " contracts")}
+        {contracts.length > 1 && largest > 0 && largest !== Math.abs(contracts[1].net)
+          ? <span className="station-paper-size">{chinese ? "影响最大的是 " : "Largest effect: "}{contracts[0].symbol} ({asMoney(contracts[0].net)})</span>
+          : null}
+      </p>
+      <dl className="station-paper-bridge">
+        <div><dt>{chinese ? "平仓结果（扣费前）" : "Closes before fees"}</dt><dd>{asMoney(priceEffect)}</dd></div>
+        <div><dt>{chinese ? "开仓手续费" : "Entry fees"}</dt><dd>{asMoney(-entryFees)}</dd></div>
+        <div><dt>{chinese ? "平仓手续费" : "Exit fees"}</dt><dd>{asMoney(-exitFees)}</dd></div>
+      </dl>
+      <small>{chinese ? "仅统计已加载的最近成交（最多 30 笔）。不含未平仓价格变动，未模拟资金费。不是账户收益率或实盘表现。"
+        : "Only the latest loaded fills (up to 30). Excludes changes on open positions. Funding is not modeled. This is not an account return or live performance."}</small>
+    </article>
+    <details className="station-paper-records">
+      <summary>{chinese ? "按合约和成交查看" : "View by contract and fill"}</summary>
+      <p>{chinese ? "净盈亏为成交记录中已实现盈亏之和。开仓时记入手续费，平仓时已扣除平仓手续费。每笔费用只计一次。较早的开仓可能不在此范围内。"
+        : "Net is the sum of recorded P&L. Each entry records its fee; each close already includes its exit fee. Fees count once. Earlier entries may be outside this window."}</p>
+      <ul className="station-book-breakdown">
+        {contracts.map(contract => <li key={contract.symbol}>
+          <b>{contract.symbol}</b>
+          <strong>{asMoney(contract.net)}</strong>
+          {contracts.length > 1 && largest > 0 ? <span className="station-paper-contribution" aria-hidden="true">
+            <span data-loss={contract.net < 0} style={{ width: Math.abs(contract.net) / largest * 50 + "%" }}/>
+          </span> : null}
+          <small>{chinese ? contract.count + " 笔成交，含手续费 " : contract.count + (contract.count === 1 ? " fill, including " : " fills, including ")}
+            {usdt(contract.fees / 100)}{chinese ? "" : " in fees"}</small>
+        </li>)}
+      </ul>
+      <details>
+        <summary>{chinese ? "查看已保存的成交记录" : "Inspect saved fills"}</summary>
+        <ol className="station-book-breakdown station-book-records" tabIndex={0} aria-label={chinese ? "已保存的模拟成交" : "Saved paper fills"}>
+          {rows.map(row => <li key={row.id}>
+            <b>{row.symbol} · {row.closed ? chinese ? "平仓" : "Close" : chinese ? "开仓" : "Entry"}</b>
+            <strong>{asMoney(row.net)}</strong>
+            <small>{chinese ? "手续费" : "Fee"}: {usdt(row.fee / 100)} · <time dateTime={row.timestamp}>{row.timestamp}</time></small>
+            <small>{chinese ? "成交" : "Fill"}: <code>{row.id}</code></small>
+            <small>{chinese ? "决策" : "Decision"}: <code>{row.decision}</code></small>
+          </li>)}
+        </ol>
+      </details>
+    </details>
+  </section>;
+}
+
 function PaperPortfolioIntelligence({ position, review, quoteSymbol, chinese }: {
   position: PaperPosition;
   review: ReturnType<typeof buildPaperPortfolioAttribution<Decision>>;
@@ -356,6 +430,15 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const [liveMode,setLiveMode]=useState(false);
+  const ledgerRef = useRef<HTMLElement>(null);
+  const [ledgerOnScreen, setLedgerOnScreen] = useState(false);
+  useEffect(() => {
+    const ledger = ledgerRef.current;
+    if (!ledger || !signedIn || position || liveMode || fills.length === 0 || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setLedgerOnScreen(entry.isIntersecting));
+    observer.observe(ledger);
+    return () => observer.disconnect();
+  }, [signedIn, position, liveMode, fills.length]);
   const [termsOpen,setTermsOpen]=useState(false);
   const liveTermsDialogRef=useRef<HTMLElement>(null);
   const liveTermsCloseRef=useRef<HTMLButtonElement>(null);
@@ -565,7 +648,7 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
           <div className="station-chart-foot"><span>{visiblePayload?.candles.length??0} candles · {interval} · Bitget USDT-FUTURES</span><span>Prices in USDT · completed and current market bars</span></div>
         </section>
         <OrderBook payload={visiblePayload} tab={depthTab} setTab={setDepthTab} chinese={chinese} onPrice={value=>{setOrderType("Limit");setLimitPrice(String(value));}}/>
-        <section className="station-panel station-account-ledger" aria-label="Account activity">
+        <section ref={ledgerRef} className="station-panel station-account-ledger" aria-label="Account activity">
           <div className="station-panel-head"><div><span className="station-eyebrow">TIDELIGHT · ACCOUNT WORKSPACE</span><h2>Orders, positions & assets</h2></div><span className="station-subtle">{liveMode?"Live account":"Private paper ledger"}</span></div>
           <div className="station-ledger-tabs" role="tablist" aria-label="Account workspace">
             {([ ["positions","Positions"],["orders","Orders"],["assets","Assets"] ] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={accountTab===key} onClick={()=>setAccountTab(key)}>{label}<span>{key==="positions"?(position?1:0):key==="orders"?paperOrders.length+fills.length:2}</span></button>)}
@@ -573,13 +656,15 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
           {liveMode?<div className="station-live-ledger-note"><b>Live activity stays with Bitget.</b><span>Use the live ticket above for the current position snapshot. Verify completed orders, fills and balances in your Bitget account.</span><a href="https://www.bitget.com/" target="_blank" rel="noreferrer">Open Bitget ↗</a></div>:<>
             {accountTab==="positions"?<div className="station-ledger-summary"><div><span>{chinese?"未平仓模拟持仓":"Open paper position"}</span><b>{position?.symbol===symbol?`${position.direction.toUpperCase()} · ${Number(position.quantity).toFixed(6)} ${symbol.replace("USDT","")}`:(chinese?"没有此合约的未平仓持仓":"No open position for this contract")}</b></div><div><span>{chinese?"最新成交价":"Last traded price"}</span><b>{price?usd(price,4)+" USDT":(chinese?"等待已验证报价":"Waiting for verified quote")}</b></div><div><span>{chinese?"未实现盈亏":"Unrealized P&L"}</span><b className={activePosition?pnlClass:undefined}>{activePosition?pnlValue:"—"}</b></div></div>:null}
             {accountTab==="positions"&&activePosition?<PaperPositionStress direction={activePosition.direction} quantity={activePosition.quantity} margin={activePosition.margin} mark={price} markAsOf={currentPayload?.market.providerTimestamp??null} now={marketRequestStartedAt===null?NaN:serverAnchoredSnapshotNow(currentPayload?.orderbook.receivedAt,marketRequestStartedAt,clockNow,currentPayload?.orderbook.processingMs)}/>:null}
-            {accountTab==="positions"&&position&&portfolioAttribution?<PaperPortfolioIntelligence position={position} review={portfolioAttribution} quoteSymbol={currentPayload?.market.symbol??null} chinese={chinese}/>:accountTab==="positions"&&signedIn?<section className="station-portfolio-intelligence" aria-label={chinese?"模拟组合情报":"Paper portfolio intelligence"}><div className="station-portfolio-head"><div><span className="station-eyebrow">{chinese?"模拟组合 · 证据归因":"PAPER PORTFOLIO · EVIDENCE ATTRIBUTION"}</span><h3>{chinese?"没有未平仓持仓":"No open paper position"}</h3></div><span className="station-portfolio-scope">{chinese?"只读":"READ ONLY"}</span></div><p className="station-portfolio-limit">{chinese?"有未平仓模拟持仓时，会在这里显示带来源的归因。":"Source-linked attribution appears here when a paper position is open."}</p></section>:null}
-            {accountTab==="orders"?<><p className="workshop-paper-order-watch">Pending paper orders are checked against fresh public marks every 10 seconds while this desk is open. No background executor or Bitget order is running.</p>{paperOrders.length||fills.length?<div className="station-orders-list">{paperOrders.slice(0,12).map(order=><article key={order.id} className={`station-paper-order ${order.status}`}><div><b>{order.action==="open_long"?"BUY / LONG":"SELL / SHORT"} · {order.symbol}</b><span>{order.order_type.toUpperCase()} · {order.order_type==="limit"?usd(Number(order.limit_price),4):"Trigger "+usd(Number(order.trigger_price),4)} · {order.leverage}×</span>{order.reason?<small>{order.reason}</small>:null}</div><div><strong>{order.status.toUpperCase()}</strong>{order.status==="pending"?<button type="button" disabled={busy} onClick={()=>void cancelPaperOrder(order.id)}>Cancel</button>:order.fill_price?<small>Fill {usd(Number(order.fill_price),4)}</small>:null}</div></article>)}{fills.slice(0,4).map(fill=><div className="station-fill-row" key={fill.id}><b className={tradeSide(fill)==="B"?"buy":"sell"}>{tradeSide(fill)} · {fill.action.replaceAll("_"," ")}</b><span data-label="Contract">{fill.symbol}</span><span data-label="Fill price">{usd(fill.fill_price,4)}</span><span data-label="Quantity">{Number(fill.quantity).toFixed(5)}</span><small data-label="Time">{time(fill.created_at)}</small></div>)}</div>:<p className="station-empty">No open or completed paper orders yet.</p>}</>:null}
+            {accountTab==="positions"&&position&&portfolioAttribution?<PaperPortfolioIntelligence position={position} review={portfolioAttribution} quoteSymbol={currentPayload?.market.symbol??null} chinese={chinese}/>:null}
+            {signedIn && !liveMode && ((accountTab === "positions" && !position) || (accountTab === "assets" && position))
+              ? <PaperFillReview fills={fills} chinese={chinese}/> : null}
+            {accountTab==="orders"?<><p className="workshop-paper-order-watch">Pending paper orders are checked against fresh public marks every 10 seconds while this desk is open. No background executor or Bitget order is running.</p>{paperOrders.length||fills.length?<div className="station-orders-list">{paperOrders.slice(0,12).map(order=><article key={order.id} className={`station-paper-order ${order.status}`}><div><b>{order.action==="open_long"?"BUY / LONG":"SELL / SHORT"} · {order.symbol}</b><span>{order.order_type.toUpperCase()} · {order.order_type==="limit"?usd(Number(order.limit_price),4):"Trigger "+usd(Number(order.trigger_price),4)} · {order.leverage}×</span>{order.reason?<small>{order.reason}</small>:null}</div><div><strong>{order.status.toUpperCase()}</strong>{order.status==="pending"?<button type="button" disabled={busy} onClick={()=>void cancelPaperOrder(order.id)}>Cancel</button>:order.fill_price?<small>Fill {usd(Number(order.fill_price),4)}</small>:null}</div></article>)}{fills.slice(0,4).map(fill=><div className="station-fill-row" key={fill.id}><b className={tradeSide(fill)==="B"?"buy":"sell"}>{tradeSide(fill)} · {fill.action.replaceAll("_"," ")}</b><span data-label="Contract">{fill.symbol}</span><span data-label="Fill price">{usd(fill.fill_price,4)}</span><span data-label="Quantity">{Number(fill.quantity).toFixed(5)}</span><small data-label="Time">{Number.isFinite(Date.parse(fill.created_at)) ? time(fill.created_at) : "—"}</small></div>)}</div>:<p className="station-empty">No open or completed paper orders yet.</p>}</>:null}
             {accountTab==="assets"?<div className="station-ledger-summary"><div><span>{equityLabel}</span><b>{usdt(equity??subtotal)}</b>{heldSymbol?<small>{heldSymbol} · {heldStatus}</small>:null}</div><div><span>{chinese?"可用现金":"Available cash"}</span><b>{usdt(cash)}</b></div><div><span>{chinese?"预留保证金":"Reserved margin"}</span><b>{usdt(reservedMargin)}</b></div></div>:null}
             <p className="station-data-note">Paper ledger entries are simulated and never sent to an exchange.</p>
           </>}
         </section>
-        {!liveMode?        <section className="station-panel station-history"><div className="station-panel-head"><div><span className="station-eyebrow">{chinese?"私人模拟执行":"PRIVATE SIMULATED EXECUTION"}</span><h2>Recent fills</h2></div><span className="station-subtle">{fills.length} recorded</span></div>{fills.length?<div className="station-fill-table"><div className="station-table-labels"><span>Side</span><span>Contract</span><span>Fill price</span><span>Quantity</span><span>Time</span></div>{fills.slice(0,8).map(fill=><div className="station-fill-row" key={fill.id}><b className={tradeSide(fill)==="B"?"buy":"sell"}>{tradeSide(fill)} · {fill.action.replaceAll("_"," ")}</b><span data-label="Contract">{fill.symbol}</span><span data-label="Fill price">{usd(fill.fill_price,4)}</span><span data-label="Quantity">{Number(fill.quantity).toFixed(5)}</span><small data-label="Time">{time(fill.created_at)}</small></div>)}</div>:<p className="station-empty">Your paper fills appear here after an order is submitted.</p>}</section>:null}
+        {!liveMode?        <section className="station-panel station-history"><div className="station-panel-head"><div><span className="station-eyebrow">{chinese?"私人模拟执行":"PRIVATE SIMULATED EXECUTION"}</span><h2>Recent fills</h2></div><span className="station-subtle">{fills.length} recorded</span></div>{fills.length?<div className="station-fill-table"><div className="station-table-labels"><span>Side</span><span>Contract</span><span>Fill price</span><span>Quantity</span><span>Time</span></div>{fills.slice(0,8).map(fill=><div className="station-fill-row" key={fill.id}><b className={tradeSide(fill)==="B"?"buy":"sell"}>{tradeSide(fill)} · {fill.action.replaceAll("_"," ")}</b><span data-label="Contract">{fill.symbol}</span><span data-label="Fill price">{usd(fill.fill_price,4)}</span><span data-label="Quantity">{Number(fill.quantity).toFixed(5)}</span><small data-label="Time">{Number.isFinite(Date.parse(fill.created_at)) ? time(fill.created_at) : "—"}</small></div>)}</div>:<p className="station-empty">Your paper fills appear here after an order is submitted.</p>}</section>:null}
       </main>
       <aside className="station-aside">
         {!liveMode?<section className="station-panel station-ticket">
@@ -621,7 +706,7 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
         </details>:null}
       </aside>
     </div>
-    {!liveMode&&!position?<div className="station-mobile-tradebar" role="group" aria-label={chinese?"模拟交易控制":"Paper trading controls"}>
+    {!liveMode&&!position?<div className="station-mobile-tradebar" data-review-visible={signedIn && fills.length > 0 && accountTab === "positions" && ledgerOnScreen} role="group" aria-label={chinese?"模拟交易控制":"Paper trading controls"}>
       <button type="button" className="mobile-long" disabled={!!position||busy||isPaused||!price||!signedIn||!['Market','Limit','Conditional'].includes(orderType)} onClick={()=>requestPaperAction("open_long")}><span>{chinese?"做多":"Long"}</span><b>{price?price.toLocaleString(undefined,{maximumFractionDigits:4}):"—"}</b></button>
       <label className="mobile-size"><span>Margin · USDT</span><input type="number" min="10" max="250" step="1" inputMode="decimal" aria-label="Paper margin in USDT" value={size} onChange={event=>setSize(event.target.value)} disabled={!!position}/></label>
       <button type="button" className="mobile-short" disabled={!!position||busy||isPaused||!price||!signedIn||!['Market','Limit','Conditional'].includes(orderType)} onClick={()=>requestPaperAction("open_short")}><span>{chinese?"做空":"Short"}</span><b>{price?price.toLocaleString(undefined,{maximumFractionDigits:4}):"—"}</b></button>
