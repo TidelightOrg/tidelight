@@ -33,6 +33,15 @@ node scripts/demo-instrument-mcp.mjs
 
 三个模拟产品的原生代码都是 `XYZ/USD`。精确查询会返回 North 的现货产品、来源和观察时间；提供方时间仍为 `null`。只有两种现货产品明确映射到 `example:issuer-42`，South 的 SWAP 产品不在其中。查询 North 不存在的 SWAP 产品时会返回 `null`，不会拿 South 的产品替代。示例不包含报价、资格判断或订单。
 
+使用同一组模拟数据检查已安装的 **0.1.4 源码构建**：
+
+```sh
+npm run test:package-consumers
+python scripts/check-python-package.py sdk/python
+```
+
+检查不需要 Tidelight 密钥，也不会调用实际 API。它核验场所和产品的精确标识，并区分两种来源时间：`observedAt` 表示采集时间；来源未提供时间时，`providerTimestamp` 保留为 null。REST 列表的 `generated_at` 是数据汇总时间，并非交易所报价时间。权限受限不等于空列表：SDK 保留 `provider_terms_unconfirmed` 且不重试，内存中的 MCP 客户端收到同一错误码。[行情示例数据](../../tests/fixtures/tic-market-consumer.json)为模拟数据，不是市场报价。
+
 ## MCP 容器
 
 可部署的 stdio MCP bridge 也以多架构 OCI 镜像发布在 GHCR。该镜像与 npm 软件包使用相同的规范 MCP 源码，并以非特权 `node` 用户运行。构建包含来源证明和 SBOM；API 密钥在容器运行时提供。

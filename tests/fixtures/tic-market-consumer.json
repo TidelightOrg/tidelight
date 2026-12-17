@@ -1,0 +1,46 @@
+{
+  "list": {
+    "data": [
+      {
+        "symbol": "FIXTUREXYZUSDT",
+        "instrument_type": "tokenized_equity_spot",
+        "underlying_ticker": "XYZ",
+        "issuer_name": "Fixture Issuer",
+        "quote_currency": "USDT",
+        "last_price": 42.5,
+        "change_24h": null,
+        "market_session_status": "unavailable",
+        "source": "Bitget Reality spot",
+        "provider_timestamp": 1797292799000
+      },
+      {
+        "symbol": "FIXTUREXYZ2USDT",
+        "instrument_type": "tokenized_equity_spot",
+        "underlying_ticker": "XYZ",
+        "issuer_name": "Fixture Issuer",
+        "quote_currency": "USDT",
+        "last_price": 42.5,
+        "change_24h": null,
+        "market_session_status": "unavailable",
+        "source": "Bitget Reality spot",
+        "provider_timestamp": null
+      }
+    ],
+    "next_cursor": null,
+    "generated_at": 1797292805000,
+    "request_id": "10000000-0000-4000-8000-000000000001"
+  },
+  "empty": {
+    "data": [],
+    "next_cursor": null,
+    "generated_at": 1797292805000,
+    "request_id": "10000000-0000-4000-8000-000000000002"
+  },
+  "withheld": {
+    "error": {
+      "code": "provider_terms_unconfirmed",
+      "message": "Redistribution permission for the upstream market data has not been confirmed.",
+      "request_id": "10000000-0000-4000-8000-000000000003"
+    }
+  }
+}

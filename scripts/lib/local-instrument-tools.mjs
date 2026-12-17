@@ -24,8 +24,8 @@ function response(data) {
   return { structuredContent, content: [{ type: "text", text: JSON.stringify(structuredContent) }] };
 }
 
-export async function withLocalInstrumentClient(run) {
-  const index = indexMarketInstruments([
+export async function withLocalInstrumentClient(run, descriptors) {
+  const index = indexMarketInstruments(descriptors ?? [
     listing("north", "SPOT", true), listing("south", "SPOT", true), listing("south", "SWAP", false),
   ]);
   const server = new McpServer({ name: "instrument-fixtures", version: "1.0.0" });

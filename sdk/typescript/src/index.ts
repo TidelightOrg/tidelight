@@ -199,7 +199,7 @@ export class TidelightClient {
         return payload as InstrumentPage;
       }
       const detail = payload && typeof payload === "object" && "error" in payload && payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : {};
-      if ([429, 502, 503, 504].includes(response.status) && attempt < this.maxRetries) {
+      if (detail.code !== "provider_terms_unconfirmed" && [429, 502, 503, 504].includes(response.status) && attempt < this.maxRetries) {
         await this.pause(attempt, response.headers.get("retry-after"), options.signal);
         continue;
       }
