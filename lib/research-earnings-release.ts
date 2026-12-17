@@ -128,6 +128,15 @@ function amountIsAdjusted(tail: string) {
   return adjustedRevenueQualifier.test(unqualifiedAmount);
 }
 
+function revenueTail(tail: string) {
+  const labels = "(?:(?:adjusted |diluted |basic )?earnings per share|[A-Z]{0,5}EPS|(?:adjusted |net |gross |operating )?(?:income|profit|margin|loss)|"
+    + "(?:operating |free )?cash flow|adjusted EBITDA|EBITDA|(?:operating |capital )?(?:expenses|expenditures)|"
+    + "(?:data center|cloud|services|gaming|hardware|licen[cs]ing|advertising|software|subscription) revenue)";
+  const transition = new RegExp("(?:[,;]\\s*|\\b(?:and|but|alongside|while|with|whereas)\\s+)"
+    + "(?:(?:the (?:company|group)|our|its)\\s+)?" + labels + "\\b(?=\\s*(?:[(:$]|\\b(?:of|at|was|were|is|reached|increased|decreased|rose|fell)\\b))", "i").exec(tail);
+  return transition?.index === undefined ? tail : tail.slice(0, transition.index);
+}
+
 function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount | null {
   const datedQuarter = "\\bquarter ended\\s+" + longDate;
   const standalone = new RegExp(datedQuarter
@@ -135,7 +144,8 @@ function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount
     + moneyPattern + "((?:[^.?!␞]|\\.(?=\\d)){0,140})", "i").exec(cut);
   if (standalone && toDate(standalone[1], standalone[2], standalone[3]) === period.periodEnd) {
     const value = parseUsd(standalone[4], standalone[5]);
-    if (Number.isFinite(value) && !amountIsAdjusted(standalone[6])) return { value, ...proseComparisons(standalone[6]) };
+    const tail = revenueTail(standalone[6]);
+    if (Number.isFinite(value) && !amountIsAdjusted(tail)) return { value, ...proseComparisons(tail) };
   }
   const sameQuarterPriorYear = new RegExp(datedQuarter
     + ",?\\s+as compared to (?:the )?corresponding period (?:of|in) (?:the )?(?:last|prior|previous) fiscal year"
@@ -145,7 +155,7 @@ function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount
     ) return null;
   const value = parseUsd(sameQuarterPriorYear[4], sameQuarterPriorYear[5]);
   const direction = sameQuarterPriorYear[6].toLowerCase() === "decreased" ? "down" : "up";
-  const tail = sameQuarterPriorYear[8].replace(/\b(?:increased|decreased)\s+(?=\d)/gi, word =>
+  const tail = revenueTail(sameQuarterPriorYear[8]).replace(/\b(?:increased|decreased)\s+(?=\d)/gi, word =>
     word.trim().toLowerCase() === "decreased" ? "down " : "up ",
   ).replace(/\band\s+(?=\d+(?:\.\d+)?\s*(?:%|percent\b))/gi, "and " + direction + " ");
   const comparisonText = direction + " " + sameQuarterPriorYear[7] + "%" + tail;
@@ -172,12 +182,15 @@ function consolidatedRevenueTable(cut: string, period: ReportingPeriod): SourceA
   const amount = "([\\d,]+(?:\\.\\d+)?)";
   const input = new RegExp("\\btable (?:summarizes|presents) (?:our )?consolidated financial results for the quarters ended\\s+"
     + "(" + monthsPattern + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})\\s+and\\s+(20\\d{2})"
-    + "\\s*\\(in millions(?:, [^)]{1,120})?\\)\\.?\\s+Quarter Ended\\s+"
+    + "\\s*\\((in millions(?:, [^)]{1,120})?)\\)\\.?\\s+Quarter Ended\\s+"
     + "(" + monthsPattern + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})\\s+(20\\d{2})\\s+"
     + "(?:Total )?Revenues?\\s+\\$\\s*" + amount + "\\s+\\$\\s*" + amount
     + "\\s+Change in revenues year over year\\s+[+-]?\\d{1,4}(?:\\.\\d+)?%\\s+([+-]?\\d{1,4}(?:\\.\\d+)?)%", "i").exec(cut);
   if (!input) return null;
-  const [, month, day, previous, latest, columnMonth, columnDay, previousColumn, latestColumn, previousAmount, currentAmount, reportedDelta] = input;
+  const [, month, day, previous, latest, units, columnMonth, columnDay, previousColumn, latestColumn, previousAmount, currentAmount, reportedDelta] = input;
+  const accounting = /\b(?:non[ -–]GAAP|adjusted|normalized|pro[ -]forma|constant[- ]currency|excluding)\b/i;
+  const prefix = cut.slice(Math.max(0, input.index - 95), input.index).split(/[.!?•·␞]/).at(-1) ?? "";
+  if (accounting.test(units ?? "") || accounting.test(prefix)) return null;
   const tableDate = toDate(month, day, latest);
   if (tableDate !== period.periodEnd || toDate(columnMonth, columnDay, latestColumn) !== tableDate
       || Number(latest) - Number(previous) !== 1 || latest !== latestColumn || previous !== previousColumn) return null;
@@ -195,7 +208,8 @@ function readRevenue(text: string, period: ReportingPeriod, paragraphs: string):
   const release = direct.exec(paragraphs.slice(0, 8_500));
   if (release && toDate(release[1], release[2], release[3]) === period.periodEnd) {
     const value = parseUsd(release[4], release[5]);
-    if (Number.isFinite(value) && !amountIsAdjusted(release[6])) return { value, ...proseComparisons(release[6]) };
+    const tail = revenueTail(release[6]);
+    if (Number.isFinite(value) && !amountIsAdjusted(tail)) return { value, ...proseComparisons(tail) };
   }
   const corroborated = datedCompanyRevenue(paragraphs.slice(0, 8_500), period) ?? consolidatedRevenueTable(cut, period);
   if (corroborated) return corroborated;

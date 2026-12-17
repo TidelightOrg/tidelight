@@ -202,3 +202,28 @@ test("an annual header supplies the nominal primary comparison beside explicitly
   assert.deepEqual(parse(revenue + "19% (up 19% year over year).</p>").revenue,
     { value: 92_300_000_000, yoy: { value: 19, direction: "up" } });
 });
+
+
+test("a company revenue sentence does not borrow EPS or segment changes later in the same sentence", () => {
+  const examples = [
+    " and diluted earnings per share of $2.18, up 12 percent year over year",
+    ", while services revenue rose to $30 billion, up 20% year over year",
+    " and operating income was $45.9 billion, up 21% year over year",
+    ", up 5% year over year, with net income of $20 billion, up 30% year over year",
+  ];
+  for (const [index, text] of examples.entries()) {
+    const report = parse(head + explicitCompanyReport.replace(", up 12 percent year over year", text));
+    assert.equal(report.revenue.value, 114_500_000_000, text);
+    assert.equal(report.revenue.yoy?.value, index === 3 ? 5 : undefined, text);
+  }
+  const legacy = parse("<p>Revenue for the fourth quarter ended September 26, 2026 was $95.1 billion and EPS was $2, up 12% year over year.</p>");
+  assert.equal(legacy.revenue.yoy, undefined);
+});
+
+test("consolidated table units and same-sentence titles cannot launder an adjusted total", () => {
+  for (const hint of ["on a non-GAAP basis", "on an adjusted basis", "in constant currency", "pro forma", "excluding the impact of FX"]) {
+    assert.equal(parse(companyDate + twoYearTable.replace("except for per share information and percentages", hint)), null, hint);
+    assert.equal(parse(companyDate + twoYearTable.replace("The following table", hint + ", the following table")), null, hint);
+  }
+  assert.deepEqual(parse(companyDate + twoYearTable).revenue, { value: 127_577_000_000, yoy: { value: 25, direction: "up" } });
+});
