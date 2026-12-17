@@ -63,6 +63,31 @@ def check_guide_transition(page):
     check_layout(page, page.get_by_role("region", name="What could change the outlook for NVIDIA?"), True)
 
 
+def check_dragged_guide(page):
+    page.set_viewport_size({"width": 1363, "height": 560})
+    page.keyboard.press("Control+Home")
+    wrapper = page.locator(".tide-guide")
+    guide = page.locator(".tide-guide-launcher")
+    expect(guide).to_be_visible()
+    page.wait_for_function("() => document.querySelector('.tide-guide-launcher').getBoundingClientRect().y < 30")
+    origin = guide.bounding_box()
+    x, y = origin["x"] + 20, origin["y"] + 20
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - 220, y + 210, steps=12)
+    page.mouse.up()
+    dragged = wrapper.bounding_box()
+    assert dragged["x"] < x - 150 and dragged["y"] > 180
+    guide.click()
+    expect(page.get_by_role("dialog", name="Tide, Tidelight product guide")).to_be_visible()
+    page.set_viewport_size({"width": 1440, "height": 600})
+    page.keyboard.press("Escape")
+    expect(guide).to_have_attribute("aria-expanded", "false")
+    expect(guide).to_be_in_viewport(ratio=1)
+    after = wrapper.bounding_box()
+    assert abs(after["x"] - dragged["x"]) <= 1 and abs(after["y"] - dragged["y"]) <= 1, (dragged, after)
+
+
 def check():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=which("chromium"))
@@ -104,6 +129,8 @@ def check():
                 check_guide_transition(page)
             if width in (390, 1363):
                 check_handoff(page)
+            if width == 1363:
+                check_dragged_guide(page)
             page.close()
             print(f"{width}px passed", flush=True)
         browser.close()

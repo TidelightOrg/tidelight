@@ -85,6 +85,7 @@ export default function SupportCompanion() {
   const dragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
   const positionRef = useRef<{ x: number; y: number } | null>(null);
   const draggedRef = useRef(false);
+  const dockedRef = useRef(true);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
   const [footerVisible, setFooterVisible] = useState(false);
   const denseWorkspace = isDenseWorkspacePath(pathname);
@@ -116,15 +117,18 @@ export default function SupportCompanion() {
     } catch { }
   }, []);
 
-  const restorePosition = useCallback(() => {
-    if (dragRef.current) return;
+  useEffect(() => {
     const bounds = viewportBounds();
+    dockedRef.current = !denseWorkspace;
     let restored: { x: number; y: number } = { x: bounds.maxX, y: denseWorkspace ? 8 : bounds.maxY };
     try {
       const saved = window.localStorage.getItem("tidelight-tide-position");
       if (saved) {
         const value: unknown = JSON.parse(saved);
-        if (value && typeof value === "object" && "x" in value && "y" in value && typeof value.x === "number" && typeof value.y === "number") restored = { x: value.x, y: value.y };
+        if (value && typeof value === "object" && "x" in value && "y" in value && typeof value.x === "number" && typeof value.y === "number") {
+          dockedRef.current = false;
+          restored = { x: value.x, y: value.y };
+        }
       } else {
         const oldBottom = Number(window.localStorage.getItem("tidelight-tide-bottom"));
         if (Number.isFinite(oldBottom) && oldBottom > 0) restored.y = bounds.maxY;
@@ -132,21 +136,9 @@ export default function SupportCompanion() {
     } catch { }
     if (denseWorkspace) restored = { x: Math.max(260, Math.floor(window.innerWidth * 0.60)), y: 8 };
     restored = clampPosition(restored);
-    positionRef.current = restored;
-    setPosition(restored);
+    const timer = window.setTimeout(() => { positionRef.current = restored; setPosition(restored); }, 0);
+    return () => window.clearTimeout(timer);
   }, [clampPosition, viewportBounds, denseWorkspace]);
-
-  useEffect(() => {
-    const launcher = launcherRef.current;
-    if (!launcher) return;
-    const observer = new ResizeObserver(restorePosition);
-    observer.observe(launcher);
-    window.addEventListener("resize", restorePosition);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", restorePosition);
-    };
-  }, [restorePosition, pathname]);
 
   function saveConversation(nextMessages: Message[], updatedAt: number) {
     if (!nextMessages.length) return;
@@ -224,6 +216,25 @@ export default function SupportCompanion() {
   }, [closeGuide, open]);
   useEffect(() => { if (open) endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy, open, intelligence.result, intelligence.stages.length]);
   useEffect(() => () => requestRef.current?.abort(), []);
+  useEffect(() => {
+    const launcher = launcherRef.current;
+    if (!launcher) return;
+    const remeasure = () => {
+      const current = positionRef.current;
+      if (!current || dragRef.current) return;
+      const { maxX, maxY } = viewportBounds();
+      const bounded = dockedRef.current ? { x: maxX, y: maxY } : clampPosition(current);
+      positionRef.current = bounded;
+      setPosition(bounded);
+    };
+    const observer = new ResizeObserver(remeasure);
+    observer.observe(launcher);
+    window.addEventListener("resize", remeasure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", remeasure);
+    };
+  }, [clampPosition, viewportBounds, pathname]);
   function startDrag(event: ReactPointerEvent<HTMLButtonElement>) {
     if (window.matchMedia("(max-width: 780px)").matches) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -241,7 +252,10 @@ export default function SupportCompanion() {
     setPosition(next);
   }
   function endDrag() {
-    if (draggedRef.current && dragRef.current && positionRef.current) window.localStorage.setItem("tidelight-tide-position", JSON.stringify(positionRef.current));
+    if (draggedRef.current && dragRef.current && positionRef.current) {
+      dockedRef.current = false;
+      try { window.localStorage.setItem("tidelight-tide-position", JSON.stringify(positionRef.current)); } catch { }
+    }
     dragRef.current = null;
   }
 
