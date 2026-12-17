@@ -38,7 +38,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -107,11 +107,8 @@
 
   .actions a {
     text-align: center;
-    min-height: 44px;
-  }
-
-  .actions a:first-child {
-    grid-column: 1 / -1;
+    padding-inline: 8px;
+    text-wrap: balance;
   }
 }
 

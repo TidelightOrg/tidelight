@@ -1,6 +1,6 @@
 .tool { --gap-error: var(--red); --tint: color-mix(in srgb, var(--mint-2) 6%, var(--panel)); }
 :global(:root[data-theme="white"]) .tool { --gap-error: #9c3530; }
-.tool h1 { margin: 0; font: 600 clamp(27px, 4vw, 42px)/1.1 var(--display); letter-spacing: -.04em; text-wrap: balance; }
+.tool > h2 { margin: 0; font: 600 clamp(21px, 3vw, 27px)/1.2 var(--display); letter-spacing: -.04em; text-wrap: balance; }
 .tool p { margin: 0; font: 400 14px/1.55 var(--font); color: var(--muted); }
 .tool > p { margin: 10px 0 22px; max-width: 62ch; }
 .workbench {
@@ -15,7 +15,7 @@
 .inputs { display: grid; gap: 16px; }
 .inputs p { font-size: 13px; }
 .field { display: grid; gap: 7px; min-width: 0; }
-.field label, .readout h2 { color: var(--text); font: 550 14px/1.35 var(--font); margin: 0; }
+.field label, .readout h3 { color: var(--text); font: 550 14px/1.35 var(--font); margin: 0; }
 .entry { display: flex; gap: 8px; min-width: 0; }
 .entry input, .entry select {
   display: block;

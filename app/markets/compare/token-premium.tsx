@@ -31,7 +31,7 @@ export default function TokenPremium() {
     : zh ? "价差" : "Price gap";
 
   return <section className={styles.tool} aria-labelledby="token-premium">
-    <h1 id="token-premium">{zh ? "代币溢价与折价" : "Token premium or discount"}</h1>
+    <h2 id="token-premium">{zh ? "代币溢价与折价" : "Token premium or discount"}</h2>
     <p>{zh ? "输入同一标的、同一时点和相同报价口径的价格。仅在本机计算，不使用实时报价。" : "Enter your own prices for the same underlying, time and quote type. This calculator uses no live quotes."}</p>
     <div className={styles.workbench}>
       <div className={styles.inputs}>
@@ -57,7 +57,7 @@ export default function TokenPremium() {
       </div>
       <div className={styles.readout}>
         <div className={styles.row}>
-          <h2 id="gap-title">{result}</h2>
+          <h3 id="gap-title">{result}</h3>
           <button type="button" disabled={values === initial} onClick={() => setValues(initial)}>{zh ? "清空" : "Clear"}</button>
         </div>
         <div role="status" aria-live="polite" aria-atomic="true">

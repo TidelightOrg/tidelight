@@ -12,6 +12,14 @@ import { NavigationIcon, NavigationTrail, type NavigationIconName } from "@/app/
 import styles from "./workspace-navigation.module.css";
 import { LanguageToggle, useLanguage } from "@/app/ui/language-provider";
 
+const comparisonNames = new Map([
+  ["/markets/compare", "Market comparisons"],
+  ["/markets/compare/workbench", "Market workbench"],
+  ["/markets/compare/daily-reset", "Daily ETF resets"],
+  ["/markets/compare/options-at-expiry", "Options at expiry"],
+  ["/markets/compare/concentration", "Portfolio concentration"],
+]);
+
 const navigationGroups: { label: string; items: { href: string; label: string; icon: NavigationIconName; technical?: boolean; operatorOnly?: boolean }[] }[] = [
   { label: "Discover", items: [
     { href: "/overview", label: "Overview", icon: "overview" },
@@ -106,9 +114,10 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
   const active = allowedGroups.flatMap((group) => group.items).find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ?? proOnlyDestination;
   const section = pathname.split("/")[1];
   const marketActionPage = pathname === "/markets/corporate-actions" || pathname === "/markets/corporate-actions/";
-  const symbol = marketActionPage ? undefined : pathname.match(/^\/markets\/([A-Za-z0-9.-]{1,20})\/?$/)?.[1]?.toUpperCase();
+  const comparison = comparisonNames.get(pathname.replace(/\/$/, ""));
+  const symbol = marketActionPage || comparison ? undefined : pathname.match(/^\/markets\/([A-Za-z0-9.-]{1,20})\/?$/)?.[1]?.toUpperCase();
   const activeLabel = pathname === "/decisions" || pathname.startsWith("/decisions/")
-    ? "Decision record" : marketActionPage ? "Corporate actions" : symbol ?? active?.label ?? secondaryLabels[section] ?? "Workspace";
+    ? "Decision record" : marketActionPage ? "Corporate actions" : comparison ?? symbol ?? active?.label ?? secondaryLabels[section] ?? "Workspace";
   const opener = useRef<HTMLButtonElement>(null);
   const toggleDrawer = (event: MouseEvent<HTMLButtonElement>) => {
     opener.current = event.currentTarget;
@@ -181,7 +190,7 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
           <Link className="mobile-brand" href="/"><Image src="/tidelight-mark.svg" alt="" width={36} height={36} priority /><span>tide<span className="brand-light">light</span></span></Link><div className="mobile-theme"><ThemeQuickSwitch /></div><LanguageToggle className="mobile-language-toggle" />
           <nav className={`breadcrumb ${styles.breadcrumb}`} aria-label="Breadcrumb">
             <Link href="/overview" prefetch={false}>Workspace</Link><span aria-hidden="true">/</span>
-            {(symbol || marketActionPage) && active && <><Link href={active.href} prefetch={false}>{active.label}</Link><span aria-hidden="true">/</span></>}
+            {(symbol || marketActionPage || comparison) && active && <><Link href={active.href} prefetch={false}>{active.label}</Link><span aria-hidden="true">/</span></>}
             <b aria-current="page">{activeLabel}</b>
           </nav><div className="mobile-utility"><button type="button" className="mobile-menu-toggle" aria-label={mobileMenuOpen ? "Close workspace navigation" : "Open workspace navigation"} aria-expanded={mobileMenuOpen} aria-haspopup="dialog" aria-controls={mobileMenuOpen ? "mobile-workspace-drawer" : undefined} onClick={toggleDrawer}><i/><i/><i/></button><b>{activeLabel}</b><div className="mobile-utility-controls"><ExperienceSwitch /><Link className="top-signin" href={authUnavailable ? pathname : email ? "/account" : "/login"} prefetch={false} onClick={(event) => { if (authUnavailable) { event.preventDefault(); window.location.reload(); } }}>{authUnavailable ? "RETRY" : email ? "ACCOUNT" : "SIGN IN"}</Link></div></div>
           <div className="top-actions"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={authUnavailable ? pathname : email ? "/account" : "/login"} prefetch={false} onClick={(event) => { if (authUnavailable) { event.preventDefault(); window.location.reload(); } }}>{authUnavailable ? "RETRY" : email ? "ACCOUNT" : "SIGN IN"}</Link></div>
