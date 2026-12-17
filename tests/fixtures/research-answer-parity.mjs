@@ -46,3 +46,36 @@ researchOutlookParity.unavailable = {
   status: "unavailable", sections: [],
   limitation: "I couldn’t verify management’s guidance for the period you asked about. You can inspect the sources I found or try again.",
 };
+
+export const tokenGuidanceParity = {
+  priorQuestion: "What is the outlook for rNVDA on Bitget?",
+  tokenSource: "https://api.bitget.com/api/v3/reality/market/stock-info?symbol=RNVDAUSDT",
+  limitation: "I couldn’t verify which company this token tracks. Name the company directly to ask about its guidance.",
+};
+
+tokenGuidanceParity.catalog = (() => {
+  const symbol = "RNVDAUSDT", at = "2026-11-17T21:24:58.000Z", isin = "US67066G1040";
+  return { sourceStatus: { spot: "available", reality: "available", usdtFutures: "unavailable" },
+    integrity: { SPOT: "clear", "USDT-FUTURES": "invalid_evidence" },
+    instruments: [{
+      instrument: {
+        providerId: "bitget", venueId: "bitget", venueProductId: "SPOT", nativeInstrumentId: symbol, instrumentType: "reality_token",
+        underlying: { assetClass: "equity", symbol: "NVDA", assetId: `isin:${isin}` }, riskFlags: ["eligibility_unverified"], baseUnit: "rNVDA", quoteCurrency: "USDT",
+        evidence: [
+          { kind: "catalog", sourceUrl: `https://api.bitget.com/api/v3/market/instruments?category=SPOT&symbol=${symbol}`,
+            observedAt: at, providerTimestamp: at, effectiveAt: null, publisher: "Bitget", recordId: `SPOT:${symbol}` },
+          { kind: "reference", sourceUrl: tokenGuidanceParity.tokenSource, observedAt: at, providerTimestamp: at,
+            effectiveAt: null, publisher: "Bitget", recordId: `reality-stock-info:${symbol}` },
+        ],
+      },
+      sourceRecord: { category: "SPOT", symbol, underlyingCode: "NVDA", isin, isReality: "yes", instrumentType: "stock", baseCoin: "rNVDA", quoteCoin: "USDT" },
+    }] };
+})();
+tokenGuidanceParity.answer = {
+  status: "answered",
+  sections: researchOutlookParity.expected.sections.map(section => ({
+    ...section,
+    text: section.text + " This is company guidance, not a forecast for rNVDA on Bitget.",
+    sourceUrls: [...section.sourceUrls, tokenGuidanceParity.tokenSource],
+  })),
+};

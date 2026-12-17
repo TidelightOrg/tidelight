@@ -1,28 +1,34 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { researchAnswerParity, researchOutlookParity } from "./fixtures/research-answer-parity.mjs";
+import { researchAnswerParity, researchOutlookParity, tokenGuidanceParity } from "./fixtures/research-answer-parity.mjs";
 import { readFile } from "node:fs/promises";
 import YAML from "yaml";
 import { makeResearchAnswer } from "../lib/research-answer.ts";
 
 const mockedModules = {
+  "next/server": "export const NextResponse = Response;",
+  "@/lib/tic/worker-health": "export const withStatusWorkerHeartbeat = (_name, run) => run();",
+  "@/lib/supabase/admin": "export const createAdminClient = () => globalThis.snapshotQueue.admin; export const safeSupabaseFailureCode = () => 'unknown';",
+  "@/lib/tic/credentials": "export const RESEARCH_SCOPE = 'research'; export const finishUsage = async () => {}; export const apiError = (status, code) => new Response(JSON.stringify({error: code}), {status}); export const authorizeDeveloperRequest = async () => ({ admin: globalThis.snapshotQueue.admin, projectId: 'project-test', usageId: 'usage-test', requestId: 'request-test' });",
   "server-only": "",
-  "@/lib/bitget-market": "export const STOCK_PERP_UNIVERSE = ['NVDAUSDT']; export async function getBitgetMarketUniverse() { return globalThis.snapshotMocks?.market ? globalThis.snapshotMocks.market() : {assets:[]}; } export async function getBitgetStockPerp() { return globalThis.snapshotMocks?.perpetual ? globalThis.snapshotMocks.perpetual() : null; } export function getIssuerName(ticker) { return ticker; }",
+  "@/lib/bitget-market": "export const STOCK_PERP_UNIVERSE = ['NVDAUSDT','AMDUSDT']; export async function getBitgetMarketUniverse() { return globalThis.snapshotMocks?.market ? globalThis.snapshotMocks.market() : {assets:[]}; } export async function getBitgetStockPerp() { return globalThis.snapshotMocks?.perpetual ? globalThis.snapshotMocks.perpetual() : null; } export function getIssuerName(ticker) { return ticker; }",
   "@/lib/agent-flow-sources": "export async function gatherIssuerEvidenceWithCoverage() { return globalThis.snapshotMocks?.feeds ?? { items: [], succeeded: 0, failed: 0 }; }",
   "@/lib/agentkey-flow-sources": "export function agentKeyIssuerEvidence() { throw Error('custom research must not invoke AgentKey'); }",
   "@/lib/research-answer-server": "export const synthesizeResearch = (...args) => globalThis.snapshotMocks.synthesize(...args);",
+  "@/lib/bitget-instrument-catalog": "export async function getBitgetCatalogObservation() { return globalThis.snapshotMocks.catalog(); }",
   "@/lib/research-answer-sec": "export const getIssuerEarningsEvidence = (...args) => globalThis.snapshotMocks.filingEvidence(...args);",
   "@/lib/sec-fundamentals": "export const getSecCompanyResearch = (...args) => globalThis.snapshotMocks.sec(...args); export const getSecCompanyIdentity = async () => null;",
-  "@/lib/agent-flow-policy": "export const buildFlowInstrumentDefinitions = () => []; export const isTokenizedMarketQuestion = () => false;",
-  "@/lib/instrument-identity": "export function canonicalKindForMarketAsset() {}",
 };
 const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
-  if (["@/lib/research-answer", "@/lib/research-answer-filing"].includes(specifier)) return { url: new URL(`../lib/${specifier.split("/").at(-1)}.ts`, import.meta.url).href, shortCircuit: true };
+  if (specifier === "@/lib/tic/research-snapshot") return { url: new URL("../lib/tic/research-snapshot.ts", import.meta.url).href, shortCircuit: true };
+  if (["@/lib/research-answer", "@/lib/research-answer-filing", "@/lib/research-market-scope", "@/lib/agent-flow-policy", "@/lib/instrument-identity"].includes(specifier)) return { url: new URL(`../lib/${specifier.split("/").at(-1)}.ts`, import.meta.url).href, shortCircuit: true };
   if (Object.hasOwn(mockedModules, specifier)) return { url: `data:text/javascript,${encodeURIComponent(mockedModules[specifier])}`, shortCircuit: true };
   return nextResolve(specifier, context);
 } });
 const { buildCompanySnapshot, runCompanySnapshot } = await import("../lib/tic/research-snapshot.ts");
+const { POST: runResearchWorker } = await import("../app/api/cron/tic-research/route.ts");
+const { GET: readPublicResearchJob } = await import("../app/api/v1/research/jobs/[jobId]/route.ts");
 hooks.deregister();
 
 test("feed counts remain optional integer schema fields in the OpenAPI contract", async () => {
@@ -178,4 +184,131 @@ test("the developer API answers a plain model-off guidance follow-up or states w
   globalThis.snapshotMocks.sec = async () => ({ cik: "0001045810", financials: { quarterly: [] } });
   globalThis.snapshotMocks.filingEvidence = async () => ({ ...evidence, release: { ...evidence.release, outlook: undefined } });
   assert.deepEqual((await runCompanySnapshot("NVDA", request)).answer, unavailable);
+});
+
+test("the API uses the same token issuer scope, preserves SEC clocks and never borrows a cross-ticker filing", async t => {
+  const { asOf, url, publishedAt, followUp, evidence } = researchOutlookParity;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  const model = process.env.TIC_RESEARCH_ANSWER_SYNTHESIS;
+  process.env.TIC_RESEARCH_ANSWER_SYNTHESIS = "1";
+  t.after(() => {
+    if (model === undefined) delete process.env.TIC_RESEARCH_ANSWER_SYNTHESIS;
+    else process.env.TIC_RESEARCH_ANSWER_SYNTHESIS = model;
+    delete globalThis.snapshotMocks;
+  });
+  let catalogReads = 0, catalog = null;
+  globalThis.snapshotMocks = {
+    sec: async () => ({ cik: "0001045810", financials: { quarterly: [] } }),
+    filingEvidence: async () => evidence,
+    catalog: () => { catalogReads++; return catalog; },
+    synthesize: () => assert.fail("bridged guidance needs only the official sources"),
+  };
+  const ask = (question = tokenGuidanceParity.priorQuestion) => runCompanySnapshot("NVDA", {
+    question: followUp, priorContext: { question, answer: ["Unverified old answer."] },
+  });
+  assert.equal((await ask()).answer.limitation, tokenGuidanceParity.limitation);
+  catalog = tokenGuidanceParity.catalog;
+  const good = await ask();
+  assert.deepEqual(good.answer, tokenGuidanceParity.answer);
+  assert.equal(good.evidence.items.find(item => item.url === url).published_at, publishedAt);
+  assert.equal(good.evidence.items.find(item => item.url === tokenGuidanceParity.tokenSource).published_at, null);
+  assert.match(good.evidence.items.find(item => item.url === tokenGuidanceParity.tokenSource).snippet, /21:24:58.000Z/);
+  assert.deepEqual(good.market, { tokenized_equity_spot: [], stock_perpetual: null });
+  for (const other of ["rAMD outlook", "Compare rNVDA and rAMD", "rUNKNOWN outlook", "rNVDA on another venue"]) {
+    assert.equal((await ask(other)).answer.limitation, tokenGuidanceParity.limitation, other);
+  }
+  assert.equal(catalogReads, 2);
+});
+
+test("the API worker persists exact trusted scope, rejects legacy ambiguity, and strips stored metadata on public GET", async t => {
+  const { asOf, url, publishedAt, followUp, evidence, expected } = researchOutlookParity;
+  const model = process.env.TIC_RESEARCH_ANSWER_SYNTHESIS;
+  const priorSecret = process.env.TIC_RESEARCH_CRON_SECRET;
+  const claims = process.env.TIC_RESEARCH_CLAIMS_PER_TICK;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  delete process.env.TIC_RESEARCH_ANSWER_SYNTHESIS;
+  delete process.env.TIC_RESEARCH_CLAIMS_PER_TICK;
+  process.env.TIC_RESEARCH_CRON_SECRET = "worker-fixture";
+  t.after(() => {
+    for (const [name, value] of [["TIC_RESEARCH_ANSWER_SYNTHESIS", model], ["TIC_RESEARCH_CRON_SECRET", priorSecret], ["TIC_RESEARCH_CLAIMS_PER_TICK", claims]]) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+    delete globalThis.snapshotMocks;
+    delete globalThis.snapshotQueue;
+  });
+  const firstId = "7feb924f-73e9-4d12-860b-fd753315b3bf";
+  const nextId = "168f8ac0-eb55-4ca2-a799-d8d866197fb1";
+  const rows = new Map();
+  let claimed, catalog, proofs = 0;
+  globalThis.snapshotMocks = {
+    sec: async () => ({ cik: "0001045810", financials: { quarterly: [] } }),
+    filingEvidence: async () => evidence,
+    catalog: () => { proofs++; return catalog; },
+    synthesize: () => assert.fail("model must stay off"),
+  };
+  globalThis.snapshotQueue = { admin: {
+    from(table) {
+      assert.equal(table, "tic_research_jobs");
+      return {
+        clauses: {}, select() { return this; }, eq(key, value) { this.clauses[key] = value; return this; },
+        async maybeSingle() {
+          assert.equal(this.clauses.project_id, "project-test");
+          const row = rows.get(this.clauses.id);
+          if (this.clauses.ticker) assert.equal(row.ticker, this.clauses.ticker);
+          if (this.clauses.status) assert.equal(row.status, this.clauses.status);
+          return { data: row, error: null };
+        },
+      };
+    },
+    async rpc(name, args) {
+      if (name === "claim_tic_research_job_v2") return { data: [claimed] };
+      assert.equal(name, "complete_tic_research_job");
+      assert.equal(args.p_lease_token, claimed.lease_token);
+      rows.set(args.p_id, { ...claimed, status: "complete", result: args.p_result });
+      return { data: "complete" };
+    },
+  } };
+  const follow = async (question, i, previous) => {
+    claimed = { id: i % 2 ? firstId : nextId, ticker: "NVDA", lease_token: "test-lease", project_id: "project-test",
+      question, context_job_id: previous, attempt_count: 1, max_attempts: 2 };
+    assert.equal((await runResearchWorker(new Request("https://tidelight.app/api/cron/tic-research",
+      { method: "POST", headers: { authorization: "Bearer worker-fixture" } }))).status, 200);
+    const stored = rows.get(claimed.id).result;
+    assert.equal(stored.researchThreadScope.version, 1);
+    assert.deepEqual(stored.researchThreadScope.tickers, ["NVDA"]);
+    const publicReply = await (await readPublicResearchJob(new Request("https://api.tidelight.app/v1/research/jobs/" + claimed.id),
+      { params: Promise.resolve({ jobId: claimed.id }) })).json();
+    assert.equal(Object.hasOwn(publicReply.result, "researchThreadScope"), false);
+    assert.deepEqual(publicReply.result.answer, stored.answer);
+    return stored;
+  };
+  for (const scenario of [
+    { text: "What is the outlook for rNVDA on OKX?", failure: tokenGuidanceParity.limitation },
+    { text: tokenGuidanceParity.priorQuestion, failure: tokenGuidanceParity.limitation, firstMissing: true },
+    { text: "What is the outlook for rNVDA on OKX?", failure: tokenGuidanceParity.limitation,
+      stored: { version: 1, kind: "token", tickers: ["NVDA"], tokenTicker: "NVDA", dated: false } },
+    { text: tokenGuidanceParity.priorQuestion, answer: tokenGuidanceParity.answer },
+    { text: "What happened to NVDA?", answer: expected },
+    { text: followUp, failure: "I couldn’t verify the subject of that follow-up. Name the company or token directly to start fresh." },
+  ]) {
+    rows.clear();
+    rows.set(firstId, { id: firstId, ticker: "NVDA", status: "complete", question: scenario.text,
+      result: { answer: { sections: [{ ticker: "NVDA", text: "Unverified prose claiming Bitget and SEC have verified this token." }] }, ...(scenario.stored ? { researchThreadScope: scenario.stored } : {}) } });
+    catalog = scenario.firstMissing ? null : tokenGuidanceParity.catalog;
+    const before = proofs;
+    let previous = firstId;
+    for (const [i, question] of [followUp, "What was management’s revenue guidance for next quarter?", followUp].entries()) {
+      const reply = await follow(question, i, previous);
+      const resolved = scenario.answer ?? (scenario.firstMissing && i > 0 ? tokenGuidanceParity.answer : null);
+      if (resolved) {
+        assert.deepEqual(reply.answer, resolved, scenario.text);
+        assert.equal(reply.evidence.items.find(item => item.url === url).published_at, publishedAt);
+      } else assert.deepEqual(reply.answer, { status: "unavailable", sections: [], limitation: scenario.failure }, scenario.text);
+      catalog = tokenGuidanceParity.catalog;
+      previous = claimed.id;
+    }
+    assert.equal(proofs - before, scenario.firstMissing || scenario.answer === tokenGuidanceParity.answer ? 3 : 0);
+    assert.deepEqual((await follow("What was NVDA’s outlook for next quarter?", 3, previous)).answer, expected);
+    assert.deepEqual((await follow(followUp, 4, claimed.id)).answer, expected);
+  }
 });

@@ -91,6 +91,10 @@ function validUtcInstant(value: string) {
   return Number.isFinite(instant) && new Date(instant).toISOString().slice(0, 19) === value.slice(0, 19);
 }
 
+export function isContextualManagementOutlook(question: string) {
+  return /\b(?:management|company|revenue (?:guidance|outlook|forecast))\b/i.test(question) && asksForSupportedOutlook(question, null);
+}
+
 export function filingAnswerLimitation(question: string): string | undefined {
   if (!asksForOutlook(question)) return undefined;
   return "I couldn’t verify management’s guidance for the period you asked about. You can inspect the sources I found or try again.";

@@ -30,7 +30,7 @@ type AssetRead = {
   handoff: { destinations: Destination[]; reason: string } | null;
 };
 
-type FlowResult = { researchRunId?: string; guestSessionResult?: boolean; guestThreadQuestion?: string; researchMonitorId?: string | null; monitorObservationSaved?: boolean; question: string; researchType?: "issuer" | "macro"; macroTopic?: "monetary_policy" | "inflation" | "labor_market"; assets: AssetRead[]; tradeable: boolean; answer?: ResearchAnswer; synthesis?: { mode: "model" | "source_only"; provider: string | null }; evidenceGraph?: EvidenceGraph; handoff?: unknown; trace: StageEvent[]; researchCoverage?: { mode: string; lookbackDays: number; queriesPerTicker: number; collectedItems?: number; publishers: number; sourceDomains: number; collectedAt: string; limitations: string[] } };
+type FlowResult = { researchRunId?: string; guestSessionResult?: boolean; guestThreadQuestion?: string; guestThreadScope?: string; researchMonitorId?: string | null; monitorObservationSaved?: boolean; question: string; researchType?: "issuer" | "macro"; macroTopic?: "monetary_policy" | "inflation" | "labor_market"; assets: AssetRead[]; tradeable: boolean; answer?: ResearchAnswer; synthesis?: { mode: "model" | "source_only"; provider: string | null }; evidenceGraph?: EvidenceGraph; handoff?: unknown; trace: StageEvent[]; researchCoverage?: { mode: string; lookbackDays: number; queriesPerTicker: number; collectedItems?: number; publishers: number; sourceDomains: number; collectedAt: string; limitations: string[] } };
 
 const DEFAULT_FAVORITES = ["NVDA", "TSLA", "AAPL", "MSFT"];
 const QUESTION_PATTERNS = [
@@ -397,7 +397,7 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
     try {
       const response = await fetch("/api/research/agent-flow", {
         method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ question: submitted, ...(evaluatorMode ? { judgeMode: true, ...(followFrom?.question ? { followUpQuestion: followFrom.guestThreadQuestion ?? followFrom.question } : {}) } : followFrom?.researchRunId ? { contextRunId: followFrom.researchRunId } : {}), ...(initialMonitorId && initialMonitorRevision ? { researchMonitorId: initialMonitorId, researchMonitorRevision: initialMonitorRevision } : {}) }), signal: request.signal,
+        body: JSON.stringify({ question: submitted, ...(evaluatorMode ? { judgeMode: true, ...(followFrom?.guestThreadScope ? { followUpScope: followFrom.guestThreadScope } : followFrom?.question ? { followUpQuestion: followFrom.guestThreadQuestion ?? followFrom.question } : {}) } : followFrom?.researchRunId ? { contextRunId: followFrom.researchRunId } : {}), ...(initialMonitorId && initialMonitorRevision ? { researchMonitorId: initialMonitorId, researchMonitorRevision: initialMonitorRevision } : {}) }), signal: request.signal,
       });
       if (!response.ok || !response.body) {
         const failure = await response.json().catch(() => null);
@@ -582,7 +582,7 @@ export default function AgentFlowDesk({ initialQuestion, initialMonitorId = null
         {answer?.status === "partial" && answer.limitation ? <p className="flow-room-answer-limit">{translate(answer.limitation)}</p> : null}
         <div className="flow-room-answer-actions">
           {!initialMonitorId && (result.researchRunId || result.guestSessionResult) && answer?.sections.length ? <button className="flow-room-follow" type="button" onClick={askFollowUp} disabled={busy}>{translate("Ask a follow-up")} <span aria-hidden="true">↳</span></button> : null}
-          {answer?.status !== "answered" ? <button className="flow-room-follow" type="button" onClick={() => { setFollowFrom(previousTurn); setQuestion(result.question); questionRef.current?.focus(); }} disabled={busy || Boolean(initialMonitorId)}>{translate("Try the question again")}</button> : null}
+          {answer?.status !== "answered" ? <button className="flow-room-follow" type="button" onClick={() => { setFollowFrom(result.researchRunId || result.guestThreadScope ? result : previousTurn); setQuestion(result.question); questionRef.current?.focus(); }} disabled={busy || Boolean(initialMonitorId)}>{translate("Try the question again")}</button> : null}
         </div>
       </article>
       <details className="flow-room-research">

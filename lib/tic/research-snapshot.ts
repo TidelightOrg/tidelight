@@ -3,11 +3,13 @@ import { getBitgetMarketUniverse, getBitgetStockPerp, getIssuerName, STOCK_PERP_
 import { gatherIssuerEvidenceWithCoverage, type FlowEvidence } from "@/lib/agent-flow-sources";
 import { agentKeyIssuerEvidence } from "@/lib/agentkey-flow-sources";
 import { canonicalKindForMarketAsset } from "@/lib/instrument-identity";
-import { buildFlowInstrumentDefinitions, isTokenizedMarketQuestion } from "@/lib/agent-flow-policy";
+import { buildFlowInstrumentDefinitions } from "@/lib/agent-flow-policy";
 import { makeResearchAnswer, takeResearchEvidence, type ResearchAnswer } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
-import { filingAnswer, filingAnswerLimitation } from "@/lib/research-answer-filing";
+import { filingAnswer, filingAnswerLimitation, isContextualManagementOutlook } from "@/lib/research-answer-filing";
 import { getIssuerEarningsEvidence } from "@/lib/research-answer-sec";
+import { getBitgetCatalogObservation } from "@/lib/bitget-instrument-catalog";
+import { bitgetTokenIssuerEvidence, explainLinkedIssuerOutlook, resolveResearchThread, restoreResearchThreadScope, UNKNOWN_TOKEN_ISSUER, UNRESOLVED_RESEARCH_CONTEXT } from "@/lib/research-market-scope";
 import { getSecCompanyIdentity, getSecCompanyResearch } from "@/lib/sec-fundamentals";
 
 const supportedTickers = new Set<string>(STOCK_PERP_UNIVERSE.map(symbol => symbol.slice(0, -4)));
@@ -140,44 +142,57 @@ async function within<T>(task: Promise<T>, ms: number, fallback: T) {
   finally { clearTimeout(timer); }
 }
 
-export type SnapshotResearchContext = { question: string; answer: string[] };
+export type SnapshotResearchContext = { question: string; answer: string[]; researchThreadScope?: unknown };
 
 export async function runCompanySnapshot(ticker: string, request?: { question: string; priorContext?: SnapshotResearchContext }) {
   const generatedAt = Date.now();
   const asOf = new Date(generatedAt).toISOString();
   const issuer = getIssuerName(ticker);
   const question = request?.question ?? `What changed for ${ticker} after its latest earnings, and which risks could change that view?`;
-  const sourceQuestion = request?.priorContext ? `${question} (following: ${request.priorContext.question.slice(0, 500)})` : question;
-  const tokenized = isTokenizedMarketQuestion(question, [ticker]) || Boolean(request?.priorContext
-    && !/\b(?:common stock|stock price|share price|ordinary shares?|shares? only)\b/i.test(question)
-    && isTokenizedMarketQuestion(request.priorContext.question, [ticker]));
-  const [market, perpetualRead, feeds, agentEvidence, { facts, officialSources, earningsEvidence, filingIssuer }] = await Promise.all([
+  const previous = request?.priorContext;
+  const prior = previous ? restoreResearchThreadScope(previous, previous.question, [ticker], STOCK_PERP_UNIVERSE) : null;
+  const threadDecision = resolveResearchThread({ question, tickers: [ticker], contracts: STOCK_PERP_UNIVERSE,
+    prior, issuerOutlook: isContextualManagementOutlook(question) });
+  const marketScope = threadDecision.market;
+  const unsafeContext = marketScope.kind === "unresolved_context";
+  const allowAnalysis = !unsafeContext && !threadDecision.datedOutlook;
+  const sourceQuestion = previous && !threadDecision.fresh && allowAnalysis ? `${question} (following: ${previous.question.slice(0, 500)})` : question;
+  const tokenized = marketScope.kind === "tokenized";
+  const linkedOutlook = marketScope.kind === "token_issuer_outlook" ? marketScope : null;
+  const tokenEvidence = linkedOutlook?.ticker ? within(getBitgetCatalogObservation(), 6_000, null)
+    .then(catalog => bitgetTokenIssuerEvidence(catalog, linkedOutlook.ticker, Date.now())) : Promise.resolve(null);
+  const [market, perpetualRead, feeds, agentEvidence, { facts, officialSources, earningsEvidence, filingIssuer }, tokenIssuer] = await Promise.all([
     within(getBitgetMarketUniverse(), 18_000, null),
     within(getBitgetStockPerp(`${ticker}USDT`).then(asset => ({ asset })), 18_000, null),
     gatherIssuerEvidenceWithCoverage(ticker, issuer, sourceQuestion),
     request ? Promise.resolve([]) : agentKeyIssuerEvidence(ticker, issuer),
     within(latestFilingEvidence(ticker, asOf, sourceQuestion), 18_000, { facts: [], officialSources: [], earningsEvidence: null, filingIssuer: null }),
+    tokenEvidence,
   ]);
   const assets = market?.assets ?? [];
   const perpetual = perpetualRead?.asset ?? null;
-  const snapshotInput = { ticker, assets, perpetual, feeds, agentEvidence, generatedAt, officialSources };
+  const snapshotInput = { ticker, assets, perpetual, feeds, agentEvidence, generatedAt, officialSources: [...officialSources, ...(tokenIssuer ? [tokenIssuer] : [])] };
   const { official, published: sources } = selectSnapshotEvidence(snapshotInput);
   const base = projectCompanySnapshot(snapshotInput, sources);
   const spot = assets.find(asset => asset.underlyingTicker === ticker && canonicalKindForMarketAsset(asset) === "reality_token") ?? null;
   const verifiedPerpetual = perpetual && perpetual.underlyingTicker === ticker && canonicalKindForMarketAsset(perpetual) === "us_stock_perpetual" ? perpetual : null;
-  const model = process.env.TIC_RESEARCH_ANSWER_SYNTHESIS === "1"
+  const model = allowAnalysis && !linkedOutlook && process.env.TIC_RESEARCH_ANSWER_SYNTHESIS === "1"
     ? await synthesizeResearch({
-      question, marketScope: tokenized ? "tokenized" : "issuer", priorContext: request?.priorContext,
+      question, marketScope: tokenized ? "tokenized" : "issuer", priorContext: !threadDecision.fresh && previous ? { question: previous.question, answer: previous.answer } : undefined,
       instrumentDefinitions: tokenized ? buildFlowInstrumentDefinitions([{ ticker, issuer, perp: verifiedPerpetual, spot }], tokenized) : undefined,
       assets: [{ ticker, issuer, sources }],
     }, { budgetMs: 10_000, deadlineAt: generatedAt + 32_000 }).catch(() => null)
     : null;
-  const fallback = !model && !tokenized ? filingAnswer(question, facts, generatedAt, official, earningsEvidence ?? undefined, filingIssuer) : null;
-  const answer = makeResearchAnswer(model?.rows ?? (fallback ? [{ ticker, ...fallback, status: fallback.status ?? "partial" as const }] : []), 1, !tokenized ? filingAnswerLimitation(question) : undefined);
+  const fallback = allowAnalysis && !model && !tokenized && (!linkedOutlook || tokenIssuer) ? filingAnswer(question, facts, generatedAt, official, earningsEvidence ?? undefined, filingIssuer) : null;
+  const answer = makeResearchAnswer(model?.rows ?? (fallback ? [{ ticker,
+    ...(tokenIssuer ? explainLinkedIssuerOutlook(fallback, ticker, tokenIssuer) : fallback), status: fallback.status ?? "partial" as const }] : []), 1,
+    unsafeContext ? UNRESOLVED_RESEARCH_CONTEXT : linkedOutlook && !tokenIssuer ? UNKNOWN_TOKEN_ISSUER :
+      !tokenized || threadDecision.datedOutlook ? filingAnswerLimitation(question) : undefined);
+  const researchThreadScope = threadDecision.thread;
   const limitations = [
     ...base.limitations,
     ...(market === null ? ["Bitget spot data was unavailable for this research snapshot."] : []),
     ...(perpetualRead === null ? ["Bitget stock-perpetual data was unavailable for this research snapshot."] : []),
   ];
-  return { ...base, answer, limitations, ...(request ? { question } : {}) };
+  return { ...base, answer, limitations, ...(request ? { question, researchThreadScope } : {}) };
 }

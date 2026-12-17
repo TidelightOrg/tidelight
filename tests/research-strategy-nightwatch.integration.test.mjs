@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { researchAnswerParity, researchOutlookParity } from "./fixtures/research-answer-parity.mjs";
+import { researchAnswerParity, researchOutlookParity, tokenGuidanceParity } from "./fixtures/research-answer-parity.mjs";
 import { verifyFuturesPaperMarketEvidence } from "../lib/futures-paper-market-evidence.ts";
 
 const researchId = "d475bd46-5035-4ae5-9f19-e2959a4f0734";
@@ -27,7 +27,7 @@ function queryFor(table) {
     update(values) { captures.research.push({ table, operation: "update", values }); return this; },
     eq() { return this; }, gte() { return this; }, limit() { return this; },
     single() { return Promise.resolve({ data: { id: researchId }, error: null }); },
-    maybeSingle() { return Promise.resolve({ data: table === "research_runs" ? { id: researchId, question: "Synthetic NVDA evidence fixture", summary: globalThis.flowTest.savedResearchSummary ?? { assets: [{ ticker: "NVDA", summary: "Synthetic fixture assessment." }] }, status: "complete" } : table === "nightwatch_preferences" ? { playbook_key: "sma_trend_v1", alert_on_signal: false, alert_on_fill: false } : null, error: null }); },
+    maybeSingle() { return Promise.resolve({ data: table === "research_runs" ? { id: researchId, question: globalThis.flowTest.fixtureQuestion ?? "Synthetic NVDA evidence fixture", summary: globalThis.flowTest.savedResearchSummary ?? { assets: [{ ticker: "NVDA", summary: "Synthetic fixture assessment." }] }, status: "complete" } : table === "nightwatch_preferences" ? { playbook_key: "sma_trend_v1", alert_on_signal: false, alert_on_fill: false } : null, error: null }); },
     then(resolve, reject) {
       const result = table === "research_runs" && this.columns === "id" ? { count: 0, error: null } : { data: [], error: null };
       return Promise.resolve(result).then(resolve, reject);
@@ -80,6 +80,7 @@ const mockSpecifiers = new Set([
   "@/lib/agentkey-flow-sources",
   "@/lib/sec-fundamentals",
   "@/lib/research-answer-sec",
+  "@/lib/bitget-instrument-catalog",
   "@/lib/futures-paper-agent",
   "@/lib/nightwatch-signal",
   "@/lib/nightwatch-agent",
@@ -91,7 +92,7 @@ const mockSpecifiers = new Set([
 const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === "server-only" || mockSpecifiers.has(specifier)) return { url: new URL("./fixtures/research-flow-integration-mocks.mjs", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/research-source-limits") return { url: new URL("../lib/research-source-limits.js", import.meta.url).href, shortCircuit: true };
-  if (["@/lib/research-answer", "@/lib/research-answer-server", "@/lib/research-answer-filing"].includes(specifier)) return { url: new URL(`../lib/${specifier.split("/").at(-1)}.ts`, import.meta.url).href, shortCircuit: true };
+  if (["@/lib/research-answer", "@/lib/research-answer-server", "@/lib/research-answer-filing", "@/lib/research-market-scope", "@/lib/guest-research-scope"].includes(specifier)) return { url: new URL(`../lib/${specifier.split("/").at(-1)}.ts`, import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/agent-flow-policy") return { url: new URL("../lib/agent-flow-policy.ts", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/request-correlation") return { url: new URL("../lib/request-correlation.ts", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/evidence-graph") return { url: new URL("../lib/evidence-graph.ts", import.meta.url).href, shortCircuit: true };
@@ -241,7 +242,7 @@ test("synthetic positive handoff preserves lineage through Research → paper St
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ symbol: "NVDAUSDT", researchRunId: research.researchRunId, mode: "check" }),
   }));
   assert.equal(strategyResponse.status, 200);
-  assert.deepEqual(globalThis.flowTest.strategyResearch, { question: "Synthetic NVDA evidence fixture", summary: { assets: [{ ticker: "NVDA", summary: "Synthetic fixture assessment." }] } });
+  assert.deepEqual(globalThis.flowTest.strategyResearch, { question: globalThis.flowTest.fixtureQuestion ?? "Synthetic NVDA evidence fixture", summary: { assets: [{ ticker: "NVDA", summary: "Synthetic fixture assessment." }] } });
   const strategyCommit = captures.rpc.find(call => call.name === "futures_paper_apply");
   assert.equal(strategyCommit.args.p_snapshot.researchRunId, researchId);
   assert.equal(strategyCommit.args.p_snapshot.paperOnly, true);
@@ -696,4 +697,156 @@ test("model-off Research Room answers a same-company guidance follow-up directly
   fixture.earningsEvidence = { ...evidence, release: { ...evidence.release, outlook: undefined } };
   assert.deepEqual((await run()).answer, unavailable);
   assert.equal(fixture.aiCalls, before);
+});
+
+
+test("token-context guidance uses one verified company link and refuses ambiguous venue questions and missing mappings", async t => {
+  const fixture = globalThis.flowTest;
+  const prior = { modelOff: fixture.modelOff, earningsEvidence: fixture.earningsEvidence, fixtureCik: fixture.fixtureCik,
+    fixtureQuestion: fixture.fixtureQuestion, fixtureCatalog: fixture.fixtureCatalog, catalogReads: fixture.catalogReads };
+  t.after(() => { Object.assign(fixture, prior); captures.research.length = 0; });
+  const { asOf, followUp, evidence, publishedAt, url } = researchOutlookParity;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  Object.assign(fixture, { modelOff: true, fixtureCik: "0001045810", fixtureQuestion: tokenGuidanceParity.priorQuestion, earningsEvidence: evidence, fixtureCatalog: null, catalogReads: 0 });
+  const read = async (question = followUp) => {
+    const response = await researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question, contextRunId: researchId }),
+    }));
+    assert.equal(response.status, 200);
+    const reply = (await response.text()).split("\n\n").filter(frame => frame.startsWith("event: result")).map(frame => JSON.parse(frame.split("\ndata: ")[1])).at(-1);
+    assert.ok(reply);
+    assert.equal(reply.tradeable, false);
+    return reply;
+  };
+  const aiBefore = fixture.aiCalls;
+  const missing = await read();
+  assert.equal(missing.answer.status, "unavailable");
+  assert.equal(missing.answer.limitation, tokenGuidanceParity.limitation);
+  assert.equal(fixture.catalogReads, 1);
+  fixture.fixtureCatalog = tokenGuidanceParity.catalog;
+  const match = await read();
+  assert.deepEqual(match.answer, tokenGuidanceParity.answer);
+  assert.equal(match.assets[0].sources.find(source => source.url === url).publishedAt, publishedAt);
+  assert.equal(match.assets[0].sources.find(source => source.url === tokenGuidanceParity.tokenSource).publishedAt, null);
+  assert.match(captures.research.filter(row => row.table === "research_sources").flatMap(item => item.rows).findLast(row => row.url === tokenGuidanceParity.tokenSource).excerpt, /21:24:58.000Z/);
+  assert.equal(Object.hasOwn(match.assets[0].market, "spotSymbol"), false);
+  assert.equal(fixture.catalogReads, 2);
+  assert.equal((await read("How did it trade after its latest earnings?")).answer.status, "unavailable");
+  assert.equal(fixture.catalogReads, 2);
+  for (const prior of ["What is the outlook for rAMD on Bitget?", "What is the outlook for rNVDA and rAMD on Bitget?", "What is the outlook for rUNKNOWN on Bitget?", "What is the outlook for rNVDA on OKX?"]) {
+    fixture.fixtureQuestion = prior;
+    assert.equal((await read()).answer.limitation, tokenGuidanceParity.limitation, prior);
+  }
+  assert.equal(fixture.catalogReads, 2);
+  assert.deepEqual((await read("What was NVDA’s outlook for next quarter?")).answer, researchOutlookParity.expected);
+  assert.equal(fixture.catalogReads, 2);
+  assert.equal(fixture.aiCalls, aiBefore);
+});
+
+
+test("stored Room continuations preserve the verified subject through three follow-ups and reset only on a fresh issuer", async t => {
+  const fixture = globalThis.flowTest;
+  const prior = { modelOff: fixture.modelOff, earningsEvidence: fixture.earningsEvidence, fixtureCik: fixture.fixtureCik,
+    fixtureQuestion: fixture.fixtureQuestion, fixtureCatalog: fixture.fixtureCatalog, savedResearchSummary: fixture.savedResearchSummary };
+  t.after(() => { Object.assign(fixture, prior); captures.research.length = 0; });
+  const { asOf, followUp, evidence, url, publishedAt, expected } = researchOutlookParity;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  Object.assign(fixture, { modelOff: true, fixtureCik: "0001045810", earningsEvidence: evidence });
+  const continuation = async (question, guess) => {
+    const response = await researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question, contextRunId: researchId }),
+    }));
+    assert.equal(response.status, 200);
+    const reply = (await response.text()).split("\n\n").filter(frame => frame.startsWith("event: result")).map(frame => JSON.parse(frame.split("\ndata: ")[1])).at(-1);
+    assert.equal(Object.hasOwn(reply, "researchThreadScope"), false);
+    assert.equal(reply.tradeable, false);
+    fixture.savedResearchSummary = captures.research.findLast(row => row.table === "research_runs" && row.values?.status === "complete").values.summary;
+    fixture.fixtureQuestion = reply.question;
+    assert.equal(fixture.savedResearchSummary.researchThreadScope.version, 1);
+    assert.deepEqual(fixture.savedResearchSummary.researchThreadScope.tickers, ["NVDA"]);
+    if (guess) fixture.savedResearchSummary.assets[0].summary = guess;
+    return reply;
+  };
+  for (const scenario of [
+    { text: "What is the outlook for rNVDA on OKX?", failure: tokenGuidanceParity.limitation },
+    { text: tokenGuidanceParity.priorQuestion, failure: tokenGuidanceParity.limitation, firstMissing: true },
+    { text: "What is the outlook for rNVDA on OKX?", failure: tokenGuidanceParity.limitation,
+      stored: { version: 1, kind: "token", tickers: ["NVDA"], tokenTicker: "NVDA", dated: false } },
+    { text: tokenGuidanceParity.priorQuestion, answer: tokenGuidanceParity.answer },
+    { text: "What happened to NVDA?", answer: expected },
+    { text: followUp, failure: "I couldn’t verify the subject of that follow-up. Name the company or token directly to start fresh." },
+    { text: "What was the outlook from NVDA in November 2024?", dated: true, failure: researchOutlookParity.unavailable.limitation },
+  ]) {
+    fixture.savedResearchSummary = { assets: [{ ticker: "NVDA", summary: "Bitget verified rNVDA and its market performance. This sentence is not evidence." }], ...(scenario.stored ? { researchThreadScope: scenario.stored } : {}) };
+    fixture.fixtureQuestion = scenario.text;
+    fixture.fixtureCatalog = scenario.firstMissing ? null : tokenGuidanceParity.catalog;
+    for (const [n, question] of [followUp, "What was management’s revenue guidance for next quarter?", followUp].entries()) {
+      const reply = await continuation(question, "The previous prose alleges rNVDA, OKX and a paid quote.");
+      const resolved = scenario.answer ?? (scenario.firstMissing && n > 0 ? tokenGuidanceParity.answer : null);
+      if (resolved) {
+        assert.deepEqual(reply.answer, resolved, scenario.text);
+        assert.equal(reply.assets[0].sources.find(source => source.url === url).publishedAt, publishedAt);
+      } else assert.deepEqual(reply.answer, { status: "unavailable", sections: [], limitation: scenario.failure }, scenario.text);
+      fixture.fixtureCatalog = tokenGuidanceParity.catalog;
+    }
+    assert.deepEqual((await continuation("What was NVDA’s outlook for next quarter?")).answer, expected);
+    assert.equal(fixture.savedResearchSummary.researchThreadScope.kind, "issuer");
+    assert.deepEqual((await continuation(followUp)).answer, expected);
+  }
+});
+
+test("guest follows a signed context across turns; older clients can relay it without reconstructing it from prose", async t => {
+  const fixture = globalThis.flowTest;
+  const originals = { modelOff: fixture.modelOff, user: fixture.user, earningsEvidence: fixture.earningsEvidence, fixtureCik: fixture.fixtureCik, fixtureCatalog: fixture.fixtureCatalog };
+  const secret = process.env.CRON_SECRET;
+  t.after(() => {
+    Object.assign(fixture, originals);
+    if (secret === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = secret;
+  });
+  const { asOf, followUp, evidence, expected, url, publishedAt } = researchOutlookParity;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  process.env.CRON_SECRET = "guest-training-fixture-only";
+  Object.assign(fixture, { modelOff: true, user: null, fixtureCik: "0001045810", earningsEvidence: evidence, fixtureCatalog: tokenGuidanceParity.catalog });
+  const savedBefore = captures.research.length;
+  const ask = body => researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
+    method: "POST", headers: { origin: "https://tidelight.app", "content-type": "application/json" },
+    body: JSON.stringify({ judgeMode: true, ...body }),
+  }));
+  const parse = async response => {
+    assert.equal(response.status, 200);
+    const result = (await response.text()).split("\n\n").filter(frame => frame.startsWith("event: result")).map(frame => JSON.parse(frame.split("\ndata: ")[1])).at(-1);
+    assert.equal(result.tradeable, false);
+    assert.equal(result.researchRunId, undefined);
+    assert.equal(result.researchThreadScope, undefined);
+    assert.match(result.guestThreadScope, /^tlr1\./);
+    assert.equal(result.guestThreadQuestion, result.guestThreadScope);
+    return result;
+  };
+  for (const scenario of [
+    { text: "What is the outlook for rNVDA on OKX?", failure: tokenGuidanceParity.limitation },
+    { text: tokenGuidanceParity.priorQuestion, failure: tokenGuidanceParity.limitation, firstMissing: true },
+    { text: tokenGuidanceParity.priorQuestion, answer: tokenGuidanceParity.answer },
+  ]) {
+    let reply = await parse(await ask({ question: scenario.text }));
+    fixture.fixtureCatalog = scenario.firstMissing ? null : tokenGuidanceParity.catalog;
+    for (const [n, question] of [followUp, "What was management’s revenue guidance for next quarter?", followUp].entries()) {
+      reply = await parse(await ask({ question, ...(n === 1 ? { followUpQuestion: reply.guestThreadQuestion } : { followUpScope: reply.guestThreadScope }) }));
+      const resolved = scenario.answer ?? (scenario.firstMissing && n > 0 ? tokenGuidanceParity.answer : null);
+      if (resolved) {
+        assert.deepEqual(reply.answer, resolved);
+        assert.equal(reply.assets[0].sources.find(source => source.url === url).publishedAt, publishedAt);
+      } else assert.deepEqual(reply.answer, { status: "unavailable", sections: [], limitation: scenario.failure });
+      fixture.fixtureCatalog = tokenGuidanceParity.catalog;
+    }
+    const tampered = reply.guestThreadScope.replace(/\.[A-Za-z0-9_-]{43}$/, `.${"0".repeat(43)}`);
+    assert.equal((await ask({ question: followUp, followUpScope: tampered })).status, 400);
+    reply = await parse(await ask({ question: "What was NVDA’s outlook for next quarter?", followUpScope: reply.guestThreadScope }));
+    assert.deepEqual(reply.answer, expected);
+    reply = await parse(await ask({ question: followUp, followUpScope: reply.guestThreadScope }));
+    assert.deepEqual(reply.answer, expected);
+  }
+  assert.equal(captures.research.length, savedBefore, "guest scope remains non-persistent and cannot reach private research");
 });
