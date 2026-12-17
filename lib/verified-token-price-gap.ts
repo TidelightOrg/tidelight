@@ -49,10 +49,33 @@ export type TokenPriceObservation = {
   evaluatedAtMs: number;
 };
 
+function evidenceClock(value: string) {
+  const ms = typeof value === "string" ? Date.parse(value) : NaN;
+  const subMs = /\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/.exec(value)?.[1].slice(3) ?? "";
+  if (!Number.isSafeInteger(ms) || subMs.length > 6) return null;
+  return BigInt(ms) * BigInt(1_000_000) + BigInt(subMs.padEnd(6, "0"));
+}
+
+export function hasEffectiveInstrumentEvidence(quote: ExactMarketQuoteObservation, firstPriceMs: number) {
+  if (!Number.isSafeInteger(firstPriceMs) || !Number.isSafeInteger(quote.observedAtMs)) return false;
+  return quote.instrument.evidence.every(item => {
+    const observed = evidenceClock(item.observedAt);
+    const published = item.providerTimestamp === null ? null : evidenceClock(item.providerTimestamp);
+    const effective = item.effectiveAt === null ? null : evidenceClock(item.effectiveAt);
+    return observed !== null && observed <= BigInt(quote.observedAtMs) * BigInt(1_000_000)
+      && (item.providerTimestamp === null || (published !== null && published <= observed))
+      && (item.effectiveAt === null || (effective !== null && effective <= BigInt(firstPriceMs) * BigInt(1_000_000)));
+  });
+}
+
 export function measureVerifiedTokenPriceGap(input: TokenPriceObservation): VerifiedTokenPriceGap {
   const { token, reference, ratio, evaluatedAtMs } = input;
   if (!hasCurrentPublicQuoteEvidence(token, evaluatedAtMs)
     || !hasCurrentPublicQuoteEvidence(reference, evaluatedAtMs)) {
+    return { status: "unavailable", reason: "quote_evidence_missing" };
+  }
+  const firstPriceMs = Math.min(token.providerTimestampMs, reference.providerTimestampMs);
+  if (!hasEffectiveInstrumentEvidence(token, firstPriceMs) || !hasEffectiveInstrumentEvidence(reference, firstPriceMs)) {
     return { status: "unavailable", reason: "quote_evidence_missing" };
   }
   const underlying = token.instrument.underlying;
@@ -100,6 +123,10 @@ function amounts(token: ExactMarketQuoteObservation, reference: ExactMarketQuote
 
 type Verified = Extract<VerifiedTokenPriceGap, { status: "verified" }>;
 
+export function verifiedTokenPriceInputs(observation: Verified) {
+  return amounts(observation.token, observation.reference, observation.ratio);
+}
+
 function sameSeries(before: Verified, after: Verified) {
   return before.ratio.sourceUrl === after.ratio.sourceUrl
     && before.ratio.sharesPerToken === after.ratio.sharesPerToken
@@ -122,7 +149,7 @@ function sameSeries(before: Verified, after: Verified) {
 
 function sample(data: Verified, thresholdBps: number) {
   return {
-    band: tokenPriceGapBand(amounts(data.token, data.reference, data.ratio), thresholdBps),
+    band: tokenPriceGapBand(verifiedTokenPriceInputs(data), thresholdBps),
     differenceBps: data.gap.differenceBps,
     tokenTimeMs: data.token.providerTimestampMs,
     referenceTimeMs: data.reference.providerTimestampMs,

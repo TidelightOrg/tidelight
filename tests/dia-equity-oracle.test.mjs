@@ -157,3 +157,20 @@ test("rejects scaled flags and unsafe, malformed, overflowing or nonpositive pri
     }
   }
 });
+
+test("returned source records are narrow snapshots, not mutable operator references", () => {
+  const { request, snapshot } = fixture();
+  request.binding.privateNotes = "not evidence";
+  request.permission.internalFile = "not evidence";
+  const plan = prepareDiaEquityRead(request);
+  const result = normalizeDiaEquitySnapshot(request, snapshot);
+  request.binding.symbol = "CHANGED";
+  request.permission.status = "denied";
+  for (const data of [plan, result]) {
+    assert.equal(data.binding.symbol, "TEST");
+    assert.equal(data.permission.status, "approved");
+    assert.equal("privateNotes" in data.binding, false);
+    assert.equal("internalFile" in data.permission, false);
+  }
+  checkUnavailable(request, snapshot, "unverified_feed");
+});
