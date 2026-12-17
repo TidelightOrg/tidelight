@@ -8,11 +8,11 @@ const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const source = await readFile(new URL("../app/ui/futures-trading-station.tsx", import.meta.url), "utf8");
-const compiled = ts.transpileModule(`${source}\nexport { PaperExecutionEstimate };`, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
+const compiled = ts.transpileModule(`${source}\nexport { PaperExecutionEstimate, FundingStat };`, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
 const renderedModule = { exports: {} };
 const load = name => name === "@/lib/execution-feasibility" ? require("../lib/execution-feasibility.ts") : name.startsWith("@/") || name === "next/navigation" ? {} : require(name);
 new Function("require", "module", "exports", compiled)(load, renderedModule, renderedModule.exports);
-const { PaperExecutionEstimate } = renderedModule.exports;
+const { PaperExecutionEstimate, FundingStat } = renderedModule.exports;
 const book = { asks: [{ price: 101, size: 2 }], bids: [{ price: 99, size: 2 }], timestamp: 20_000, receivedAt: 20_000, processingMs: 0 };
 const props = { action: "open_long", quantity: 1, direction: null, symbol: "NVDAUSDT", market: { market: { symbol: "NVDAUSDT" }, funding: { rate: 0.001, nextUpdate: 30_000 }, orderbook: book }, clientRequestStartedAt: 50_000, now: 51_000, chinese: false };
 const render = overrides => renderToStaticMarkup(React.createElement(PaperExecutionEstimate, { ...props, ...overrides }));
@@ -34,4 +34,25 @@ test("funding uses server settlement time and client rate age, with localized ho
   assert.match(render({ now: 65_001, market: withBook({ timestamp: 35_000, receivedAt: 35_000, processingMs: 16_000 }) }), /Unavailable · fresh funding rate required/);
   assert.match(render({ action: "open_short", chinese: true }), /收取 \$0\.10 · 0\.1000% · 结算时持仓/);
   assert.match(render({ market: { ...props.market, funding: { rate: 0, nextUpdate: 30_000 } } }), /About \$0\.00 · 0\.0000% · if held at settlement/);
+});
+
+const stat = (funding, overrides = {}) => renderToStaticMarkup(React.createElement(FundingStat, { funding, now: 21_000, receivedAt: 20_000, chinese: false, ...overrides }));
+const rate = { rate: -0.0001, nextUpdate: 21_000 + 25_565_000, intervalHours: 8 };
+
+test("desk shows an hours/minutes/seconds funding update countdown and only verified cadence", () => {
+  assert.match(stat(rate), /FUNDING \/ NEXT UPDATE.*-0\.0100%.*07:06:05 · 8h/);
+  assert.match(stat({ ...rate, rate: 0, intervalHours: 4, nextUpdate: 81_000 }), /0\.0000%.*00:01:00 · 4h/);
+  for (const intervalHours of [null, undefined, false, -4, 0, 4.5, 25]) {
+    assert.match(stat({ ...rate, intervalHours }), /07:06:05<\/small>/);
+  }
+  assert.match(stat(rate, { chinese: true }), /资金费率 \/ 下次更新.*07:06:05 · 8小时/);
+});
+
+test("desk drops expired updates and stale snapshots instead of freezing a funding rate", () => {
+  for (const overrides of [{ now: null }, { now: 19_999 }, { now: 35_001 }, { receivedAt: undefined }, { now: NaN }]) {
+    assert.match(stat(rate, overrides), /<b>—<\/b>/);
+  }
+  for (const funding of [null, { ...rate, nextUpdate: 21_000 }, { ...rate, rate: NaN }, { ...rate, nextUpdate: Infinity }]) {
+    assert.match(stat(funding), /<b>—<\/b>/);
+  }
 });

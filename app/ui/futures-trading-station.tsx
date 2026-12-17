@@ -88,6 +88,32 @@ const LIVE_TERMS=[
 ] as const;
 const tradeSide=(fill:Fill):"B"|"S"=>fill.action==="open_long"||(fill.action==="close"&&fill.direction==="short")?"B":"S";
 
+function FundingStat({funding, now, receivedAt, chinese}: {
+  funding: MarketPayload["funding"];
+  now: number | null;
+  receivedAt?: number;
+  chinese: boolean;
+}) {
+  const title = chinese ? "资金费率 / 下次更新" : "FUNDING / NEXT UPDATE";
+  if (!funding || now === null || receivedAt === undefined || !Number.isFinite(now) || !Number.isFinite(receivedAt)
+      || now < receivedAt || now - receivedAt > 15_000 || !Number.isFinite(funding.rate)
+      || !Number.isSafeInteger(funding.nextUpdate) || funding.nextUpdate <= now) {
+    return <div className="station-funding"><span>{title}</span><b>—</b></div>;
+  }
+  const seconds = Math.ceil((funding.nextUpdate - now) / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const countdown = [hours, minutes, seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
+  const interval = funding.intervalHours;
+  const cadence = interval !== null && Number.isInteger(interval) && interval > 0 && interval <= 24
+    ? " · " + interval + (chinese ? "小时" : "h") : "";
+  return <div className="station-funding">
+    <span>{title}</span>
+    <b className={funding.rate >= 0 ? "positive" : "negative"}>{(funding.rate * 100).toFixed(4)}%</b>
+    <small>{countdown}{cadence}</small>
+  </div>;
+}
+
 function PaperExecutionEstimate({action,quantity,direction,symbol,market,clientRequestStartedAt,now,chinese,pendingOrder=false}:{action:"open_long"|"open_short"|"close";quantity:number;direction:"long"|"short"|null;symbol:string;market:MarketPayload|null;clientRequestStartedAt:number|null;now:number;chinese:boolean;pendingOrder?:boolean}){
   const isClose=action==="close";
   const {primarySide:entrySide,secondarySide:exitSide}=executionSidesForAction(action,direction);
@@ -434,7 +460,8 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
       <div className="station-last"><span>{chinese?"最新成交价":"Last price"} · USDT</span><b>{price?usd(price,4):"—"}</b><small className={currentPayload?.market.change24h==null?undefined:currentPayload.market.change24h>=0?"positive":"negative"}>{currentPayload?.market.change24h===null||currentPayload?.market.change24h===undefined?"24h change —":(currentPayload.market.change24h>=0?"+":"")+(currentPayload.market.change24h*100).toFixed(2)+"% · 24h"}</small>
         <div className="station-feed" data-state={freshnessStatus??"waiting"}><i/>{freshnessLabel}</div>
       </div>
-      <div className="station-stat"><span>24H HIGH</span><b>{currentPayload?.market.high24h?usd(currentPayload.market.high24h,4):"—"}</b></div><div className="station-stat"><span>24H LOW</span><b>{currentPayload?.market.low24h?usd(currentPayload.market.low24h,4):"—"}</b></div><div className="station-stat"><span>TURNOVER</span><b>{currentPayload?.market.turnover24h?compact(currentPayload.market.turnover24h)+" USDT":"—"}</b></div><div className="station-funding"><span>FUNDING / SETTLEMENT</span><b className={!currentPayload?.funding?undefined:currentPayload.funding.rate>=0?"positive":"negative"}>{currentPayload?.funding?(currentPayload.funding.rate*100).toFixed(4)+"%":"—"}</b><small>{currentPayload?.funding&&clockNow?`${Math.max(0,Math.floor((currentPayload.funding.nextUpdate-clockNow)/60000))}m ${String(Math.max(0,Math.floor((currentPayload.funding.nextUpdate-clockNow)/1000)%60)).padStart(2,"0")}s · ${currentPayload.funding.intervalHours??8}h`:null}</small></div>
+      <div className="station-stat"><span>24H HIGH</span><b>{currentPayload?.market.high24h?usd(currentPayload.market.high24h,4):"—"}</b></div><div className="station-stat"><span>24H LOW</span><b>{currentPayload?.market.low24h?usd(currentPayload.market.low24h,4):"—"}</b></div><div className="station-stat"><span>TURNOVER</span><b>{currentPayload?.market.turnover24h?compact(currentPayload.market.turnover24h)+" USDT":"—"}</b></div>
+      <FundingStat funding={currentPayload?.funding ?? null} now={quoteEvaluatedAt} receivedAt={currentPayload?.orderbook.receivedAt} chinese={chinese}/>
     </section>
     <DiscoveredPerpetualContext key={symbol} symbol={symbol} />
     <BitgetDividendAdjustmentCard symbol={symbol} />
