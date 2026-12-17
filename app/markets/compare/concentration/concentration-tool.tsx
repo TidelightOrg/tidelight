@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { useLanguage } from "@/app/ui/language-provider";
+import { localizeAfterHydration, useLanguage } from "@/app/ui/language-provider";
 import {
   calculateConcentration, CONCENTRATION_UNITS, MAX_HOLDINGS,
   type Allocation, type Holding, type HoldingIssue,
@@ -90,7 +90,7 @@ export default function ConcentrationTool() {
     focus("holding-1-label");
   }
 
-  return <div className={styles.tool}>
+  return <div className={styles.tool} {...localizeAfterHydration}>
     <Link className={styles.back} href="/markets/compare" prefetch={false}>{zh ? "← 比较工具" : "← Comparison tools"}</Link>
     <h1 id="concentration-title">{zh ? "投资组合集中度" : "Portfolio concentration"}</h1>
     <p>{zh ? "输入各持仓在同一时间的总市值，而非数量。所有计算均在此页面完成。" :

@@ -26,6 +26,10 @@ async function component(file, dependencies = {}) {
   return exports.default;
 }
 
+const comparisonArticle = async () => ({ default: await component("markets/compare/comparison-article.tsx", {
+  "@/app/ui/language-provider": { localizeAfterHydration: {} },
+}) });
+
 const render = Component => JSDOM.fragment(renderToStaticMarkup(React.createElement(Component)));
 
 test("Market map leads to the published tools in one more click, not a live feed or trading route", async () => {
@@ -46,6 +50,7 @@ test("Market map leads to the published tools in one more click, not a live feed
   });
   const hub = render(await component("markets/compare/page.tsx", {
     "./token-premium": { default: calculator },
+    "./comparison-article": await comparisonArticle(),
     "@/lib/dia-cross-venue-evidence": require("../lib/dia-cross-venue-evidence.ts"),
   }));
   const translations = JSON.parse(await readFile(asset("i18n/zh-CN.json"), "utf8"));
@@ -120,9 +125,12 @@ test("each comparison tool names its article inside the single workspace main la
     const shell = await workspace(() => "/" + path);
     const tool = await component(path + "/" + client + ".tsx", {
       ["@/lib/" + engine]: require("../lib/" + engine + ".ts"),
-      "@/app/ui/language-provider": { useLanguage: () => ({ language: "en" }) },
+      "@/app/ui/language-provider": { localizeAfterHydration: {}, useLanguage: () => ({ language: "en" }) },
     });
-    const Page = await component(path + "/page.tsx", { ["./" + client]: { default: tool } });
+    const Page = await component(path + "/page.tsx", {
+      ["./" + client]: { default: tool },
+      "../comparison-article": await comparisonArticle(),
+    });
     const page = JSDOM.fragment(renderToStaticMarkup(React.createElement(shell, null, React.createElement(Page))));
     assert.equal(page.querySelectorAll("main").length, 1, route);
     assert.equal(page.querySelectorAll("h1").length, 1, route);

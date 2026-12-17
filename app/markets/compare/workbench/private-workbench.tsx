@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { localizeAfterHydration } from "@/app/ui/language-provider";
 import {
   MAX_DOCUMENT_BYTES, blankWorksheet, compareWorksheet, exampleWorksheet, exportWorksheet,
   fieldLimit, modes, readWorksheet, sessions,
@@ -157,7 +158,7 @@ export default function PrivateWorkbench() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <div className={styles.workbench}>
+  return <div className={styles.workbench} {...localizeAfterHydration}>
     <div role="group" aria-label="Comparison type" className={styles.switcher}>
       {modes.map(key => <button key={key} type="button" aria-pressed={key === mode} onClick={() => {
         if (key !== mode) { resetResult(); setMode(key); }

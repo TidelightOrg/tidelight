@@ -33,7 +33,8 @@ test("guest scenarios require explicit assumptions and recompute after edits wit
 
   const engine = require("../lib/private-options-expiry.ts");
   const view = await component("expiry-scenario.tsx", name =>
-    name.endsWith(".css") ? { default: {} } : name === "@/lib/private-options-expiry" ? engine : require(name),
+    name.endsWith(".css") ? { default: {} } : name === "@/app/ui/language-provider" ? { localizeAfterHydration: {} }
+      : name === "@/lib/private-options-expiry" ? engine : require(name),
   () => { throw Error("no provider requests"); });
   await act(async () => root.render(React.createElement(view.default)));
   const button = name => [...document.querySelectorAll("button")].find(node => node.textContent === name);
