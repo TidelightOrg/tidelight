@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
+import { researchAnswerParity } from "./fixtures/research-answer-parity.mjs";
 import { verifyFuturesPaperMarketEvidence } from "../lib/futures-paper-market-evidence.ts";
 
 const researchId = "d475bd46-5035-4ae5-9f19-e2959a4f0734";
@@ -628,4 +629,40 @@ test("a malformed headline reference cannot hide verified SEC research from the 
   assert.ok(!result.assets[0].sources.some(item => item.url === "https://"));
   assert.equal(result.tradeable, false);
   assert.equal(fixture.aiCalls, previous);
+});
+
+test("the model-off Research Room keeps its answer and unsupported-question limit through an optional market outage", async t => {
+  const fixture = globalThis.flowTest;
+  const prior = { modelOff: fixture.modelOff, perp: fixture.perp, candles: fixture.candles, earningsEvidence: fixture.earningsEvidence };
+  t.after(() => Object.assign(fixture, prior));
+  const { asOf, publishedAt, url, questions, expected } = researchAnswerParity;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  fixture.modelOff = true;
+  fixture.earningsEvidence = {
+    latestNoticeAt: publishedAt,
+    sources: [{ title: "SEC earnings exhibit", url, publisher: "SEC EDGAR", via: "Official source", publishedAt, snippet: "Synthetic earnings example." }],
+    release: { periodEnd: "2026-10-25", fiscal: null, publishedAt, url, revenue: { value: 11e9 } },
+  };
+  const callsBefore = fixture.aiCalls;
+  async function run(question) {
+    const response = await researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question }),
+    }));
+    assert.equal(response.status, 200);
+    const payload = (await response.text()).split("\n\n").filter(frame => frame.startsWith("event: result")).map(frame => JSON.parse(frame.split("\ndata: ")[1])).at(-1);
+    assert.ok(payload);
+    return payload;
+  }
+  const clean = [];
+  for (const question of questions) clean.push(await run(question));
+  fixture.perp = async () => { throw new Error("synthetic perpetual transport outage"); };
+  fixture.candles = async () => { throw new Error("synthetic chart transport outage"); };
+  for (const [index, question] of questions.entries()) {
+    const reply = await run(question);
+    assert.deepEqual(reply.answer, clean[index].answer);
+    assert.equal(reply.assets[0].market.perpLastPrice, null);
+    assert.equal(reply.tradeable, false);
+  }
+  assert.deepEqual(clean.map(reply => reply.answer), expected);
+  assert.equal(fixture.aiCalls, callsBefore);
 });

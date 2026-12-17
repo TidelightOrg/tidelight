@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
+import { researchAnswerParity } from "./fixtures/research-answer-parity.mjs";
 import { readFile } from "node:fs/promises";
 import YAML from "yaml";
 import { filingAnswer } from "../lib/research-answer-filing.ts";
@@ -8,7 +9,7 @@ import { makeResearchAnswer } from "../lib/research-answer.ts";
 
 const mockedModules = {
   "server-only": "",
-  "@/lib/bitget-market": "export const STOCK_PERP_UNIVERSE = ['NVDAUSDT']; export async function getBitgetMarketUniverse() { return {assets:[]}; } export async function getBitgetStockPerp() { return null; } export function getIssuerName(ticker) { return ticker; }",
+  "@/lib/bitget-market": "export const STOCK_PERP_UNIVERSE = ['NVDAUSDT']; export async function getBitgetMarketUniverse() { return globalThis.snapshotMocks?.market ? globalThis.snapshotMocks.market() : {assets:[]}; } export async function getBitgetStockPerp() { return globalThis.snapshotMocks?.perpetual ? globalThis.snapshotMocks.perpetual() : null; } export function getIssuerName(ticker) { return ticker; }",
   "@/lib/agent-flow-sources": "export async function gatherIssuerEvidenceWithCoverage() { return globalThis.snapshotMocks?.feeds ?? { items: [], succeeded: 0, failed: 0 }; }",
   "@/lib/agentkey-flow-sources": "export function agentKeyIssuerEvidence() { throw Error('custom research must not invoke AgentKey'); }",
   "@/lib/research-answer-server": "export const synthesizeResearch = (...args) => globalThis.snapshotMocks.synthesize(...args);",
@@ -117,4 +118,34 @@ test("the API snapshot preserves published SEC evidence when discovery and Agent
     snippet: source.snippet, discovered_via: source.via }]);
   assert.equal(result.evidence.coverage.returned_items, 1);
   assert.equal(result.evidence.coverage.source_domains, 1);
+});
+
+test("developer answers survive a Bitget outage without promoting market context or changing answer limits", async t => {
+  const { asOf, publishedAt, url, questions, expected } = researchAnswerParity;
+  const source = { title: "SEC earnings exhibit", url, publisher: "SEC EDGAR", via: "Official source", publishedAt, snippet: "Synthetic earnings example." };
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  const previous = process.env.TIC_RESEARCH_ANSWER_SYNTHESIS;
+  delete process.env.TIC_RESEARCH_ANSWER_SYNTHESIS;
+  t.after(() => {
+    if (previous !== undefined) process.env.TIC_RESEARCH_ANSWER_SYNTHESIS = previous;
+    delete globalThis.snapshotMocks;
+  });
+  globalThis.snapshotMocks = {
+    sec: async () => ({ cik: "0001045810", financials: { quarterly: [] } }),
+    filingEvidence: async () => ({ sources: [source], latestNoticeAt: publishedAt,
+      release: { periodEnd: "2026-10-25", fiscal: null, publishedAt, url, revenue: { value: 11e9 } } }),
+    filingAnswer, synthesize: () => assert.fail("model must stay off"),
+  };
+  const clean = await Promise.all(questions.map(question => runCompanySnapshot("NVDA", { question })));
+  globalThis.snapshotMocks.market = async () => { throw new Error("synthetic Spot transport outage"); };
+  globalThis.snapshotMocks.perpetual = async () => { throw new Error("synthetic perpetual transport outage"); };
+  const failedMarket = await Promise.all(questions.map(question => runCompanySnapshot("NVDA", { question })));
+  assert.deepEqual(clean.map(reply => reply.answer), expected);
+  for (const [index, reply] of failedMarket.entries()) {
+    assert.deepEqual(reply.answer, clean[index].answer);
+    assert.deepEqual(reply.evidence, clean[index].evidence);
+    assert.deepEqual(reply.market, { tokenized_equity_spot: [], stock_perpetual: null });
+    assert.ok(reply.limitations.includes("Bitget spot data was unavailable for this research snapshot."));
+    assert.ok(reply.limitations.includes("Bitget stock-perpetual data was unavailable for this research snapshot."));
+  }
 });
