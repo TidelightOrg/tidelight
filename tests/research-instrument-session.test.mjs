@@ -20,7 +20,7 @@ function instrument(overrides = {}) {
     venueStatus: "online",
     contract: null,
     riskFlags: ["tokenized"],
-    evidence: [{ kind: "catalog", sourceUrl: "https://api.bitget.com/api/v3/market/instruments?category=SPOT&symbol=NVDAUSDT", observedAt: "2026-12-06T20:00:00.000Z", providerTimestamp: "2026-12-06T19:59:59.000Z", effectiveAt: null, publisher: "Bitget", recordId: symbol }],
+    evidence: [{ kind: "catalog", sourceUrl: `https://api.bitget.com/api/v3/market/instruments?category=${identity.venueProductId}&symbol=${identity.nativeInstrumentId}`, observedAt: "2026-12-06T20:00:00.000Z", providerTimestamp: "2026-12-06T19:59:59.000Z", effectiveAt: null, publisher: "Bitget", recordId: `${identity.venueProductId}:${identity.nativeInstrumentId}` }],
     ...overrides,
   };
 }
@@ -63,7 +63,10 @@ test("empty or unavailable discovery feeds are reported as unavailable", () => {
 
 test("Nov 16 02:00 UTC stays outside both expanded venue calendars", () => {
   for (const exchange of ["NYSE Arca", "Nasdaq"]) {
-    const result = resolveResearchSessionContext(issuer(exchange, "2026-11-16T02:00:00.000Z", { issuerRetrievedAt: "2026-11-15T20:00:00.000Z" }));
+    const earlier = instrument();
+    earlier.evidence[0].observedAt = "2026-11-15T20:00:00.000Z";
+    earlier.evidence[0].providerTimestamp = "2026-11-15T19:59:59.000Z";
+    const result = resolveResearchSessionContext(issuer(exchange, "2026-11-16T02:00:00.000Z", { instrument: earlier, issuerRetrievedAt: "2026-11-15T20:00:00.000Z" }));
     assert.equal(result.status, "unknown", exchange);
     assert.equal(result.session, null, exchange);
     assert.equal(result.reason, "outside-effective-dates", exchange);
@@ -154,4 +157,76 @@ test("stale, ambiguous, ticker-mismatched, ETF, unsupported, or non-Bitget evide
   assert.equal(resolveResearchSessionContext(issuer("Nasdaq", at, { issuerIdentityVerified: false })).reason, "issuer-identity-mismatch");
   assert.equal(resolveResearchSessionContext(issuer("Nasdaq", at, { issuerExchange: null, issuerExchangeRecordCount: 2 })).reason, "issuer-venue-ambiguous");
   assert.equal(resolveResearchSessionContext(issuer("Nasdaq", at, { issuerExchange: null, issuerExchangeRecordCount: 0 })).reason, "issuer-venue-unverified");
+});
+
+test("cash-session labels require an exact Bitget catalog observation known at evaluation", () => {
+  const at = "2026-12-07T02:00:00.000Z";
+  for (const [reason, mutate] of [
+    ["underlying-identity-unverified", row => { row.riskFlags.push("underlying_unverified"); }],
+    ["hours-unverified", row => { row.riskFlags.push("session_unverified"); }],
+    ["instrument-type-unverified", row => { Object.assign(row, instrument({ venueProductId: "USDT-FUTURES" })); }],
+    ["catalog-not-current", row => { row.evidence[0].kind = "quote"; }],
+    ["catalog-not-current", row => { row.evidence[0].recordId = "SPOT:AMDUSDT"; }],
+    ["catalog-not-current", row => { row.evidence[0].publisher = "Other"; }],
+    ["catalog-not-current", row => { delete row.evidence[0].recordId; }],
+    ["catalog-not-current", row => { row.evidence = Array(1); }],
+    ["catalog-not-current", row => { row.evidence[0].sourceUrl = "https://elsewhere.example/market?category=SPOT&symbol=NVDAUSDT"; }],
+    ["catalog-not-current", row => { row.evidence[0].sourceUrl = row.evidence[0].sourceUrl.replace("SPOT", "USDT-FUTURES"); }],
+    ["catalog-not-current", row => { row.evidence[0].sourceUrl = row.evidence[0].sourceUrl.replace("NVDAUSDT", "NVDA"); }],
+    ["catalog-not-current", row => { row.evidence[0].sourceUrl += "&symbol=OTHER"; }],
+    ["catalog-not-current", row => { row.evidence[0].observedAt = "2026-12-06T21:00:00.000000001-05:00"; }],
+    ["catalog-not-current", row => { row.evidence[0].providerTimestamp = "2026-12-06T20:00:00.000000001Z"; }],
+    ["catalog-not-current", row => { row.evidence[0].effectiveAt = "2026-12-07T02:00:00.000000001Z"; }],
+  ]) {
+    const row = instrument();
+    mutate(row);
+    const result = resolveResearchSessionContext(issuer("Nasdaq", at, { instrument: row }));
+    assert.equal(result.status, "unknown", String(mutate));
+    assert.equal(result.reason, reason, String(mutate));
+    assert.equal(result.venueId, null, String(mutate));
+    assert.equal(result.session, null, String(mutate));
+  }
+  const row = instrument();
+  row.evidence[0].observedAt = row.evidence[0].effectiveAt = "2026-12-06T21:00:00.000000000-05:00";
+  row.evidence[0].providerTimestamp = at;
+  const verified = resolveResearchSessionContext(issuer("Nasdaq", at, { instrument: row }));
+  assert.equal(verified.status, "open");
+  assert.equal(verified.venueId, "XNAS");
+  assert.deepEqual(verified.provenance.catalog, [row.evidence[0].sourceUrl]);
+});
+
+test("issuer provenance rejects look-ahead, malformed time, ambiguous CIK and contradictory exchange metadata", () => {
+  const at = "2026-12-07T02:00:00.000Z";
+  const link = "https://www.sec.gov/edgar/browse/?CIK=";
+  for (const [reason, patch] of [
+    ["issuer-unavailable", { issuerRetrievedAt: "2026-12-06T21:00:00.000000001-05:00" }],
+    ["issuer-unavailable", { issuerRetrievedAt: "2026-02-29T20:00:00.000Z" }],
+    ["issuer-unavailable", { issuerRetrievedAt: "2026-12-06T20:00:00" }],
+    ["issuer-unavailable", { issuerRetrievedAt: "2026-12-06" }],
+    ["issuer-unavailable", { issuerSourceUrl: "https://www.sec.gov:444/edgar/browse/?CIK=1045810" }],
+    ["issuer-unavailable", { issuerSourceUrl: "https://username@www.sec.gov/edgar/browse/?CIK=1045810" }],
+    ["issuer-unavailable", { issuerSourceUrl: "https://www.sec.gov/another-path?CIK=1045810" }],
+    ["issuer-identity-mismatch", { issuerSourceUrl: link + "1045810&CIK=9999" }],
+    ["issuer-identity-mismatch", { issuerSourceUrl: link + "1045810&cik=1045810" }],
+    ["issuer-identity-mismatch", { issuerSourceUrl: link + "104581e1" }],
+    ["issuer-identity-mismatch", { issuerSourceUrl: link + "%2B1045810" }],
+    ["issuer-identity-mismatch", { issuerSourceUrl: link + "1045810.0" }],
+    ["issuer-identity-mismatch", { issuerSourceUrl: link + "%201045810" }],
+    ["issuer-identity-mismatch", { issuerSourceUrl: link + "0000000", issuerCik: "0000000000" }],
+    ["issuer-identity-mismatch", { issuerSourceUrl: link + "1045810", issuerCik: 1045810 }],
+    ["issuer-venue-unverified", { issuerExchanges: ["NYSE Arca"] }],
+    ["issuer-venue-unverified", { issuerExchanges: { exchange: "Nasdaq" } }],
+    ["issuer-venue-unverified", { issuerExchanges: Array(1) }],
+  ]) {
+    const result = resolveResearchSessionContext(issuer("Nasdaq", at, patch));
+    assert.equal(result.status, "unknown", JSON.stringify(patch));
+    assert.equal(result.reason, reason, JSON.stringify(patch));
+    assert.equal(result.venueId, null, JSON.stringify(patch));
+  }
+  const precise = resolveResearchSessionContext(issuer("Nasdaq", at, {
+    issuerRetrievedAt: "2026-12-06T21:00:00.000000000-05:00", issuerSourceUrl: link + "0001045810",
+  }));
+  assert.equal(precise.venueId, "XNAS");
+  assert.equal(precise.status, "open");
+  assert.equal(selectResearchSessionEvaluationTime("2026-02-29T20:00:00Z", "2026-12-06"), null);
 });

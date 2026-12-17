@@ -10,7 +10,7 @@ function catalogRow({ symbol = "METAUSDT", baseCoin = "META", isin = "US30303M10
   const category = "USDT-FUTURES";
   const descriptorType = instrumentType === "etf" ? "us_etf_perpetual" : "us_stock_perpetual";
   const identity = { providerId: "bitget", venueId: "bitget", venueProductId: category, nativeInstrumentId: symbol };
-  const evidence = [{ kind: "catalog", sourceUrl: `https://api.bitget.com/api/v3/market/instruments?category=${category}&symbol=${symbol}`, observedAt: "2026-12-07T01:59:00.000Z", providerTimestamp: "2026-12-07T01:58:00.000Z", effectiveAt: "2026-12-08T00:00:00.000Z", publisher: "Bitget", recordId: `${category}:${symbol}` }];
+  const evidence = [{ kind: "catalog", sourceUrl: `https://api.bitget.com/api/v3/market/instruments?category=${category}&symbol=${symbol}`, observedAt: "2026-12-07T01:59:00.000Z", providerTimestamp: "2026-12-07T01:58:00.000Z", effectiveAt: "2026-12-06T00:00:00.000Z", publisher: "Bitget", recordId: `${category}:${symbol}` }];
   if (dailyTarget) evidence.push({ kind: "reference", sourceUrl: "https://graniteshares.com/etfs/nvd/", observedAt: "2026-12-07T01:59:00.000Z", providerTimestamp: null, effectiveAt: null, publisher: "GraniteShares", recordId: `issuer-etf-risk:${isin}` });
   return {
     status: "available",
@@ -160,4 +160,48 @@ test("read-only API and UI context do not call account or order paths", () => {
   const ui = readFileSync(new URL("../app/ui/discovered-perpetual-context.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(route, /createAdminClient|supabase|futures_paper|live-order|placeOrder/i);
   assert.doesNotMatch(ui, /createClient|supabase|placeOrder|simulationEligible|ordersEnabled/i);
+});
+
+test("Futures context cannot present a cash-session label before the product's catalog evidence takes effect", () => {
+  const catalog = catalogRow();
+  catalog.instruments[0].instrument.evidence[0].effectiveAt = "2026-12-08T00:00:00.000Z";
+  const result = resolveDiscoveredPerpetualContext({ catalog, symbol: "METAUSDT", issuer: issuer(), evaluatedAt: now });
+  assert.equal(result.underlyingSession.status, "unknown");
+  assert.equal(result.underlyingSession.venueId, null);
+  assert.equal(result.underlyingSession.reason, "catalog-not-current");
+  assert.equal(result.issuerLookupTicker, null);
+  assert.equal(result.identity.status, "unknown");
+  assert.equal(result.issuer, null);
+});
+
+test("Futures wrapper withholds unsupported catalog provenance and malformed SEC evidence before claiming identity", () => {
+  for (const mutate of [
+    evidence => { evidence.recordId = "USDT-FUTURES:AMDUSDT"; },
+    evidence => { evidence.publisher = "Other"; },
+  ]) {
+    const catalog = catalogRow();
+    mutate(catalog.instruments[0].instrument.evidence[0]);
+    const result = resolveDiscoveredPerpetualContext({ catalog, symbol: "METAUSDT", issuer: issuer(), evaluatedAt: now });
+    assert.equal(result.issuerLookupTicker, null);
+    assert.equal(result.identity.status, "unknown");
+    assert.equal(result.underlyingSession.status, "unknown");
+  }
+  for (const patch of [
+    { retrievedAt: "2026-12-07T02:00:00.000000001Z" },
+    { retrievedAt: "2026-02-29T00:00:00.000Z" },
+    { sourceUrl: "https://www.sec.gov/edgar/browse/?CIK=1326801&CIK=2" },
+    { sourceUrl: "https://www.sec.gov/edgar/browse/?CIK=1326801e0" },
+    { sourceUrl: "https://www.sec.gov:444/edgar/browse/?CIK=1326801" },
+    { exchanges: { exchange: "Nasdaq" } },
+  ]) {
+    const result = resolveDiscoveredPerpetualContext({ catalog: catalogRow(), symbol: "METAUSDT", issuer: issuer(patch), evaluatedAt: now });
+    assert.equal(result.identity.status, "unknown", JSON.stringify(patch));
+    assert.equal(result.issuer, null, JSON.stringify(patch));
+    assert.equal(result.underlyingSession.status, "unknown", JSON.stringify(patch));
+  }
+  const unresolved = catalogRow();
+  unresolved.instruments[0].instrument.riskFlags.push("session_unverified");
+  const result = resolveDiscoveredPerpetualContext({ catalog: unresolved, symbol: "METAUSDT", issuer: issuer(), evaluatedAt: now });
+  assert.equal(result.underlyingSession.status, "unknown");
+  assert.equal(result.underlyingSession.reason, "hours-unverified");
 });
