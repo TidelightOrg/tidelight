@@ -58,6 +58,9 @@
 .tool details { margin: 10px 0 26px; }
 .tool summary { width: fit-content; padding: 12px 0; min-height: 44px; font: 550 14px/1.45 var(--font); cursor: pointer; }
 .tool details p { max-width: 72ch; }
+.working { display: grid; gap: 12px; margin: 4px 0 16px; }
+.working dt { color: var(--muted); font: 500 13px/1.45 var(--font); }
+.working dd { margin: 3px 0 0; color: var(--text); font: 500 14px/1.5 var(--mono); overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .workbench { grid-template-columns: minmax(0, 1fr); }
   .inputs { gap: 12px; }

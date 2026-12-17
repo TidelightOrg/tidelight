@@ -2,20 +2,23 @@
 
 import { useState } from "react";
 import { useLanguage } from "@/app/ui/language-provider";
-import { calculateTokenPriceGap, isTokenPriceAmount, type TokenPriceInputs } from "@/lib/token-price-gap";
+import { tokenPriceGapReadout, isTokenPriceAmount, type TokenPriceInputs } from "@/lib/token-price-gap";
 import styles from "./token-premium.module.css";
 
 const initial: TokenPriceInputs = {
   tokenPrice: "", sharePrice: "", sharesPerToken: "", tokenCurrency: "USD", shareCurrency: "USD",
 };
 const currencies = ["USD", "USDT", "USDC", "EUR", "GBP", "HKD", "JPY", "NGN"];
-const number = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 12 });
-const percent = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function grouped(decimal: string) {
+  const [whole, fraction] = decimal.split(".");
+  return whole.replace(/\B(?=(\d{3})+$)/g, ",") + (fraction ? "." + fraction : "");
+}
 
 export default function TokenPremium() {
   const zh = useLanguage().language === "zh-CN";
   const [values, setValues] = useState(initial);
-  const gap = calculateTokenPriceGap(values);
+  const gap = tokenPriceGapReadout(values);
   const mismatch = values.shareCurrency !== values.tokenCurrency;
   const fields = [
     { id: "tokenPrice", label: zh ? "代币价格" : "Token price", currency: "tokenCurrency" },
@@ -24,7 +27,6 @@ export default function TokenPremium() {
   ] as const;
   const invalid = fields.filter(({ id }) => values[id] !== "" && !isTokenPriceAmount(values[id]));
   const direction = gap.status === "calculated" ? gap.direction : null;
-  const percentage = gap.status === "calculated" ? Math.abs(gap.differenceBps) / 100 : 0;
   const result = direction === "premium" ? (zh ? "溢价" : "Premium")
     : direction === "discount" ? (zh ? "折价" : "Discount")
     : direction === "parity" ? (zh ? "平价" : "At parity")
@@ -64,19 +66,18 @@ export default function TokenPremium() {
           {gap.status === "calculated" ? <>
             <strong>
               <span className="sr-only">{result} </span>
-              {percentage > 0 && percentage < .01 ? "<0.01"
-                : direction === "discount" && percentage > 99.99 ? ">99.99" : percent.format(percentage)}%
+              {grouped(gap.percentage)}%
             </strong>
             <p>{direction === "parity" ? (zh ? "代币和对应股票的价格相同。" : "The two prices match after adjusting for the share ratio.")
-              : <>{number.format(Math.abs(gap.differencePerToken))} {gap.currency} {direction === "premium"
+              : <>{grouped(gap.absoluteDifference)} {gap.currency} {direction === "premium"
                 ? (zh ? "高于每枚代币对应的股票价值" : "above the share value per token")
                 : (zh ? "低于每枚代币对应的股票价值" : "below the share value per token")}</>}</p>
             <dl>
               {([["tokenPrice", zh ? "代币价格" : "Token price"], ["referencePerToken", zh ? "对应股票价值" : "Share value per token"]] as const).map(([key, label]) =>
                 <div key={key}>
                   <dt>{label}</dt>
-                  <dd>{number.format(gap[key])} {gap.currency}</dd>
-                  <dd aria-hidden="true" className={styles.bar}><i style={{width: (gap[key] / Math.max(gap.referencePerToken, gap.tokenPrice)) * 100 + "%"}} /></dd>
+                  <dd>{grouped(gap[key])} {gap.currency}</dd>
+                  <dd aria-hidden="true" className={styles.bar}><i style={{width: (Number(gap[key]) / Math.max(Number(gap.referencePerToken), Number(gap.tokenPrice))) * 100 + "%"}} /></dd>
                 </div>
               )}
             </dl>
@@ -89,6 +90,16 @@ export default function TokenPremium() {
       </div>
     </div>
     <details><summary>{zh ? "计算方式" : "How it’s calculated"}</summary>
+      {gap.status === "calculated" && <dl className={styles.working}>
+        <div>
+          <dt>{zh ? "对应股票价值" : "Share value per token"}</dt>
+          <dd>{grouped(gap.sharePrice)} × {grouped(gap.sharesPerToken)} = {grouped(gap.referencePerToken)} {gap.currency}</dd>
+        </div>
+        <div>
+          <dt>{zh ? "每枚代币的价差" : "Difference per token"}</dt>
+          <dd>{grouped(gap.tokenPrice)} − {grouped(gap.referencePerToken)} = {direction === "discount" ? "−" : ""}{grouped(gap.absoluteDifference)} {gap.currency}</dd>
+        </div>
+      </dl>}
       <p>{zh ? "每股价格乘以每枚代币对应的股数，得到参考价值。将代币价格与参考价值的差额除以参考价值，即为溢价或折价比例。不计费用，也不代表所有权或赎回权。" : "Multiply the share price by the shares per token. The gap is the token price minus that value, divided by that value. This excludes fees and doesn’t establish ownership or redemption rights."}</p>
     </details>
   </section>;
