@@ -86,7 +86,7 @@ export const gatherMacroEvidence = async () => { globalThis.flowTest.macroCalls+
 export const agentKeyIssuerResearch = async () => globalThis.flowTest.agentKeyFixture ?? ({ state: "unsupported", sources: [], context: "", tools: [] });
 export const getSecCompanyResearch = async (ticker) => ({
   ticker,
-  cik: "0000000001",
+  cik: globalThis.flowTest.fixtureCik ?? "0000000001",
   sourceUrl: "https://www.sec.gov/edgar/browse/?CIK=1",
   financials: { quarterly: [{
     period: "Q3 2026",

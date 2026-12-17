@@ -1,4 +1,5 @@
-import { renderEarningsRelease, type EarningsRelease } from "./research-earnings-release.ts";
+import { renderEarningsRelease, renderForwardRevenueOutlook } from "./research-earnings-release.ts";
+import type { IssuerEarningsEvidence } from "./research-answer-sec.ts";
 type ResearchFact = {
   id: string;
   label: string;
@@ -51,11 +52,62 @@ function directCustomerConcentration(source: OfficialExcerpt | null | undefined,
   return { count, total, values, url: source.url };
 }
 
-export function filingAnswer(question: string, facts: readonly ResearchFact[], asOf = Date.now(), sources: readonly OfficialExcerpt[] = [], earnings?: { release: EarningsRelease | null; latestNoticeAt: string | null }): { text: string; sourceUrls: string[] } | null {
+type FilingAnswer = { text: string; sourceUrls: string[]; status?: "answered" };
+export type FilingIssuer = { cik: string; ticker: string; companyName?: string };
+
+const guidanceWords = "(?:outlook|guidance|forecast)";
+const futureQuarter = "(?:(?:for|in) (?:the )?(?:next|following|upcoming) (?:fiscal )?quarter)";
+const earningsRelease = "(?:(?:after|from|in|on) (?:its |the |their )?(?:latest|most recent) (?:earnings(?: (?:release|report|call))?|quarterly results))";
+const qualifier = "(?: " + futureQuarter + ")?(?: " + earningsRelease + ")?";
+const publisher = "(the company|management|they|it|[a-z][a-z0-9.-]{1,19}(?: [a-z][a-z0-9.-]{1,19}){0,3})";
+const owner = "(?:(the company's|company's|management's|its|their|[a-z][a-z0-9.-]{1,19}(?: [a-z][a-z0-9.-]{1,19}){0,3}'s) )?";
+const exactGuidanceQuestion = new RegExp("^(?:(?:what (?:is|was) |what's |any )?(?:the )?" + owner + "(?:latest )?(?:company(?:-wide)? |total )?(?:revenue )?" + guidanceWords + qualifier
+  + "|what (?:revenue )?" + guidanceWords + " did " + publisher + " (?:give|provide|share|report|publish|announce)" + qualifier
+  + "|what did " + publisher + " (?:expect|forecast|guide to) " + futureQuarter + "(?: " + earningsRelease + ")?)$", "i");
+
+function asksForOutlook(question: string) {
+  return (/\b(?:guidance|outlook|forecast)\b/i.test(question)
+    || /\bwhat did\b.*\b(?:expect|guide to)\b.*\b(?:next|following|upcoming) (?:fiscal )?quarter\b/i.test(question))
+    && !/\b(?:what (?:changed|drove|explains?)|why (?:did|does)|which risks?|risks? (?:could|would|might))\b/i.test(question);
+}
+
+function issuerLabel(value: string) {
+  return value.toLowerCase().replace(/'s$/, "").replace(/[.,]$/, "").replace(/\s+(?:inc|corp(?:oration)?|company|limited|ltd|plc|sa)\.?$/i, "").trim();
+}
+
+function asksForSupportedOutlook(question: string, issuer: FilingIssuer | null | undefined) {
+  const normalized = question.trim().replace(/[’‘]/g, "'").replace(/\?$/, "").replace(/\s+/g, " ");
+  const match = exactGuidanceQuestion.exec(normalized);
+  if (!match) return false;
+  const source = match[1] ?? match[2] ?? match[3];
+  if (!source || /^(?:management(?:'s)?|(?:(?:the )?company)(?:'s)?|they|their|it|its)$/i.test(source)) return true;
+  const name = issuerLabel(source);
+  return !!issuer && [issuer.ticker, ...(issuer.companyName ? [issuer.companyName] : [])].some(label => issuerLabel(label) === name);
+}
+
+function validUtcInstant(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)) return false;
+  const instant = Date.parse(value);
+  return Number.isFinite(instant) && new Date(instant).toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
+export function filingAnswerLimitation(question: string): string | undefined {
+  if (!asksForOutlook(question)) return undefined;
+  return "I couldn’t verify management’s guidance for the period you asked about. You can inspect the sources I found or try again.";
+}
+
+export function filingAnswer(question: string, facts: readonly ResearchFact[], asOf = Date.now(), sources: readonly OfficialExcerpt[] = [], earnings?: Omit<IssuerEarningsEvidence, "sources">, issuer?: FilingIssuer | null): FilingAnswer | null {
   const identity = /\b(?:name|identify|who|identities)\b/i.test(question) && /\b(?:those|these|direct|major|largest) customers?\b/i.test(question);
-  if (!Number.isFinite(asOf) || identity && /\b(?:20\d{2}|Q[1-4]|annual|last year|prior year|historical)\b/i.test(question) || !identity && (!/\b(?:latest|last|recent|most recent)\b/i.test(question) ||
-      !/\b(?:earnings|quarterly results)\b/i.test(question) ||
-      /\b(?:20\d{2}|Q[1-4]|annual|fiscal year|10-K|year[- ]over[- ]year|stock price|share price|price reaction|market reaction|EPS|guidance only)\b/i.test(question))) return null;
+  const wantsOutlook = asksForOutlook(question);
+  if (!Number.isFinite(asOf)) return null;
+  if (wantsOutlook) {
+    if (!asksForSupportedOutlook(question, issuer)) return null;
+  } else if (identity) {
+    if (/\b(?:20\d{2}|Q[1-4]|annual|last year|prior year|historical)\b/i.test(question)) return null;
+  } else if (!/\b(?:latest|last|recent|most recent)\b/i.test(question)
+      || !/\b(?:earnings|quarterly results)\b/i.test(question)
+      || /\b(?:20\d{2}|Q[1-4]|annual|fiscal year|10-K|year[- ]over[- ]year|stock price|share price|price reaction|market reaction|EPS|guidance only)\b/i.test(question)) return null;
+
   const revenue = facts.filter(fact =>
     /^(?:10-Q|10-K)$/.test(fact.form) && fact.id === `${fact.form}:${fact.periodEnd}:revenue`
     && fact.unit === "USD" && Number.isFinite(fact.value) && fact.value > 0
@@ -64,8 +116,20 @@ export function filingAnswer(question: string, facts: readonly ResearchFact[], a
   ).sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || b.filedAt.localeCompare(a.filedAt));
   const latest = revenue[0];
   const release = earnings?.release;
-  const noticeTime = Date.parse(earnings?.latestNoticeAt ?? "");
+  const noticeAt = earnings?.latestNoticeAt ?? "";
+  const noticeTime = Date.parse(noticeAt);
   const dossier = Date.parse(release?.publishedAt ?? "");
+  if (wantsOutlook) {
+    const issuerCik = issuer?.cik;
+    const citation = release && sources.find(source => source.url === release.url && source.publishedAt === release.publishedAt);
+    const archive = release?.url.match(/^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/(\d{1,10})\/\d{18}\/[A-Za-z0-9][A-Za-z0-9._-]{0,115}\.html?$/);
+    if (!release || !citation || !issuerCik || !/^\d{10}$/.test(issuerCik) || Number(issuerCik) === 0 || !archive || Number(archive[1]) !== Number(issuerCik)
+        || release.url.includes("..") || !validUtcInstant(release.publishedAt) || !validUtcInstant(noticeAt) || !Number.isFinite(utcDate(release.periodEnd))
+        || dossier !== noticeTime || dossier > asOf || dossier < utcDate(release.periodEnd)
+        || asOf - utcDate(release.periodEnd) > 145 * day || (latest && latest.periodEnd > release.periodEnd)
+        || utcDate(earnings?.latestPublishedReportEnd ?? "") > utcDate(release.periodEnd)) return null;
+    return renderForwardRevenueOutlook(release);
+  }
   if (release && Number.isFinite(dossier) && dossier <= asOf && dossier >= utcDate(release.periodEnd) &&
       (!latest || latest.periodEnd <= release.periodEnd)) {
     const answer = renderEarningsRelease(release, identity, /\brisks?\b/i.test(question), new Set(sources.map(source => source.url)));

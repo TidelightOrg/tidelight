@@ -60,6 +60,7 @@ test("the model-off answer uses earnings-day release, distinct comparisons and s
     const bundle=await getIssuerEarningsEvidence(cik,asOf,question);
     assert.ok(bundle.release);
     assert.equal(bundle.release.periodEnd,"2026-10-25");
+    assert.equal(bundle.latestPublishedReportEnd,"2026-07-26");
     const answer=filingAnswer(question,[prior],Date.parse(asOf),bundle.sources,bundle);
     assert.match(answer.text,/\$115\.8B/);
     assert.match(answer.text,/20%.*previous quarter/);
@@ -120,4 +121,68 @@ test("prose comparisons keep decimals and avoid claiming risks whose evidence wa
   const rendered = renderEarningsRelease(withheld,false,true,new Set([result.url]));
   assert.match(rendered.text,/does not establish which risks/);
   assert.doesNotMatch(rendered.text,/40%/);
+});
+
+test("Item 2.02 amendments fence older guidance from the exact EDGAR acceptance instant", async () => {
+  const previous = globalThis.fetch;
+  const acceptance = "2026-11-18T21:20:51.000Z";
+  const amendmentId = "0001045810-26-000089";
+  const amendedArchive = "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000089/";
+  const original = filings[1];
+  const amendment = ["8-K/A", original[1], "2026-11-18", acceptance, amendmentId, "amended.htm", "2.02;9.01"];
+  const revisedIndex = '<h1>Form 8-K/A - Current report amendment</h1><p>SEC Accession No. ' + amendmentId +
+    '</p><p>Item 2.02: Results of Operations and Financial Condition</p><p>Example (Filer) CIK: <a>0001045810</a></p>' +
+    '<table>' + row(2, "revised-release.htm", "EX-99.1") + '</table>';
+  const ask = "What was management’s outlook for next quarter?";
+  const answer = (at, bundle) => filingAnswer(ask, [prior], at, bundle.sources, bundle,
+    { cik, ticker: "NVDA", companyName: "NVIDIA Corporation" });
+  let rows = [original, amendment];
+  let hasRevisedRelease = false;
+  const visited = [];
+  try {
+    globalThis.fetch = async raw => {
+      const url = String(raw);
+      visited.push(url);
+      if (url.includes("/submissions/")) return Response.json(snapshot(rows));
+      if (url === amendedArchive + amendmentId + "-index.htm") return new Response(revisedIndex);
+      if (url === amendedArchive + "revised-release.htm") return hasRevisedRelease ?
+        new Response(release.replace("$130.0 billion", "$125.0 billion")) : new Response("", { status: 404 });
+      if (url === official + original[4] + "-index.htm") return new Response(indexHTML);
+      if (url === official + "release.htm") return new Response(release);
+      return new Response("", { status: 404 });
+    };
+    const cut = Date.parse(acceptance);
+    const before = await getIssuerEarningsEvidence(cik, cut - 1, ask);
+    assert.match(answer(cut - 1, before).text, /\$130B/);
+    assert.equal(visited.some(url => url.startsWith(amendedArchive)), false);
+    for (const at of [cut, cut + 1]) {
+      visited.length = 0;
+      const pending = await getIssuerEarningsEvidence(cik, at, ask);
+      assert.equal(pending.latestNoticeAt, acceptance);
+      assert.equal(pending.release, null);
+      assert.equal(answer(at, pending), null);
+      assert.equal(visited.some(url => url.startsWith(official)), false);
+    }
+    rows.reverse();
+    hasRevisedRelease = true;
+    const revised = await getIssuerEarningsEvidence(cik, cut, ask);
+    assert.match(answer(cut, revised).text, /\$125B/);
+    assert.deepEqual(answer(cut, revised).sourceUrls, [amendedArchive + "revised-release.htm"]);
+    assert.equal(revised.sources[0].publishedAt, acceptance);
+    assert.match(revised.sources[0].title, /^SEC 8-K\/A/);
+    rows = [original, [...amendment.slice(0, -1), "7.01,9.01"]];
+    visited.length = 0;
+    assert.match(answer(cut, await getIssuerEarningsEvidence(cik, cut, ask)).text, /\$130B/);
+    assert.equal(visited.some(url => url.startsWith(amendedArchive)), false);
+    rows = [original, [amendment[0], original[1], original[2], asOf, ...amendment.slice(4)]];
+    assert.equal(selectEarningsNotice(cik, snapshot(rows), Date.parse(asOf)).accession, amendmentId);
+    rows = [original, amendment, [...amendment.slice(0, 4), "0001045810-26-000090", ...amendment.slice(5)]];
+    visited.length = 0;
+    const conflicting = await getIssuerEarningsEvidence(cik, cut, ask);
+    assert.equal(conflicting.latestNoticeAt, acceptance);
+    assert.equal(answer(cut, conflicting), null);
+    assert.ok(visited.every(url => url.includes("/submissions/")));
+    rows = [original, [amendment[0], amendment[1], "2026-11-31", "2026-11-31T21:20:51Z", ...amendment.slice(4)]];
+    assert.equal(selectEarningsNotice(cik, snapshot(rows), Date.parse("2026-12-05")).accession, original[4]);
+  } finally { globalThis.fetch = previous; }
 });

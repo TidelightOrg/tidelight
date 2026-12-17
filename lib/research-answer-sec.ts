@@ -12,7 +12,7 @@ function validDate(value: unknown): value is string {
 
 export function selectResearchFiling(cik: string, input: unknown, asOf: number, question: string): Filing | null {
   if (!/^\d{10}$/.test(cik) || Number(cik) === 0 || !Number.isFinite(asOf) ||
-      !/\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|filings?|10-[QK]|guidance|outlook)\b/i.test(question) ||
+      !/\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|filings?|10-[QK]|guidance|outlook|forecast)\b/i.test(question) ||
       /\b(?:Q[1-4]|FY|annual only|as of|last year|prior year|historical|20\d{2})\b/i.test(question)) return null;
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const { filings, cik: returnedCik } = input as { filings?: { recent?: unknown }; cik?: unknown };
@@ -92,7 +92,7 @@ async function boundedText(url: string, signal: AbortSignal, byteLimit: number, 
 }
 
 export async function getResearchFilingEvidence(cik: string, asOf: string | number, question: string): Promise<FlowEvidence | null> {
-  if (!/^\d{10}$/.test(cik) || Number(cik) === 0 || !/\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|filings?|10-[QK]|guidance|outlook)\b/i.test(question)) return null;
+  if (!/^\d{10}$/.test(cik) || Number(cik) === 0 || !/\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|filings?|10-[QK]|guidance|outlook|forecast)\b/i.test(question)) return null;
   const signal = AbortSignal.timeout(7_000);
   try {
     const index = await boundedText(`https://data.sec.gov/submissions/CIK${cik}.json`, signal, 1_200_000, "application/json");
@@ -103,11 +103,11 @@ export async function getResearchFilingEvidence(cik: string, asOf: string | numb
   } catch { return null; }
 }
 
-type EarningsNotice = { cik: string; accession: string; archive: string; indexUrl: string; publishedAt: string };
+type EarningsNotice = { form: "8-K" | "8-K/A"; cik: string; accession: string; archive: string; indexUrl: string; publishedAt: string; conflicting?: true };
 type EarningsExhibits = { press: string; comment?: string; supplement?: string };
-export type IssuerEarningsEvidence = { sources: FlowEvidence[]; release: EarningsRelease | null; latestNoticeAt: string | null };
+export type IssuerEarningsEvidence = { sources: FlowEvidence[]; release: EarningsRelease | null; latestNoticeAt: string | null; latestPublishedReportEnd?: string };
 
-const earningsQuestion = /\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|guidance|outlook)\b/i;
+const earningsQuestion = /\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|guidance|outlook|forecast)\b/i;
 const historicalQuestion = /\b(?:Q[1-4]|FY|annual only|as of|last year|prior year|historical|20\d{2}|10-[QK])\b/i;
 const exactTradeDate = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const exhibitFile = /^[A-Za-z0-9][A-Za-z0-9._-]{0,115}\.html?$/i;
@@ -122,16 +122,22 @@ export function selectEarningsNotice(cik: string, input: unknown, asOf: number):
   if (!Array.isArray(form) || !Array.isArray(reportDate) || !Array.isArray(acceptanceDateTime) || !Array.isArray(accessionNumber) || !Array.isArray(items)) return null;
   const candidates: EarningsNotice[] = [];
   for (let i = 0; i < Math.min(form.length, 150); i++) {
-    const date = reportDate[i], publishedAt = acceptanceDateTime[i], accession = accessionNumber[i], item = items[i];
-    if (form[i] !== "8-K" || typeof item !== "string" || !item.split(/[;,]/).some(atom => atom.trim() === "2.02") ||
+    const kind = form[i], date = reportDate[i], publishedAt = acceptanceDateTime[i], accession = accessionNumber[i], item = items[i];
+    if ((kind !== "8-K" && kind !== "8-K/A") || typeof item !== "string" || !item.split(/[;,]/).some(atom => atom.trim() === "2.02") ||
         !validDate(date) || typeof publishedAt !== "string" || !exactTradeDate.test(publishedAt) ||
         typeof accession !== "string" || !/^\d{10}-\d{2}-\d{6}$/.test(accession)) continue;
     const accepted = Date.parse(publishedAt);
-    if (!Number.isFinite(accepted) || accepted > asOf || accepted < Date.parse(date) || asOf - accepted > 140 * day) continue;
+    if (!Number.isFinite(accepted) || new Date(accepted).toISOString().slice(0, 19) !== publishedAt.slice(0, 19) ||
+        accepted > asOf || accepted < Date.parse(date) || asOf - accepted > 140 * day) continue;
     const archive = "https://www.sec.gov/Archives/edgar/data/" + Number(cik) + "/" + accession.replaceAll("-", "") + "/";
-    candidates.push({ cik, accession, archive, indexUrl: archive + accession + "-index.htm", publishedAt });
+    candidates.push({ form: kind, cik, accession, archive, indexUrl: archive + accession + "-index.htm", publishedAt });
   }
-  return candidates.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))[0] ?? null;
+  candidates.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || Number(b.form === "8-K/A") - Number(a.form === "8-K/A"));
+  const latest = candidates[0];
+  if (!latest) return null;
+  const conflicting = candidates.some(row => row.form === latest.form && row.accession !== latest.accession &&
+    Date.parse(row.publishedAt) === Date.parse(latest.publishedAt));
+  return conflicting ? { ...latest, conflicting: true } : latest;
 }
 
 export function selectEarningsExhibits(html: string, notice: EarningsNotice): EarningsExhibits | null {
@@ -171,7 +177,7 @@ export async function getIssuerEarningsEvidence(cik: string, asOf: string | numb
   const none = { sources: [], release: null, latestNoticeAt: null };
   const timestamp = typeof asOf === "number" ? asOf : Date.parse(asOf);
   if (!/^\d{10}$/.test(cik) || Number(cik) === 0 || !Number.isFinite(timestamp) ||
-      !/\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|filings?|10-[QK]|guidance|outlook)\b/i.test(question)) return none;
+      !/\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|filings?|10-[QK]|guidance|outlook|forecast)\b/i.test(question)) return none;
 
   const signal = AbortSignal.timeout(6_500);
   try {
@@ -183,6 +189,7 @@ export async function getIssuerEarningsEvidence(cik: string, asOf: string | numb
     const fetchRelease = async (): Promise<IssuerEarningsEvidence> => {
       if (!notice) return none;
       const pending = { ...none, latestNoticeAt: notice.publishedAt };
+      if (notice.conflicting) return pending;
       try {
         const index = await boundedText(notice.indexUrl, signal, 130_000, "text/html");
         const urls = index ? selectEarningsExhibits(index, notice) : null;
@@ -200,7 +207,7 @@ export async function getIssuerEarningsEvidence(cik: string, asOf: string | numb
         const outlookAt = pressText.search(/\b(?:Business Outlook|Outlook)\b(?=.{0,130}\b(?:next|first|second|third|fourth)[- ]quarter\b)/i);
         const pressExcerpt = pressText.slice(0, 1_270) + (outlookAt >= 0 ? " […] " + pressText.slice(outlookAt, outlookAt + 560) : "");
         const sources: FlowEvidence[] = [{
-          title: "SEC 8-K earnings release for the quarter ended " + release.periodEnd, url: urls.press, publisher: "SEC EDGAR",
+          title: "SEC " + notice.form + " earnings release for the quarter ended " + release.periodEnd, url: urls.press, publisher: "SEC EDGAR",
           publishedAt: notice.publishedAt, via: "Official source", snippet: pressExcerpt,
         }];
         if (comment && urls.comment && (release.financing || release.segment?.url === urls.comment)) {
@@ -209,16 +216,16 @@ export async function getIssuerEarningsEvidence(cik: string, asOf: string | numb
           const financing = text.search(/\bcommitments (?:take effect only if|are contingent upon)\b/i);
           const first = text.slice(Math.max(0, driver - 30), Math.max(0, driver - 30) + 625);
           const risk = financing >= 0 ? text.slice(financing, financing + 380) : "";
-          sources.push({ title: "SEC 8-K earnings commentary for the quarter ended " + release.periodEnd, url: urls.comment, publisher: "SEC EDGAR", publishedAt: notice.publishedAt, via: "Official source", snippet: first + (risk ? " […] " + risk : "") });
+          sources.push({ title: "SEC " + notice.form + " earnings commentary for the quarter ended " + release.periodEnd, url: urls.comment, publisher: "SEC EDGAR", publishedAt: notice.publishedAt, via: "Official source", snippet: first + (risk ? " […] " + risk : "") });
         }
         if (supplement && urls.supplement && release.concentration) sources.push({
-          title: "SEC 8-K customer concentration for the quarter ended " + release.periodEnd, url: urls.supplement, publisher: "SEC EDGAR",
+          title: "SEC " + notice.form + " customer concentration for the quarter ended " + release.periodEnd, url: urls.supplement, publisher: "SEC EDGAR",
           publishedAt: notice.publishedAt, via: "Official source", snippet: summarizeFilingExcerpt(supplement) || "Direct customer shares of reported revenue: " + release.concentration.values.map(value => value + "%").join(", ") + ".",
         });
         return { sources, release, latestNoticeAt: notice.publishedAt };
       } catch { return pending; }
     };
     const [legacy, earnings] = await Promise.all([filing ? fetchFilingEvidence(filing, signal).catch(() => null) : Promise.resolve(null), fetchRelease()]);
-    return { ...earnings, sources: [...earnings.sources, ...(legacy ? [legacy] : [])] };
+    return { ...earnings, sources: [...earnings.sources, ...(legacy ? [legacy] : [])], ...(filing ? { latestPublishedReportEnd: filing.reportDate } : {}) };
   } catch { return none; }
 }

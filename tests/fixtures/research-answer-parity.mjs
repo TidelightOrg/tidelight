@@ -19,3 +19,30 @@ researchAnswerParity.expected = [
   },
   { status: "unavailable", sections: [], limitation: "I couldn’t verify enough to answer your question. You can see what I found or try again." },
 ];
+
+export const researchOutlookParity = {
+  ...researchAnswerParity,
+  previousQuestion: researchAnswerParity.questions[0],
+  followUp: "What was management’s outlook for next quarter?",
+};
+const { url, publishedAt } = researchOutlookParity;
+researchOutlookParity.evidence = {
+  latestNoticeAt: publishedAt,
+  sources: [{ title: "SEC earnings exhibit", url, publisher: "SEC EDGAR", via: "Official source", publishedAt, snippet: "Synthetic quarterly guidance example." }],
+  release: {
+    periodEnd: "2026-10-25", fiscal: { quarter: 3, year: 2027 }, publishedAt, url, revenue: { value: 115.8e9 },
+    outlook: { estimate: 130e9, band: 3, extraWeek: true, excludesChinaCompute: true, period: { quarter: 4, year: 2027 } },
+  },
+};
+researchOutlookParity.expected = {
+  status: "answered",
+  sections: [{
+    ticker: "NVDA",
+    text: "Management expected Q4 FY2027 revenue of $130B (±3%), including an extra week. The outlook assumes no Data Center compute sales from China. This was guidance, not reported revenue, from the earnings release published November 17, 2026.",
+    sourceUrls: [url],
+  }],
+};
+researchOutlookParity.unavailable = {
+  status: "unavailable", sections: [],
+  limitation: "I couldn’t verify management’s guidance for the period you asked about. You can inspect the sources I found or try again.",
+};
