@@ -20,6 +20,19 @@ Install reproducibly by pinning `0.1.3` in application manifests and lockfiles. 
 
 Version `0.1.3` includes AgentKey research in the [TypeScript SDK](../../sdk/typescript/README.md), [Python SDK](../../sdk/python/README.md), and [CLI](../../packages/cli/README.md). Use a project key with `research:run` for the [hosted AgentKey REST endpoint](https://dev.tidelight.app/#agentkey) and its clients. The MCP stdio proxy discovers tools from the hosted MCP server at runtime.
 
+## Try a multi-venue lookup without a key
+
+From the [canonical repository](https://github.com/TidelightOrg/tidelight) root, use Node 22.18+:
+
+```sh
+npm ci --ignore-scripts
+node scripts/demo-instrument-mcp.mjs
+```
+
+The [example](../../scripts/demo-instrument-mcp.mjs) pairs an in-memory MCP client and server. After installing dependencies, it runs offline. It uses the **0.1.4 source** [instrument index](../../sdk/typescript/README.md#multi-venue-identity-014-source-not-in-013), not the 0.1.3 registry build. These are local fixture tools, not hosted MCP capabilities.
+
+Three synthetic listings share `XYZ/USD`. Exact lookup finds North’s spot product with a source and observation time. The provider time stays `null`. Only the two spot listings have an explicit mapping to `example:issuer-42`; South’s swap does not. Asking for North’s swap returns `null` instead of substituting South’s. No quotes, eligibility decisions or orders are involved.
+
 ## MCP container
 
 The deployable stdio MCP bridge is also distributed as a multi-architecture OCI image from GHCR. The image is built from the same canonical MCP source as the npm package and runs as the unprivileged `node` user. Its build includes provenance and an SBOM; the API key is supplied at container runtime.

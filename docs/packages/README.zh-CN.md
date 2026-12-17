@@ -20,6 +20,19 @@ English version: [README.md](README.md)
 
 `0.1.3` 版本的 [TypeScript SDK](../../sdk/typescript/README.zh-CN.md)、[Python SDK](../../sdk/python/README.zh-CN.md) 和 [CLI](../../packages/cli/README.zh-CN.md) 均支持 AgentKey 研究。调用[托管 AgentKey REST 端点](https://dev.tidelight.app/#agentkey)或使用客户端时，请使用具有 `research:run` 权限的项目密钥。MCP stdio 代理会在运行时从托管服务器发现工具。
 
+## 无需密钥，体验多交易场所查询
+
+在[主仓库](https://github.com/TidelightOrg/tidelight)根目录中使用 Node 22.18 或更高版本：
+
+```sh
+npm ci --ignore-scripts
+node scripts/demo-instrument-mcp.mjs
+```
+
+[示例](../../scripts/demo-instrument-mcp.mjs)在内存中连接 MCP 客户端和服务端，安装依赖后可离线运行。它使用 **0.1.4 源码**中的[工具索引](../../sdk/typescript/README.zh-CN.md)，不依赖注册表中的 0.1.3 版本。示例工具仅用于本地模拟，并非托管 MCP 功能。
+
+三个模拟产品的原生代码都是 `XYZ/USD`。精确查询会返回 North 的现货产品、来源和观察时间；提供方时间仍为 `null`。只有两种现货产品明确映射到 `example:issuer-42`，South 的 SWAP 产品不在其中。查询 North 不存在的 SWAP 产品时会返回 `null`，不会拿 South 的产品替代。示例不包含报价、资格判断或订单。
+
 ## MCP 容器
 
 可部署的 stdio MCP bridge 也以多架构 OCI 镜像发布在 GHCR。该镜像与 npm 软件包使用相同的规范 MCP 源码，并以非特权 `node` 用户运行。构建包含来源证明和 SBOM；API 密钥在容器运行时提供。
