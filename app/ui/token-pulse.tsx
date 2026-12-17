@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { useLanguage } from "./language-provider";
 import ResearchReplayShare from "@/app/ui/research-replay-share";
 import "./token-pulse.css";
 
@@ -11,6 +13,7 @@ type Result = {
   analysis: { overview: string; mood: string; mood_explanation: string; notable_developments: Array<{ headline: string; what_it_means: string; source_urls: string[] }>; risks: string[]; watch_next: string[]; confidence: number; limitations: string; unavailable?: boolean; sourceOnly?: boolean };
 };
 export default function TokenPulse() {
+  const zh = useLanguage().language === "zh-CN";
   const [token, setToken] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
@@ -46,6 +49,7 @@ export default function TokenPulse() {
     <div className="tp-heading"><div><span className="tp-kicker"><i /> TIDELIGHT / TOKEN PULSE</span><h2 id="token-pulse-title">A quick read on any token.</h2><p>Type a name or ticker. Tidelight gathers recent headlines and public community posts, then tells you what’s worth checking next.</p></div><span className="tp-live-badge">NEWS + COMMUNITY</span></div>
     <form className="tp-form" onSubmit={research}><label className="sr-only" htmlFor="tp-token">Token name or symbol</label><span className="tp-search-mark">⌕</span><input id="tp-token" maxLength={80} value={token} onChange={(event) => setToken(event.target.value)} placeholder="Try rNVDA, NVIDIA, rTSLA…" autoComplete="off"/><button type="submit" disabled={busy}>{busy ? <><i className="tp-spinner"/> Gathering sources</> : "Build token pulse"}</button></form>
     <p className="tp-helper">A snapshot of public information. Community posts can be wrong or coordinated; this is a research aid, not a trade signal.</p>
+    <Link className="tp-price-link" href="/markets/compare">{zh ? "比较代币与股票价格" : "Compare a token with its share price"} <span aria-hidden="true">→</span></Link>
     {error ? <p className="tp-error" role="alert">{error}</p> : null}
     {result ? <div className="tp-result" aria-live="polite">
       <div className="tp-result-top"><div><span className="tp-kicker">LATEST PUBLIC READ · {new Date(result.collectedAt).toLocaleString()}</span><h3>{result.token}</h3></div><span className={"tp-mood tp-" + (result.analysis.unavailable || result.analysis.sourceOnly ? "unclear" : result.analysis.mood)}>{result.analysis.sourceOnly ? "source-only" : result.analysis.unavailable ? "analysis unavailable" : result.analysis.mood}</span></div>
