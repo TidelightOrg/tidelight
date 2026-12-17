@@ -1,10 +1,9 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import styles from "./report.module.css";
+import { filing, release } from "./sources";
 
 const title = "NVIDIA Q3 FY2027: what could change the outlook?";
-const filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000101/nvda-20261025.htm";
-const release = "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-third-quarter-fiscal-2027/";
 const description = "What drove NVIDIA’s quarter and what to check next, based on its SEC filing and earnings release.";
 
 export const metadata: Metadata = {
@@ -20,7 +19,7 @@ function Source({ href, children }: { href: string; children: string }) {
 
 export default function NvidiaQuarterlyReport() {
   return (
-    <main className={styles.report} lang="en">
+    <main className={styles.report} lang="en" data-public-research="">
       <article className={styles.measure}>
         <nav aria-label="Report navigation"><Link href="/">← Tidelight</Link></nav>
         <header className={styles.head}>

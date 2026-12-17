@@ -53,7 +53,8 @@
   border-top: 1px solid var(--line);
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6vw;
+  gap: 12px 6vw;
+  align-items: start;
   padding-block: clamp(24px, 3vw, 46px);
 }
 .example h2 {
@@ -72,9 +73,20 @@
   text-underline-offset: 5px;
 }
 .example a:hover, .links a:hover { color: var(--mint); }
-.example h2 + a { color: var(--mint); margin-top: 12px; font-size: 17px; }
+.example > a { color: var(--mint); justify-self: start; font-size: 17px; }
+.example strong { color: var(--text); font-weight: 600; }
+.example summary {
+  width: fit-content;
+  min-height: 44px;
+  line-height: 44px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.example summary:hover { color: var(--mint); }
+.example summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .links { display: flex; flex-wrap: wrap; gap: 0 24px; }
-.example .links { margin-top: 12px; }
 .lead > .links { border-top: 1px solid var(--line); padding-top: 10px; }
 @media (max-width: 760px) {
   .example { grid-template-columns: 1fr; gap: 12px; }
@@ -190,7 +202,9 @@
   .print svg { width: 650px; }
   .example { display: flex; flex-direction: column; gap: 14px; padding-block: 24px; }
   .example h2 { font-size: clamp(28px, 7.8vw, 38px); text-wrap: pretty; }
-  .example h2 + a { margin-top: 8px; }
+  .example > a { align-self: start; }
+  .example details { align-self: stretch; margin-top: -10px; }
+  .example summary { width: 100%; }
   .example .links { display: grid; gap: 0; }
   .example .links a {
     justify-content: space-between;
@@ -200,4 +214,8 @@
   }
   .marketList a { font-size: 14px; }
   .marketList small { font-size: 12px; }
+}
+
+@media (min-width: 801px) and (max-width: 1280px) {
+  .lead, .workflows, .markets, .resources { width: calc(100% - 128px); }
 }

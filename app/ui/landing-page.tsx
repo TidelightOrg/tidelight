@@ -17,7 +17,7 @@ const resources = [
 ];
 
 export default function LandingPage() {
-  return <main className="landing-page">
+  return <main className="landing-page" data-public-research="">
     <LandingNavigation />
     <LandingLead />
     <LandingWorkflows />
