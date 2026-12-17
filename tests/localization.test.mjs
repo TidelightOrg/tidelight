@@ -29,6 +29,8 @@ test("Simplified Chinese preserves the Tidelight product name and covers package
   assert.equal(translations["The answer remains unknown from the supplied passages; this does not establish either side."], "根据所提供的段落，答案仍然未知；这并不证明任何一方。");
   assert.equal(translations["No claim could be matched to captured text for this question. The answer remains unknown."], "没有找到与捕获文本匹配且能回答此问题的主张。答案仍然未知。");
   for (const key of [
+    "Dashboard", "Market research and trading workspace", "API, MCP, keys, and developer tools",
+    "Official SDKs and integration guides", "Landing page", "Platform home",
     "OFFICIAL DEVELOPER PACKAGES", "Available packages", "OFFICIAL PACKAGE / TYPESCRIPT · JAVASCRIPT",
     "Research job lifecycle", "Supported operations", "Bounded behavior, protected credentials.",
     "Open full research with source discovery", "OFFICIAL SOURCE STARTERS", "BLS · Consumer Price Index",
