@@ -12,6 +12,7 @@ type SpotListing = Readonly<{
   status?: string;
   isReality?: string;
   isRwa?: string;
+  instrumentType?: string;
 }>;
 
 function plainObject(value: unknown): Record<string, unknown> | null {
@@ -50,6 +51,12 @@ function providerString(value: unknown): string | null {
   return typeof value === "string" && value !== "" && value.length <= 96 && value.trim() === value ? value : null;
 }
 
+export function isBitgetRealityEquitySpot(instrument: { category: unknown; quoteCoin: unknown; isReality?: unknown; instrumentType?: unknown }): boolean {
+  const rawType = providerString(instrument.instrumentType)?.toLowerCase();
+  return instrument.category === "SPOT" && instrument.quoteCoin === "USDT"
+    && providerString(instrument.isReality)?.toLowerCase() === "yes" && (rawType === "stock" || rawType === "etf");
+}
+
 function listingRow(value: unknown): SpotListing | null {
   const row = plainObject(value);
   if (!row || row.category !== "SPOT") return null;
@@ -60,12 +67,15 @@ function listingRow(value: unknown): SpotListing | null {
   const status = providerString(row.status);
   const isRwa = providerString(row.isRwa);
   const isReality = providerString(row.isReality);
+  const rawType = providerString(row.instrumentType)?.toLowerCase();
+  const instrumentType = rawType === "stock" || rawType === "etf" || rawType === "crypto" ? rawType : null;
   if ((row.status != null && row.status !== "" && !status) || (row.isReality != null && row.isReality !== "" && !isReality) || (row.isRwa != null && row.isRwa !== "" && !isRwa)) return null;
   return Object.freeze({
     category: "SPOT", symbol, baseCoin, quoteCoin,
     ...(status ? { status } : {}),
     ...(isReality ? { isReality } : {}),
     ...(isRwa ? { isRwa } : {}),
+    ...(instrumentType ? { instrumentType } : {}),
   });
 }
 

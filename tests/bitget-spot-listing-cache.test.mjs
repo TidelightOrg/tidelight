@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createBitgetSpotListingCache, readBitgetSpotListingJson,
+  createBitgetSpotListingCache, isBitgetRealityEquitySpot, readBitgetSpotListingJson,
 } from "../lib/bitget-spot-listing-cache.ts";
 import {
   getBitgetInstrumentCatalog, resetBitgetInstrumentCatalogCache,
 } from "../lib/bitget-instrument-catalog.ts";
-import { getBitgetMarketUniverse } from "../lib/bitget-market.ts";
+import { getBitgetAsset, getBitgetMarketUniverse } from "../lib/bitget-market.ts";
 
 const initialTime = Date.parse("2026-12-17T00:00:00Z");
 const halfHour = 30 * 60 * 1000;
@@ -36,7 +36,7 @@ test("a >2 MiB raw response is uncached, one concurrent fetch projects only mark
   assert.equal(count, 1);
   assert.deepEqual(first, [{
     category: "SPOT", symbol: "RNVDAUSDT", baseCoin: "rNVDA", quoteCoin: "USDT",
-    isReality: "yes", isRwa: "yes", status: "online",
+    isReality: "yes", isRwa: "yes", status: "online", instrumentType: "stock",
   }]);
   now += halfHour - 1;
   assert.equal(await load(), first);
@@ -89,33 +89,72 @@ test("bounded decoder cancels a stream that exceeds its actual byte budget even 
   assert.equal(cancelled, true);
 });
 
-test("the catalog keeps audited raw stock fields while universe quotes and single-source freshness stay separate", async (t) => {
+test("Reality eligibility requires the flag and source stock or ETF taxonomy, not a ticker spelling", () => {
+  assert.equal(isBitgetRealityEquitySpot(instrument), true);
+  assert.equal(isBitgetRealityEquitySpot({ ...instrument, instrumentType: "ETF" }), true);
+  for (const overrides of [
+    { instrumentType: "crypto" }, { instrumentType: " ETF " }, { instrumentType: undefined }, { instrumentType: ["stock"] },
+    { category: "USDT-FUTURES" }, { quoteCoin: "USDC" }, { isReality: "no" }, { isReality: ["yes"] },
+  ]) assert.equal(isBitgetRealityEquitySpot({ ...instrument, ...overrides }), false);
+});
+
+test("the Reality summary, instrument detail and compact projection share a typed stock/ETF boundary", async (t) => {
+  const stocks = [{ ...instrument, auditedProviderField: "readable" },
+    { ...instrument, symbol: "RETFUSDT", baseCoin: "rETF", instrumentType: "etf", status: "offline" },
+    { ...instrument, symbol: "RGOLFUSDT", baseCoin: "rGOLF", isRwa: "no", instrumentType: "crypto" },
+    { ...instrument, symbol: "RUNKNOWNUSDT", baseCoin: "rUNKNOWN", isRwa: "yes", instrumentType: undefined }];
+  const goldMetaRequests = [];
+  let stateRequests = 0;
+  let state = [{ market: "US", daylightType: "standard", stateList: [{ state: "regular", timeZone: "ET", startTime: "09:30", endTime: "16:00" }] }];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const u = new URL(url), now = Date.now();
     if (u.pathname.endsWith("/market/instruments")) {
       if (u.searchParams.get("category") === "SPOT") {
+        if (u.searchParams.has("symbol")) return Response.json(envelope(stocks.filter(row => row.symbol === u.searchParams.get("symbol")), now));
         assert.equal(init.cache, "no-store");
         assert.equal(init.next, undefined);
-        return Response.json(envelope([{ ...instrument, auditedProviderField: "readable" }], now));
+        return Response.json(envelope(stocks, now));
       }
       assert.deepEqual(init.next, { revalidate: 1800 });
       return Response.json(envelope([], now));
     }
     if (u.pathname.endsWith("/reality/market/stock-info")) {
+      if (u.searchParams.get("symbol") === "RGOLFUSDT") goldMetaRequests.push(u.href);
       return Response.json(envelope([{ symbol: "RNVDAUSDT", code: "NVDA" }], now));
     }
     if (u.pathname.endsWith("/market/tickers")) {
       assert.deepEqual(init.next, { revalidate: 12 });
-      return Response.json(envelope([{ symbol: "RNVDAUSDT", lastPrice: "128.42", ts: String(now - 1000) }], now));
+      return Response.json(envelope(stocks.filter(row => !u.searchParams.has("symbol") || row.symbol === u.searchParams.get("symbol"))
+        .map(row => ({ symbol: row.symbol, lastPrice: "128.42", ts: String(now - 1000) })), now));
     }
-    return Response.json(envelope({ market: "US", stateList: [] }, now));
+    stateRequests++;
+    return Response.json(envelope(state, now));
   });
   resetBitgetInstrumentCatalogCache();
   const [catalog, universe] = await Promise.all([getBitgetInstrumentCatalog(), getBitgetMarketUniverse()]);
   const asset = universe.assets[0];
-  assert.equal(catalog.instruments[0].sourceRecord.rawProviderRecord.auditedProviderField, "readable");
+  assert.equal(catalog.instruments.find(row => row.instrument.nativeInstrumentId === "RNVDAUSDT").sourceRecord.rawProviderRecord.auditedProviderField, "readable");
   assert.deepEqual([asset.symbol, asset.kind, asset.lastPrice], ["RNVDAUSDT", "rtoken", 128.42]);
   assert.ok(asset.providerTimestamp < asset.receivedAt);
-  assert.equal(universe.coverage.listedRTokens, 1);
+  assert.equal(universe.coverage.rTokens, 1);
+  assert.equal(universe.coverage.listedRTokens, 2);
+  assert.equal(universe.coverage.unavailableRTokens, 1);
+  assert.equal(universe.coverage.total, 3);
+  const gold = universe.assets.find(row => row.symbol === "RGOLFUSDT");
+  const beforeGold = stateRequests;
+  const goldDetail = await getBitgetAsset("RGOLFUSDT");
+  assert.equal(stateRequests, beforeGold);
+  assert.deepEqual([gold.kind, gold.isReality, goldDetail.kind, goldDetail.isReality], ["crypto", false, "crypto", false]);
+  assert.equal(goldMetaRequests.length, 0);
+  assert.equal(asset.marketSessionStatus, "available");
+  assert.equal((await getBitgetAsset("RNVDAUSDT")).marketSessionStatus, "available");
+  state = { market: "US", daylightType: "standard", stateList: [{ state: "market", timeZone: "New_York", startTime: "09:30", endTime: "16:00" }] };
+  assert.equal((await getBitgetAsset("RNVDAUSDT")).marketSessionStatus, "unavailable");
+  assert.equal((await getBitgetMarketUniverse()).marketSessionStatus, "unavailable");
+  assert.equal(gold.marketSession, null);
+  assert.equal(gold.marketSessionStatus, "unavailable");
+  assert.equal(universe.assets.find(row => row.symbol === "RUNKNOWNUSDT").kind, "rwa");
+  assert.equal(catalog.coverage.realityTokens, universe.coverage.listedRTokens);
+  assert.ok(!catalog.instruments.some(row => row.instrument.nativeInstrumentId === "RGOLFUSDT" && row.instrument.instrumentType === "reality_token"));
   resetBitgetInstrumentCatalogCache();
 });
