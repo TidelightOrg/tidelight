@@ -169,7 +169,7 @@ test("Nasdaq local-time conversion works across DST in an extended-date fixture"
   assert.equal(autumn.session?.id, "us-trading");
 });
 
-test("NYSE Arca models its overnight, early, core, late, and daily closed windows separately", () => {
+test("NYSE Arca distinguishes regular windows, the scheduled pause, and weekend closure", () => {
   const overnight = evaluateVenueMarketSession("ARCX", at("2026-12-07T02:00:00.000Z"));
   const early = evaluateVenueMarketSession("ARCX", at("2026-12-07T09:00:00.000Z"));
   const core = evaluateVenueMarketSession("ARCX", at("2026-12-07T14:30:00.000Z"));
@@ -180,7 +180,8 @@ test("NYSE Arca models its overnight, early, core, late, and daily closed window
   assert.equal(early.session?.id, "early");
   assert.equal(core.session?.id, "core");
   assert.equal(late.session?.id, "late");
-  assert.equal(closedGap.status, "closed");
+  assert.equal(closedGap.status, "maintenance");
+  assert.equal(closedGap.session?.id, "daily-trading-pause");
   assert.equal(fridayNight.status, "closed");
 });
 
@@ -237,7 +238,7 @@ test("NYSE Arca applies only verified 2026 early-close session boundaries", () =
   assert.equal(nasdaqChristmasEve.reason, "hours-unverified");
 });
 
-test("Nasdaq GTS has its own overnight and evening transitions, with a daily closed gap", () => {
+test("Nasdaq GTS preserves its distinct sessions and scheduled pause", () => {
   const saturday = evaluateVenueMarketSession("XNAS", at("2026-12-13T01:00:00.000Z"));
   const sundayBefore = evaluateVenueMarketSession("XNAS", at("2026-12-07T01:59:00.000Z"));
   const sundayOpen = evaluateVenueMarketSession("XNAS", at("2026-12-07T02:00:00.000Z"));
@@ -253,7 +254,8 @@ test("Nasdaq GTS has its own overnight and evening transitions, with a daily clo
   assert.equal(globalMorning.session?.startsOn, "2026-12-06");
   assert.equal(regular.session?.kind, "regular");
   assert.equal(globalEvening.session?.kind, "extended");
-  assert.equal(closedGap.status, "closed");
+  assert.equal(closedGap.status, "maintenance");
+  assert.equal(closedGap.session?.id, "daily-trading-pause");
   assert.equal(night.session?.kind, "overnight");
 });
 
@@ -303,4 +305,31 @@ test("the engine can report a maintenance interval when a calendar provides one"
   assert.equal(result.session?.kind, "maintenance");
   const overnightRestart = evaluateVenueMarketSession("ARCX", at("2026-12-08T02:00:00.000Z"));
   assert.equal(overnightRestart.session?.kind, "overnight");
+});
+
+test("the normal exchange pause begins at 20:00 ET, ends at 21:00, and follows DST", () => {
+  for (const venue of ["ARCX", "XNAS"]) {
+    for (const [before, atStart, atLast, atEnd] of [
+      ["2026-12-15T00:59:59Z", "2026-12-15T01:00:00Z", "2026-12-15T01:59:59Z", "2026-12-15T02:00:00Z"],
+      ["2027-06-14T23:59:59Z", "2027-06-15T00:00:00Z", "2027-06-15T00:59:59Z", "2027-06-15T01:00:00Z"],
+    ]) {
+      assert.equal(evaluateVenueMarketSession(venue, at(before)).status, "open");
+      for (const clock of [atStart, atLast]) {
+        const result = evaluateVenueMarketSession(venue, at(clock));
+        assert.equal(result.status, "maintenance");
+        assert.equal(result.session?.kind, "maintenance");
+        assert.equal(result.session?.id, "daily-trading-pause");
+      }
+      assert.equal(evaluateVenueMarketSession(venue, at(atEnd)).session?.kind, "overnight");
+    }
+  }
+});
+
+test("does not extrapolate a normal weekday pause to a holiday, early close, or Friday shutdown", () => {
+  for (const venue of ["ARCX", "XNAS"]) {
+    assert.equal(evaluateVenueMarketSession(venue, at("2026-12-12T01:30:00Z")).status, "closed");
+    for (const clock of ["2026-12-25T01:30:00Z", "2027-01-01T01:30:00Z", "2027-01-19T01:30:00Z"]) {
+      assert.notEqual(evaluateVenueMarketSession(venue, at(clock)).status, "maintenance");
+    }
+  }
 });

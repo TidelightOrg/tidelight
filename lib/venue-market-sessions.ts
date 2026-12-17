@@ -8,6 +8,7 @@ type WeeklySession = {
   start: string;
   end: string;
   startDays: readonly number[];
+  ordinaryTransitionOnly?: boolean;
 };
 
 type Holiday = { name: string };
@@ -123,6 +124,11 @@ export function labelVenueSessionSources(sourceUrls: readonly string[]) {
   });
 }
 
+const US_EXPANDED_TRADING_PAUSE: WeeklySession = {
+  id: "daily-trading-pause", label: "Scheduled trading pause", kind: "maintenance",
+  start: "20:00", end: "21:00", startDays: [1, 2, 3, 4], ordinaryTransitionOnly: true,
+};
+
 export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCalendar[] = [
   {
     calendarId: "nyse-arca-equities-us-verified-2026-2027",
@@ -138,6 +144,7 @@ export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCale
       { id: "early", label: "Early trading", kind: "extended", start: "04:00", end: "09:30", startDays: [1, 2, 3, 4, 5] },
       { id: "core", label: "Core trading", kind: "regular", start: "09:30", end: "16:00", startDays: [1, 2, 3, 4, 5] },
       { id: "late", label: "Late trading", kind: "extended", start: "16:00", end: "20:00", startDays: [1, 2, 3, 4, 5] },
+      US_EXPANDED_TRADING_PAUSE,
     ],
     holidays: NYSE_ARCA_POSTLAUNCH_HOLIDAYS,
     earlyCloses: NYSE_ARCA_POSTLAUNCH_EARLY_CLOSES,
@@ -157,6 +164,7 @@ export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCale
       { id: "global-overnight", label: "Global trading session", kind: "overnight", start: "21:00", end: "09:30", startDays: [0, 1, 2, 3, 4] },
       { id: "us-trading", label: "U.S. trading session", kind: "regular", start: "09:30", end: "16:00", startDays: [1, 2, 3, 4, 5] },
       { id: "global-evening", label: "Global trading session", kind: "extended", start: "16:00", end: "20:00", startDays: [1, 2, 3, 4, 5] },
+      US_EXPANDED_TRADING_PAUSE,
     ],
     holidays: NASDAQ_POSTLAUNCH_HOLIDAYS,
     earlyCloses: NASDAQ_POSTLAUNCH_EARLY_CLOSES,
@@ -277,7 +285,10 @@ export function evaluateCalendarSession(calendar: VenueMarketSessionCalendar, at
 
     const startHoliday = calendar.holidays[range.startsOn];
     const endHoliday = session.kind === "overnight" ? calendar.holidays[range.endsOn] : undefined;
-    const nextDayHoliday = calendar.holidays[addCalendarDays(range.startsOn, 1)];
+    const upcomingDate = addCalendarDays(range.startsOn, 1);
+    const nextDayHoliday = calendar.holidays[upcomingDate];
+    const earlyClose = calendar.earlyCloses[range.startsOn];
+    if (session.ordinaryTransitionOnly && (startHoliday || nextDayHoliday || earlyClose || !withinEffectiveDates(calendar, upcomingDate))) continue;
     let specialStatus: VenueSessionStatus | null = null;
 
     if (nextDayHoliday && calendar.unknownSessionBeforeHolidayKinds?.includes(session.kind)) {
@@ -286,7 +297,6 @@ export function evaluateCalendarSession(calendar: VenueMarketSessionCalendar, at
     if (endHoliday) specialStatus = calendar.overnightEndingOnHoliday;
     else if (startHoliday) specialStatus = statusForHoliday(calendar, session.kind);
 
-    const earlyClose = calendar.earlyCloses[range.startsOn];
     if (specialStatus === "closed") continue;
     if (specialStatus === "unknown") return { ...base, reason: "hours-unverified" };
     if (earlyClose?.unknownRemainderFrom && local.minute >= minuteOfDay(earlyClose.unknownRemainderFrom) && session.kind !== "regular") {
