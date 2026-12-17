@@ -23,6 +23,8 @@ type BitgetMarketNotice = {
   kind: ScopeSpec["kind"];
   title: string;
   mentionedContracts: string[];
+  providerType: string;
+  providerSubtype: string;
   source: { url: string; endpoint: string; documentation: string; bodySha256: string; providerResponseAt: string; observedAt: string };
   publishedAt: string | null;
   reportedTimeMs: number;
@@ -36,6 +38,7 @@ type NoticeScan = {
   scope: BitgetMarketNoticeScope;
   status: "available" | "partial" | "no_matching_notices" | "unavailable";
   coverage: "bounded_query_only";
+  window: { from: string; through: string } | null;
   reason: "invalid_window" | "provider_unavailable" | "rate_limited" | "invalid_response" | "page_limit_reached" | "cursor_loop_or_missing" | null;
   checkedPages: number;
   omitted: { invalid: number; outOfScope: number; conflicting: number };
@@ -109,6 +112,7 @@ function candidate(value: unknown, spec: ScopeSpec, startMs: number, endMs: numb
     || (noticeClock.basis === "provider_reported_release" && (noticeClock.ms > context.requestTime || noticeClock.ms > context.observedAt))) return { outcome: "invalid" } as const;
   const notice: BitgetMarketNotice = {
     provider: "Bitget", noticeId: value.annId, kind: spec.kind, title: value.annTitle.trim(),
+    providerType: value.annType, providerSubtype: value.annSubType,
     mentionedContracts: [...new Set(value.annTitle.match(/\b[A-Z0-9]{1,26}USDT\b/g) ?? [])],
     source: {
       url, endpoint, documentation: officialDocs, bodySha256: context.bodySha256,
@@ -124,7 +128,8 @@ function candidate(value: unknown, spec: ScopeSpec, startMs: number, endMs: numb
 
 function sameNotice(left: BitgetMarketNotice, right: BitgetMarketNotice) {
   return left.noticeId === right.noticeId && left.title === right.title
-    && left.kind === right.kind && left.reportedTimeMs === right.reportedTimeMs && left.timeBasis === right.timeBasis;
+    && left.kind === right.kind && left.providerType === right.providerType && left.providerSubtype === right.providerSubtype
+    && left.reportedTimeMs === right.reportedTimeMs && left.timeBasis === right.timeBasis;
 }
 
 export async function scanBitgetMarketNotices({
@@ -138,12 +143,13 @@ export async function scanBitgetMarketNotices({
 }): Promise<NoticeScan> {
   const observedAt = now();
   const scan: NoticeScan = {
-    scope, status: "unavailable", coverage: "bounded_query_only", reason: null,
+    scope, status: "unavailable", coverage: "bounded_query_only", window: null, reason: null,
     checkedPages: 0, omitted: { invalid: 0, outOfScope: 0, conflicting: 0 }, notices: [],
   };
   const spec: ScopeSpec | null = Object.hasOwn(scopes, scope) ? scopes[scope] : null;
   if (!spec || epoch(startMs) === null || epoch(endMs) === null || epoch(observedAt) === null
     || startMs >= endMs || endMs - startMs > 14 * dayMs || endMs > observedAt) return { ...scan, reason: "invalid_window" };
+  scan.window = { from: new Date(startMs).toISOString(), through: new Date(endMs).toISOString() };
   const found = new Map<string, BitgetMarketNotice>();
   const conflicts = new Set<string>();
   const malformedInScope = new Set<string>();
