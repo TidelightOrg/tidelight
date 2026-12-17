@@ -62,7 +62,9 @@ const earningsRelease = "(?:(?:after|from|in|on) (?:its |the |their )?(?:latest|
 const qualifier = "(?: " + futureQuarter + ")?(?: " + earningsRelease + ")?";
 const publisher = "(the company|management|they|it|[a-z][a-z0-9.-]{1,19}(?: [a-z][a-z0-9.-]{1,19}){0,3})";
 const owner = "(?:(the company's|company's|management's|its|their|[a-z][a-z0-9.-]{1,19}(?: [a-z][a-z0-9.-]{1,19}){0,3}'s) )?";
-const exactGuidanceQuestion = new RegExp("^(?:what about (?:the )?" + relativeQuarter + "'s revenue " + guidanceWords
+const explicitRevenueGuidance = "revenue " + guidanceWords;
+const exactGuidanceQuestion = new RegExp("^(?:what(?: (?:about|is)|'s) (?:the )?" + relativeQuarter + "'s " + explicitRevenueGuidance
+  + "|what about (?:the )?" + explicitRevenueGuidance + " for (?:the )?" + relativeQuarter
   + "|(?:what (?:is|was) |what's |any )?(?:the )?" + owner + "(?:latest )?(?:company(?:-wide)? |total )?(?:revenue )?" + guidanceWords + qualifier
   + "|what (?:revenue )?" + guidanceWords + " did " + publisher + " (?:give|provide|share|report|publish|announce)" + qualifier
   + "|what did " + publisher + " (?:expect|forecast|guide to) " + futureQuarter + "(?: " + earningsRelease + ")?)$", "i");

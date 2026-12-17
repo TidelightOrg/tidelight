@@ -33,16 +33,26 @@ test("follow-up gives verified guidance in plain English rather than a generic u
 
 test("ordinary next-quarter follow-ups need explicit revenue guidance and current issuer evidence", () => {
   for (const question of ["What about next quarter’s revenue guidance?", "What about next quarter's revenue guidance?",
-    "What about the next fiscal quarter’s revenue  outlook?"]) {
+    "What about the next fiscal quarter’s revenue  outlook?", "What about revenue guidance for next quarter?",
+    "What about the revenue outlook for the following fiscal quarter?", "What is next quarter’s revenue guidance?",
+    "What’s the upcoming quarter’s revenue forecast?"]) {
     assert.equal(isContextualManagementOutlook(question), true, question);
     assert.deepEqual(ask({ question }), ask(), question);
     assert.equal(ask({ question, sources: [] }), null);
     assert.equal(ask({ question, cik: "0000002488" }), null);
+    const sandboxUrl = official.replace("www.sec.gov", "sandbox.sec.gov");
+    assert.equal(ask({ question, sources: [{ ...sources[0], url: sandboxUrl }],
+      evidence: { ...dossier(), release: { ...dossier().release, url: sandboxUrl } } }), null);
     assert.equal(ask({ question, evidence: { ...dossier(), latestNoticeAt: "2026-11-18T21:20:51.000Z" }, at: at + 2 * 86_400_000 }), null);
   }
   for (const question of ["What about next quarter?", "What about next quarter’s EPS guidance?", "What about next quarter’s revenue?",
     "What about last quarter’s revenue guidance?", "What about next quarter’s Data Center revenue guidance?",
-    "What about next quarter’s revenue guidance for AMD?", "What about next quarter’s revenue guidance and gross margin?"]) {
+    "What about next quarter’s revenue guidance for AMD?", "What about next quarter’s revenue guidance and gross margin?",
+    "What about EPS guidance for next quarter?", "What is next quarter’s EPS guidance?",
+    "What about revenue guidance?", "What is next quarter’s guidance?", "What is next quarter’s revenue?",
+    "What about AMD’s revenue guidance for next quarter?", "What about revenue guidance for Q2 FY2027?",
+    "What about revenue guidance for next quarter as of November 10?", "What about revenue guidance in next quarter?",
+    "What is next quarter’s revenue guidance if a customer leaves?", "What is next quarter’s revenue guidance for a sandbox portfolio?"]) {
     assert.equal(isContextualManagementOutlook(question), false, question);
     assert.equal(ask({ question }), null, question);
   }

@@ -297,7 +297,8 @@ test("the API worker persists exact trusted scope, rejects legacy ambiguity, and
     catalog = scenario.firstMissing ? null : tokenGuidanceParity.catalog;
     const before = proofs;
     let previous = firstId;
-    for (const [i, question] of [followUp, "What was management’s revenue guidance for next quarter?", researchOutlookParity.revenueFollowUp].entries()) {
+    const questions = [followUp, "What was management’s revenue guidance for next quarter?", ...researchOutlookParity.revenueFollowUps];
+    for (const [i, question] of questions.entries()) {
       const reply = await follow(question, i, previous);
       const resolved = scenario.answer ?? (scenario.firstMissing && i > 0 ? tokenGuidanceParity.answer : null);
       if (resolved) {
@@ -307,9 +308,9 @@ test("the API worker persists exact trusted scope, rejects legacy ambiguity, and
       catalog = tokenGuidanceParity.catalog;
       previous = claimed.id;
     }
-    assert.equal(proofs - before, scenario.firstMissing || scenario.answer === tokenGuidanceParity.answer ? 3 : 0);
-    assert.deepEqual((await follow("What was NVDA’s outlook for next quarter?", 3, previous)).answer, expected);
-    assert.deepEqual((await follow(followUp, 4, claimed.id)).answer, expected);
+    assert.equal(proofs - before, scenario.firstMissing || scenario.answer === tokenGuidanceParity.answer ? questions.length : 0);
+    assert.deepEqual((await follow("What was NVDA’s outlook for next quarter?", questions.length, previous)).answer, expected);
+    assert.deepEqual((await follow(followUp, questions.length + 1, claimed.id)).answer, expected);
   }
 });
 
@@ -356,14 +357,21 @@ test("the model-off API evidence contains the exact forward range, assumption an
   assert.ok(related[0].snippet.startsWith(sentence));
   assert.ok(related[0].snippet.includes("includes an additional week"));
   assert.ok(related[0].snippet.length <= 400);
-  const follow = await runCompanySnapshot("NVDA", { question: researchOutlookParity.revenueFollowUp,
-    priorContext: { question: researchOutlookParity.previousQuestion, answer: [] } });
-  assert.deepEqual(follow.answer, result.answer);
-  assert.deepEqual(follow.evidence.items.filter(item => item.url === url), related);
+  for (const question of researchOutlookParity.revenueFollowUps) {
+    const follow = await runCompanySnapshot("NVDA", { question,
+      priorContext: { question: researchOutlookParity.previousQuestion, answer: [] } });
+    assert.deepEqual(follow.answer, result.answer, question);
+    assert.deepEqual(follow.evidence.items.filter(item => item.url === url), related, question);
+  }
   for (const unsupportedQuestion of ["What was management’s EPS guidance for next quarter?", "What was AMD’s outlook for next quarter?",
-    "What about next quarter?", "What about next quarter’s EPS guidance?"]) {
+    "What about next quarter?", "What about next quarter’s EPS guidance?", "What about EPS guidance for next quarter?",
+    "What is next quarter’s EPS guidance?", "What about AMD’s revenue guidance for next quarter?",
+    "What is next quarter’s revenue guidance for a sandbox portfolio?"]) {
     const unavailable = await runCompanySnapshot("NVDA", { question: unsupportedQuestion });
     assert.equal(unavailable.answer.status, "unavailable");
     assert.ok(unavailable.evidence.items.find(item => item.url === url).snippet.startsWith("Example reports"), unsupportedQuestion);
   }
+  const historical = await runCompanySnapshot("NVDA", { question: "What about revenue guidance for next quarter as of November 10?" });
+  assert.deepEqual(historical.answer, researchOutlookParity.unavailable);
+  assert.ok(historical.evidence.items.every(item => !item.snippet.includes(sentence)), "an unsupported date never promotes the latest outlook passage");
 });
