@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { calculateTokenPriceGap } from "../lib/token-price-gap.ts";
-import { measureVerifiedTokenPriceGap } from "../lib/verified-token-price-gap.ts";
+import { calculateTokenPriceGap, tokenPriceGapBand } from "../lib/token-price-gap.ts";
+import { evaluateTokenGapTransition, measureVerifiedTokenPriceGap } from "../lib/verified-token-price-gap.ts";
 import { buildMarketInstrumentId } from "../lib/market-instrument-schema.ts";
 import { compareExactMarketQuotes } from "../lib/exact-market-quote-comparison.ts";
 
@@ -163,5 +163,94 @@ test("the market editor starts blank, keeps currencies stable under localization
   assert.match(await read("markets/compare/page.tsx"), /<TokenPremium \/>/);
   for (const section of ["markets/page.tsx", "ui/token-pulse.tsx"]) {
     assert.match(await read(section), /href="\/markets\/compare"/);
+  }
+});
+
+function point(tokenPrice, offset = 0) {
+  const input = fixture();
+  input.evaluatedAtMs += offset;
+  input.token.quote.value = tokenPrice;
+  for (const quote of [input.token, input.reference]) {
+    quote.providerTimestampMs += offset;
+    quote.observedAtMs += offset;
+  }
+  return input;
+}
+
+test("thresholds use exact unrounded decimal gaps and require explicit positive whole basis points", () => {
+  const band = tokenPrice => tokenPriceGapBand({
+    tokenPrice, sharePrice: "200", sharesPerToken: ".5", tokenCurrency: "USD", shareCurrency: "USD",
+  }, 100);
+  assert.equal(band("101"), "premium");
+  assert.equal(band("100.999999999999999999"), "inside");
+  assert.equal(band("99"), "discount");
+  assert.equal(band("99.000000000000000001"), "inside");
+  assert.equal(band("-1"), null);
+  for (const thresholdBps of [NaN, Infinity, -1, 0, 0.1, 10_000, undefined, "100"]) {
+    assert.deepEqual(evaluateTokenGapTransition({ current: point(52), previous: null, thresholdBps }),
+      { status: "unavailable", reason: "invalid_threshold" });
+  }
+});
+
+test("an initial out-of-band sample and a repeated pair are not new crossings", () => {
+  const previous = point(51);
+  const start = evaluateTokenGapTransition({ current: previous, previous: null, thresholdBps: 200 });
+  assert.equal(start.event, "baseline");
+  assert.equal(start.latest.band, "premium");
+  assert.equal(start.latest.differenceBps, 200);
+  assert.equal(start.prior, null);
+  const current = point(51, 1000);
+  current.token.providerTimestampMs = previous.token.providerTimestampMs;
+  current.reference.providerTimestampMs = previous.reference.providerTimestampMs;
+  assert.equal(evaluateTokenGapTransition({ current, previous, thresholdBps: 200 }).event, "duplicate");
+});
+
+test("detects both sides of the threshold, returns, reversals and sustained observations", () => {
+  for (const [prior, latest, event, side] of [
+    [50, 51, "entered", "premium"], [50, 49, "entered", "discount"],
+    [49, 50, "returned", "inside"], [51, 50.99, "returned", "inside"],
+    [49, 51, "reversed", "premium"], [51, 49, "reversed", "discount"],
+    [50, 49.01, "unchanged", "inside"], [52, 51, "unchanged", "premium"], [49, 48, "unchanged", "discount"],
+  ]) {
+    const result = evaluateTokenGapTransition({ current: point(latest, 2000), previous: point(prior), thresholdBps: 200 });
+    assert.equal(result.status, "observed");
+    assert.equal(result.event, event);
+    assert.equal(result.latest.band, side);
+    assert.equal(result.latest.tokenTimeMs, now + 1000);
+    assert.equal(result.prior.referenceTimeMs, now - 1000);
+    assert.equal(result.ratioSource, "https://issuer.example/ratio");
+    assert.equal(result.tokenSourceId, "token-venue");
+    assert.equal(result.referenceSourceId, "reference-venue");
+  }
+  const current = point(51, 2000);
+  current.reference.providerTimestampMs = now - 1000;
+  assert.equal(evaluateTokenGapTransition({ current, previous: point(50), thresholdBps: 200 }).event, "entered");
+});
+
+test("does not compare different series, clock regressions, missing, revoked or expired evidence", () => {
+  for (const [reason, change] of [
+    ["missing_current", x => { x.current = null; }],
+    ["invalid_previous", x => { x.previous.evaluatedAtMs = now + 5000; }],
+    ["invalid_previous", x => { x.previous.ratio.observedAtMs = now + 1; }],
+    ["invalid_previous", x => { x.previous.token.distributionPermission = "denied"; }],
+    ["expired_previous", x => { x.current = point(52, 121_000); }],
+    ["expired_previous", x => { x.previous.reference.distributionEvidence.expiresAtMs = now + 1; }],
+    ["expired_previous", x => { x.previous.ratio.effectiveUntilMs = now + 1000; }],
+    ["quote_evidence_missing", x => { x.current.token.distributionPermission = "pending"; }],
+    ["quote_evidence_missing", x => { x.current.reference.providerTimestampMs = null; }],
+    ["ratio_unverified", x => { x.current.ratio = null; }],
+    ["series_changed", x => { x.current.ratio.sharesPerToken = "1"; }],
+    ["series_changed", x => { x.current.ratio.sourceUrl = "https://other.example/ratio"; }],
+    ["series_changed", x => { x.current.token.source.url = "https://other.example/quote"; }],
+    ["series_changed", x => { x.current.token.quote.basis = x.current.reference.quote.basis = "bid"; }],
+    ["series_changed", x => { x.current.reference.sessionEvidence.effectiveFromMs += 1000; }],
+    ["series_changed", x => { x.current.token.distributionEvidence.termsUrl = "https://new.example/terms"; }],
+    ["conflicting_observations", x => { x.current.token.providerTimestampMs = x.previous.token.providerTimestampMs; }],
+    ["conflicting_observations", x => { x.current.reference.providerTimestampMs = now - 1001; }],
+    ["conflicting_observations", x => { x.current.reference.observedAtMs = now - 100; x.current.reference.providerTimestampMs = now - 500; }],
+  ]) {
+    const input = { current: point(52, 2000), previous: point(50), thresholdBps: 200 };
+    change(input);
+    assert.deepEqual(evaluateTokenGapTransition(input), { status: "unavailable", reason }, String(change));
   }
 });

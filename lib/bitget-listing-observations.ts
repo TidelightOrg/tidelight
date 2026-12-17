@@ -1,4 +1,4 @@
-import type { BitgetInstrumentCatalog, BitgetCatalogFeedStatus } from "./bitget-instrument-catalog.ts";
+import type { BitgetInstrumentCatalog, BitgetCatalogFeedStatus, BitgetCatalogObservationIntegrity } from "./bitget-instrument-catalog.ts";
 import { applyMarketInstrumentSnapshot, type MarketInstrumentRegistryEntry } from "./market-instrument-registry.ts";
 import { isMarketInstrumentDescriptorV1, type MarketInstrumentDescriptorV1 } from "./market-instrument-schema.ts";
 
@@ -42,6 +42,7 @@ type Result = {
 };
 type ObservationCatalog = Pick<BitgetInstrumentCatalog, "sourceStatus"> & {
   instruments: ReadonlyArray<{ instrument: unknown }>;
+  integrity: BitgetCatalogObservationIntegrity;
 };
 
 function canonicalClock(value: unknown): number | null {
@@ -90,6 +91,11 @@ export function applyBitgetCatalogObservation(
     const sourceStatus = catalog.sourceStatus[category === "SPOT" ? "spot" : "usdtFutures"];
     result.sources[category] = sourceStatus;
     if (sourceStatus !== "available") continue;
+    const integrity = catalog.integrity?.[category];
+    if (integrity !== "clear") {
+      result.sources[category] = integrity === "identity_conflict" ? "identity_conflict" : "invalid_evidence";
+      continue;
+    }
     const rows: MarketInstrumentDescriptorV1[] = [];
     let clock: ReturnType<typeof exactProof> = null;
     let invalid = false;

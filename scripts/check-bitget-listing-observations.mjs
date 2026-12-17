@@ -1,7 +1,7 @@
-import { getBitgetInstrumentCatalog } from "../lib/bitget-instrument-catalog.ts";
+import { getBitgetCatalogObservation } from "../lib/bitget-instrument-catalog.ts";
 import { applyBitgetCatalogObservation } from "../lib/bitget-listing-observations.ts";
 
-const catalog = await getBitgetInstrumentCatalog({ forceRefresh: true });
+const catalog = await getBitgetCatalogObservation({ forceRefresh: true });
 const result = applyBitgetCatalogObservation(null, catalog, Date.now());
 const statusCounts = {};
 for (const event of result.events) {

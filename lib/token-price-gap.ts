@@ -33,7 +33,8 @@ export function isTokenPriceAmount(value: string) {
   return scaledAmount(value) !== null;
 }
 
-export function calculateTokenPriceGap(input: TokenPriceInputs): TokenPriceGap {
+function scaledGap(input: TokenPriceInputs): Extract<TokenPriceGap, { status: "unavailable" }>
+  | { status: "scaled"; token: bigint; reference: bigint; difference: bigint } {
   const token = scaledAmount(input.tokenPrice);
   const share = scaledAmount(input.sharePrice);
   const ratio = scaledAmount(input.sharesPerToken);
@@ -43,7 +44,22 @@ export function calculateTokenPriceGap(input: TokenPriceInputs): TokenPriceGap {
     return { status: "unavailable", reason: "currency_mismatch" };
   }
   const reference = share * ratio;
-  const difference = token * SCALE - reference;
+  return { status: "scaled", token, reference, difference: token * SCALE - reference };
+}
+
+export function tokenPriceGapBand(input: TokenPriceInputs, thresholdBps: number) {
+  if (!Number.isSafeInteger(thresholdBps) || thresholdBps < 1 || thresholdBps >= 10_000) return null;
+  const result = scaledGap(input);
+  if (result.status !== "scaled") return null;
+  const numerator = result.difference * BigInt(10_000);
+  const boundary = result.reference * BigInt(thresholdBps);
+  return numerator >= boundary ? "premium" : numerator <= -boundary ? "discount" : "inside";
+}
+
+export function calculateTokenPriceGap(input: TokenPriceInputs): TokenPriceGap {
+  const result = scaledGap(input);
+  if (result.status === "unavailable") return result;
+  const { token, reference, difference } = result;
   return {
     status: "calculated",
     direction: difference === BigInt(0) ? "parity" : difference > BigInt(0) ? "premium" : "discount",

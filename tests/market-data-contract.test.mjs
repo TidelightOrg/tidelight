@@ -12,7 +12,7 @@ globalThis.fetch = async (input) => {
   else if (url.pathname.endsWith("/market/candles")) data = [["1799990000000", "1", "2", "0.5", "1.5", "100", "150"]];
   else if (url.pathname.endsWith("/reality/market/stock-info")) data = [{ symbol: "RNVDAUSDT", code: "NVDA", name: "NVIDIA Corporation", tradingPeriod: ["regular"], weekendTradable: "NO" }];
   else data = { market: "US", daylightType: "dst", stateList: [{ state: "regular", timeZone: "America/New_York", startTime: "09:30", endTime: "16:00" }] };
-  return Response.json({ code: "00000", requestTime: 1_800_000_000_001, data });
+  return Response.json({ code: "00000", requestTime: url.pathname.endsWith("/market/instruments") ? Date.now() : 1_800_000_000_001, data });
 };
 const { getBitgetCandles, getBitgetMarketUniverse } = await import("../lib/bitget-market.ts?observation-contract-test");
 test.after(() => { globalThis.fetch = originalFetch; });

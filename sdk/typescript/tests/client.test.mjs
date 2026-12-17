@@ -189,3 +189,21 @@ test("free-form research uses the dedicated endpoint and sends owned context onl
   assert.deepEqual(calls[0].body, { ticker: "NVDA", question: "What changed?", context_job_id: jobId });
   assert.equal(calls[0].headers.get("Idempotency-Key"), "stable-key-1");
 });
+
+test("research questions use normalized Unicode scalar counts before transport", async () => {
+  const bodies = [];
+  const client = new TidelightClient({ apiKey: key, fetch: async (_url, init) => {
+    bodies.push(init.body);
+    return Response.json({ job_id: jobId, status: "queued" }, { status: 202 });
+  } });
+  for (const invalid of ["a      b", "📈".repeat(501), "e\u0301".repeat(250) + "x", "Risk\u0000?", "Risk\udfff?"]) {
+    await assert.rejects(client.submitResearchAnswer("NVDA", invalid, "request-utf8"), TypeError);
+  }
+  assert.equal(bodies.length, 0);
+  for (const question of ["📈".repeat(500), "e\u0301".repeat(250), "Ìròyìn wo?"]) {
+    await client.submitResearchAnswer("NVDA", "\ufeff  " + question + "\n ", "request-" + bodies.length, { contextJobId: jobId });
+    const body = bodies.at(-1);
+    assert.ok(Buffer.byteLength(body, "utf8") <= 6000);
+    assert.deepEqual(JSON.parse(body), { ticker: "NVDA", question, context_job_id: jobId });
+  }
+});

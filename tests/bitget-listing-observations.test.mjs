@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getBitgetCatalogObservation, getBitgetInstrumentCatalog, resetBitgetInstrumentCatalogCache } from "../lib/bitget-instrument-catalog.ts";
 import { applyBitgetCatalogObservation } from "../lib/bitget-listing-observations.ts";
 import { syntheticInstrument } from "./fixtures/market-instrument-registry.mjs";
 
@@ -13,7 +14,7 @@ const record = (symbol, category, rowStatus, localMinute, providerMinute = local
   }),
 });
 function catalog(records, spot = "available", usdtFutures = "available") {
-  return { observedAt: time(9), providerTimestamp: time(9), sourceStatus: { spot, usdtFutures, reality: "stale" }, instruments: records };
+  return { observedAt: time(9), providerTimestamp: time(9), sourceStatus: { spot, usdtFutures, reality: "stale" }, instruments: records, integrity: { SPOT: "clear", "USDT-FUTURES": "clear" } };
 }
 function apply(previous, records, minute, spot, futures) {
   return applyBitgetCatalogObservation(previous, catalog(records, spot, futures), Date.parse(time(minute)));
@@ -101,4 +102,53 @@ test("provider skew tolerance does not allow a future local observation", () => 
   const providerSkew = apply(null, [record("RNVDAUSDT", "SPOT", "online", 0, 1)], 0);
   assert.equal(providerSkew.sources.SPOT, "available");
   assert.equal(providerSkew.events.length, 1);
+});
+
+test("upstream hidden Bitget conflicts and category mismatch quarantine only the affected product clock", async () => {
+  resetBitgetInstrumentCatalogCache();
+  const raw = (category, symbol, status = "online") => ({
+    category, symbol, baseCoin: symbol.slice(0, -4), quoteCoin: "USDT",
+    instrumentType: "stock", symbolType: "stock", marketRegion: "US", isReality: "no", type: "perpetual", status,
+  });
+  let conflict = true, mixed = false, stamp = Date.parse(time(2));
+  const fetcher = async url => {
+    let rows;
+    if (url.includes("category=SPOT")) {
+      rows = [raw("SPOT", "AAAUSDT"), raw("SPOT", "BBBUSDT")];
+      if (conflict) rows.push(raw("SPOT", "AAAUSDT", "offline"));
+      if (mixed) rows.push(raw("USDT-FUTURES", "FUTURE_IN_SPOTUSDT"));
+    } else if (url.includes("category=USDT-FUTURES")) {
+      rows = [raw("USDT-FUTURES", "NVDAUSDT")];
+    } else {
+      rows = [{ symbol: "OTHERUSDT", code: "OTHER" }, { symbol: "OTHERUSDT", code: "CONFLICT" }];
+    }
+    return Response.json({ code: "00000", requestTime: stamp, data: rows });
+  };
+  const options = { fetcher, now: () => stamp, forceRefresh: true };
+  const existing = await getBitgetInstrumentCatalog(options);
+  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(existing)), "integrity"), false);
+  assert.equal(existing.sourceStatus.spot, "available");
+  assert.equal(existing.instruments.some(row => row.instrument.nativeInstrumentId === "AAAUSDT"), false);
+  const wrongBoundary = applyBitgetCatalogObservation(null, existing, stamp);
+  assert.equal(wrongBoundary.sources.SPOT, "invalid_evidence");
+  assert.equal(wrongBoundary.sources["USDT-FUTURES"], "invalid_evidence");
+  assert.equal(wrongBoundary.events.length, 0);
+  const one = applyBitgetCatalogObservation(null, await getBitgetCatalogObservation(options), stamp);
+  assert.equal(one.sources.SPOT, "identity_conflict");
+  assert.equal(one.sources["USDT-FUTURES"], "available");
+  assert.equal(one.state.clocks.SPOT, undefined);
+  assert.deepEqual(one.events.map(event => event.nativeSymbol), ["NVDAUSDT"]);
+
+  conflict = false;
+  const fixed = applyBitgetCatalogObservation(one.state, await getBitgetCatalogObservation(options), stamp);
+  assert.equal(fixed.sources.SPOT, "available");
+  assert.deepEqual(fixed.events.map(event => event.nativeSymbol), ["AAAUSDT", "BBBUSDT"]);
+
+  stamp = Date.parse(time(4));
+  mixed = true;
+  const misdirected = applyBitgetCatalogObservation(fixed.state, await getBitgetCatalogObservation(options), stamp);
+  assert.equal(misdirected.sources.SPOT, "invalid_evidence");
+  assert.equal(misdirected.sources["USDT-FUTURES"], "available");
+  assert.deepEqual(misdirected.state.clocks.SPOT, fixed.state.clocks.SPOT);
+  resetBitgetInstrumentCatalogCache();
 });

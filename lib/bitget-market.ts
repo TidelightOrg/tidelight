@@ -1,3 +1,5 @@
+import { getBitgetSpotListings } from "./bitget-spot-listing-cache.ts";
+
 export type BitgetEnvelope<T> = { code: string; msg?: string; requestTime?: number; data: T };
 
 export type BitgetInstrument = {
@@ -411,7 +413,7 @@ function getAssetName(stock: RealityStockInfo | undefined, underlyingTicker: str
 
 export async function getBitgetMarketUniverse() {
   const [instrumentsResult, tickersResult, stockInfoResult, sessionsResult] = await Promise.allSettled([
-    fetchBitget<BitgetInstrument[]>("/market/instruments?category=SPOT", 1800),
+    getBitgetSpotListings(),
     fetchBitget<BitgetTicker[]>("/market/tickers?category=SPOT", 12),
     fetchBitget<RealityStockInfo[]>("/reality/market/stock-info", 3600, 4500),
     fetchBitget<RealityMarketState>("/reality/market/states", 60, 5000),
@@ -420,7 +422,7 @@ export async function getBitgetMarketUniverse() {
   if (tickersResult.status === "rejected") throw tickersResult.reason;
   if (sessionsResult.status === "rejected") console.warn("bitget-market-session-fetch-failed", sessionsResult.reason instanceof Error ? sessionsResult.reason.message : "unknown");
   const receivedAt = Date.now();
-  const instruments = instrumentsResult.value.data;
+  const instruments = instrumentsResult.value;
   const tickers = tickersResult.value.data;
   const stocks = stockInfoResult.status === "fulfilled" ? stockInfoResult.value.data : [];
   const session = sessionsResult.status === "fulfilled" && sessionsResult.value.data.market === "US" ? sessionsResult.value.data : null;

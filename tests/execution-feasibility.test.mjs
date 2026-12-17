@@ -6,7 +6,7 @@ const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === "@/lib/execution-feasibility") return { url: new URL("../lib/execution-feasibility.ts", import.meta.url).href, shortCircuit: true };
   return nextResolve(specifier, context);
 } });
-const { bestExecutableBookPrices, estimateBookSweep, estimateNextFundingCost, estimateSizeSensitivity, executionSidesForAction, serverAnchoredSnapshotNow } = await import("@/lib/execution-feasibility");
+const { bestExecutableBookPrices, estimateBookSweep, estimateFundingAtRate, estimateNextFundingCost, estimateSizeSensitivity, executionSidesForAction, serverAnchoredSnapshotNow } = await import("@/lib/execution-feasibility");
 
 test("best reference prices ignore unusable zero and negative size levels", () => {
   assert.deepEqual(bestExecutableBookPrices(
@@ -110,4 +110,13 @@ test("funding settlement uses its own clock while rate age remains on the client
   assert.equal(estimateNextFundingCost({ ...base, settlementNow: 21_000 }).status, "unavailable");
   assert.equal(estimateNextFundingCost({ ...base, now: 65_001, settlementNow: 20_500 }).status, "unavailable");
   assert.equal(estimateNextFundingCost({ ...base, now: 49_999, settlementNow: 20_500 }).status, "unavailable");
+});
+
+test("a current-rate funding illustration carries no settlement time or forecast", () => {
+  const input = { notional: 1_000, direction: "long", rate: 0.0001, rateReceivedAt: 70_000, now: 85_000 };
+  assert.deepEqual(estimateFundingAtRate(input), { status: "estimated", rate: 0.0001, notional: 1_000, cost: 0.1 });
+  assert.equal(estimateFundingAtRate({ ...input, direction: "short" }).cost, -0.1);
+  assert.equal(estimateFundingAtRate({ ...input, rate: -0.0001 }).cost, -0.1);
+  assert.equal(estimateFundingAtRate({ ...input, now: 85_001 }).status, "unavailable");
+  assert.equal(estimateNextFundingCost({ ...input, settlementAt: null }).cost, null);
 });
