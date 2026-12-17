@@ -3,20 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CompanyResearch } from "@/lib/sec-fundamentals";
 import { labelVenueSessionSources } from "@/lib/venue-market-sessions";
-import {
-  findDiscoveredInstrument,
-  resolveResearchSessionContext,
-  selectResearchSessionEvaluationTime,
-} from "@/lib/research-instrument-session";
+import { selectResearchSessionEvaluationTime } from "@/lib/research-instrument-session";
+import type { BitgetInstrumentCatalog } from "@/lib/bitget-instrument-catalog";
+import { spotVenueSnapshot } from "@/lib/reality-session-view";
 import styles from "./research-instrument-context.module.css";
-
-type CatalogResponse = {
-  status?: string;
-  observedAt?: string;
-  providerTimestamp?: string | null;
-  sourceUrls?: { instruments?: string; docs?: string };
-  instruments?: unknown;
-};
 
 type Props = {
   symbol: string;
@@ -32,11 +22,11 @@ function dateTime(value: string | null | undefined): string {
   return new Date(value).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
 }
 
-function reasonText(reason: string | null): string {
+export function reasonText(reason: string | null): string {
   switch (reason) {
     case "catalog-unavailable": return "The current Bitget discovery feed is unavailable or empty.";
     case "catalog-not-current": return "The Bitget discovery feed is partial, stale, or otherwise not current.";
-    case "instrument-unavailable": return "There is no unique exact symbol match in the discovered instrument catalog.";
+    case "instrument-unavailable": return "No unique, current Bitget instrument and underlying record could be confirmed.";
     case "instrument-provider-unverified": return "The discovered instrument is not verified as a Bitget listing.";
     case "instrument-type-unverified": return "This discovered product is not verified as a Bitget Reality token.";
     case "underlying-identity-unverified": return "Bitget discovery did not provide a verified underlying identifier.";
@@ -56,58 +46,53 @@ function reasonText(reason: string | null): string {
   }
 }
 
-function sessionLabel(status: string): string {
-  if (status === "open") return "Open";
-  if (status === "closed") return "Closed";
-  if (status === "maintenance") return "Maintenance";
+export function sessionLabel(status: string): string {
+  if (status === "open") return "Open by schedule";
+  if (status === "closed") return "Closed by schedule";
+  if (status === "maintenance") return "Scheduled pause";
   return "Unknown";
 }
 
-export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTicker, issuer, issuerFreshness, issuerLoading, issuerResponseReceivedAt }: Props) {
-  const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
-  const [catalogLoad, setCatalogLoad] = useState<"loading" | "loaded" | "unavailable">("loading");
-  const [evaluatedAt, setEvaluatedAt] = useState<string | null>(null);
+type Discovery = {
+  symbol: string;
+  catalog: BitgetInstrumentCatalog | null;
+  receivedAt: string;
+};
+
+export function useResearchSessionSnapshot({ symbol, enabled, expectedUnderlyingTicker, issuer, issuerFreshness, issuerLoading, issuerResponseReceivedAt }: Props & { enabled: boolean }) {
+  const [discovery, setDiscovery] = useState<Discovery | null>(null);
 
   useEffect(() => {
-    let active = true;
-    void fetch("/api/market/instrument-catalog", { cache: "no-store" })
-      .then(async (response) => {
-        const body = await response.json() as CatalogResponse;
-        if (!response.ok && body.status === undefined) throw new Error("catalog unavailable");
-        if (active) {
-          setCatalog(body);
-          setCatalogLoad("loaded");
-          setEvaluatedAt(new Date().toISOString());
-        }
+    if (!enabled) return;
+    const controller = new AbortController();
+    void fetch("/api/market/instrument-catalog", { cache: "no-store", signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error("Discovery unavailable");
+        const catalog = await response.json() as BitgetInstrumentCatalog;
+        if (!controller.signal.aborted) setDiscovery({ symbol, catalog, receivedAt: new Date().toISOString() });
       })
       .catch(() => {
-        if (active) {
-          setCatalog(null);
-          setCatalogLoad("unavailable");
-          setEvaluatedAt(new Date().toISOString());
-        }
+        if (!controller.signal.aborted) setDiscovery({ symbol, catalog: null, receivedAt: new Date().toISOString() });
       });
-    return () => { active = false; };
-  }, [symbol]);
+    return () => controller.abort();
+  }, [enabled, symbol]);
 
-  const instrument = useMemo(() => findDiscoveredInstrument(catalog, symbol, "SPOT"), [catalog, symbol]);
-  const evaluationTime = useMemo(() => selectResearchSessionEvaluationTime(evaluatedAt, issuerResponseReceivedAt), [evaluatedAt, issuerResponseReceivedAt]);
-  const context = useMemo(() => resolveResearchSessionContext({
-    instrument,
-    catalogStatus: catalogLoad === "unavailable" ? "unavailable" : catalog?.status ?? null,
-    expectedUnderlyingTicker,
-    issuerTicker: issuer?.ticker ?? null,
-    issuerExchange: issuer?.exchange ?? null,
-    issuerExchangeRecordCount: issuer?.exchangeRecordCount ?? null,
-    issuerCik: issuer?.cik ?? null,
-    issuerRecordMatchCount: issuer?.issuerRecordMatchCount ?? null,
-    issuerIdentityVerified: issuer?.issuerIdentityVerified ?? false,
-    issuerFreshness,
-    issuerSourceUrl: issuer?.sourceUrl ?? null,
-    issuerRetrievedAt: issuer?.retrievedAt ?? null,
-    at: new Date(evaluationTime ?? "1970-01-01T00:00:00.000Z"),
-  }), [instrument, catalog?.status, expectedUnderlyingTicker, issuer, issuerFreshness, evaluationTime, catalogLoad]);
+  const current = discovery?.symbol === symbol && enabled ? discovery : null;
+  const catalog = current?.catalog ?? null;
+  const catalogLoad = !current ? "loading" : catalog ? "loaded" : "unavailable";
+  const evaluationTime = current && issuerResponseReceivedAt
+    ? selectResearchSessionEvaluationTime(current.receivedAt, issuerResponseReceivedAt) : null;
+  const { instrument, context } = useMemo(() => spotVenueSnapshot({
+    symbol, catalog, expectedUnderlyingTicker, issuer, issuerFreshness,
+    at: new Date(evaluationTime ?? NaN),
+  }), [symbol, catalog, expectedUnderlyingTicker, issuer, issuerFreshness, evaluationTime]);
+  return { symbol, expectedUnderlyingTicker, issuer, issuerLoading, enabled, catalog, catalogLoad, instrument, context, evaluationTime };
+}
 
+export type ResearchSnapshot = ReturnType<typeof useResearchSessionSnapshot>;
+
+export default function ResearchInstrumentContext({ snapshot }: { snapshot: ResearchSnapshot }) {
+  const { symbol, expectedUnderlyingTicker, issuer, issuerLoading, catalog, catalogLoad, instrument, context, evaluationTime } = snapshot;
   const catalogEvidence = instrument?.evidence.filter((item) => item.kind === "catalog") ?? [];
   const session = context.session;
   const calendarSources = labelVenueSessionSources(context.provenance.calendar?.sourceUrls ?? []);
@@ -117,7 +102,7 @@ export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTi
       <div><span className={styles.eyebrow}>RESEARCH CONTEXT · READ ONLY</span><h2 id={`session-context-${symbol}`}>Underlying venue session</h2></div>
       <span className={`${styles.badge} ${context.status === "open" ? styles.open : context.status === "closed" ? styles.closed : styles.unknown}`}>{sessionLabel(context.status)}</span>
     </div>
-    <p className={styles.summary}>This calendar describes the underlying cash-equity venue only. It does not describe Bitget token availability or imply that a Bitget token or perpetual follows the same schedule.</p>
+    <p className={styles.summary}>This is a stock exchange calendar, not live trading status. Bitget sets its own hours for tokens and perpetuals.</p>
 
     <div className={styles.facts}>
       <div><span>Discovered Bitget product</span><b>{instrument ? `${instrument.instrumentType} · ${instrument.venueId ?? "venue unknown"} ${instrument.venueProductId ?? ""}` : "Unknown"}</b></div>
@@ -125,7 +110,7 @@ export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTi
       <div><span>Underlying identifier</span><b>{instrument?.underlying?.assetId ?? "Unknown · not inferred from token symbol"}</b></div>
       <div><span>SEC-reported exchange</span><b>{issuer?.exchange ?? "Unknown"}</b></div>
       <div><span>Resolved cash-equity venue</span><b>{context.venueId ?? "Unknown"}</b></div>
-      <div><span>Session at evaluation time</span><b>{session ? `${session.label} · ${session.kind}` : sessionLabel(context.status)}</b></div>
+      <div><span>Session at evaluation time</span><b>{session ? session.label : sessionLabel(context.status)}</b></div>
       {context.status === "unknown" && <div className={styles.reason}><span>Why unknown</span><b>{catalogLoad === "loading" ? "Loading verified discovery metadata…" : issuerLoading ? "Loading SEC issuer metadata…" : reasonText(context.reason)}</b></div>}
     </div>
 
@@ -140,11 +125,11 @@ export default function ResearchInstrumentContext({ symbol, expectedUnderlyingTi
 
     <div className={styles.sources}>
       <span>Sources</span>
-      {context.provenance.issuer.sourceUrl && <a href={context.provenance.issuer.sourceUrl} target="_blank" rel="noreferrer">SEC issuer record · CIK {context.provenance.issuer.cik} ↗</a>}
+      {context.provenance.issuer.sourceUrl && /^https:\/\/(?:data|www)\.sec\.gov\//.test(context.provenance.issuer.sourceUrl) && <a href={context.provenance.issuer.sourceUrl} target="_blank" rel="noreferrer">SEC issuer record · CIK {context.provenance.issuer.cik} ↗</a>}
       {context.provenance.venueMapping && <a href={context.provenance.venueMapping} target="_blank" rel="noreferrer">ISO 10383 MIC mapping ↗</a>}
       {calendarSources.map((source, index) => <a href={source.url} target="_blank" rel="noreferrer" aria-label={source.accessibleName} key={`${source.id}-${index}`}>{source.label} ↗</a>)}
       {catalogEvidence.map((evidence) => <a href={evidence.sourceUrl} target="_blank" rel="noreferrer" key={`${evidence.sourceUrl}-${evidence.observedAt}`}>Bitget instrument discovery ↗</a>)}
-      {!context.provenance.issuer.sourceUrl && catalog?.sourceUrls?.instruments && <a href={catalog.sourceUrls.instruments} target="_blank" rel="noreferrer">Bitget instrument endpoint ↗</a>}
+      {!context.provenance.issuer.sourceUrl && catalog?.sourceUrls?.instruments === "https://api.bitget.com/api/v3/market/instruments" && <a href={catalog.sourceUrls.instruments} target="_blank" rel="noreferrer">Bitget instrument endpoint ↗</a>}
     </div>
   </section>;
 }
