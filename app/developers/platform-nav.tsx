@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ThemeQuickSwitch } from "@/app/ui/theme-provider";
@@ -48,6 +48,16 @@ export function PlatformNav({ active = "platform", ecosystem, packageHome = fals
   const homeHref = currentSystem === "packages" ? "https://package.tidelight.app/" : currentSystem === "tidelight" ? "https://tidelight.app/" : "https://tidelight.app/developers";
   const consoleHref = currentSystem === "packages" ? "https://package.tidelight.app/dashboard" : currentSystem === "tidelight" ? "https://tidelight.app/overview" : "https://tidelight.app/developers/console";
   useModalKeyboard({ open: menuOpen, dialogRef: menuRef, initialFocusRef: closeRef, returnFocusRef: toggleRef, onEscape: () => setMenuOpen(false) });
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const mobileLayout = window.matchMedia("(max-width: 1200px)");
+    const closeOnDesktop = () => {
+      if (!mobileLayout.matches) setMenuOpen(false);
+    };
+    mobileLayout.addEventListener("change", closeOnDesktop);
+    return () => mobileLayout.removeEventListener("change", closeOnDesktop);
+  }, [menuOpen]);
 
   return <><nav className="tic-top tic-premium-top tic-platform-nav" aria-label="Developer navigation">
     <Link href={homeHref} className="tic-brand">
@@ -107,8 +117,10 @@ export function PlatformNav({ active = "platform", ecosystem, packageHome = fals
               <span className="tic-mobile-menu-icon" aria-hidden="true"><i /><i /></span>
             </button>
           </div>
-          <p className="tic-eyebrow" id={menuTitleId}>DEVELOPER PLATFORM</p>
-          <div className="tic-mobile-ecosystem"><span>MOVE BETWEEN SYSTEMS</span><EcosystemSwitcher current={currentSystem} /></div>
+          <div className="tic-mobile-ecosystem">
+            <p className="tic-eyebrow" id={menuTitleId}>DEVELOPER PLATFORM</p>
+            {menuOpen ? <EcosystemSwitcher current={currentSystem} inline /> : null}
+          </div>
         </div>
         <div className="tic-mobile-menu-items">
           {menuItems.map(item => <Link
@@ -126,8 +138,7 @@ export function PlatformNav({ active = "platform", ecosystem, packageHome = fals
           <div><span>Language</span><LanguageToggle className="tic-language-toggle" /></div>
         </div>
         <Link href={consoleHref} className="tic-button tic-primary tic-mobile-menu-cta" onClick={() => setMenuOpen(false)}>{currentSystem === "packages" ? "Open package dashboard" : "Open console"} <span aria-hidden="true">→</span></Link>
-        <p className="tic-mobile-menu-foot">Source-aware market and research infrastructure.</p>
       </div>
     </div>
-  </nav>{active !== "support" ? <DeveloperMobileDock current={active === "packages" ? "packages" : "platform"} packageHref={packageHome ? "https://package.tidelight.app/" : undefined} /> : null}</>;
+  </nav>{!menuOpen && active !== "support" ? <DeveloperMobileDock current={active === "packages" ? "packages" : "platform"} packageHref={packageHome ? "https://package.tidelight.app/" : undefined} /> : null}</>;
 }

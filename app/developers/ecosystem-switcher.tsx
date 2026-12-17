@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import "./ecosystem-switcher.css";
 
 type EcosystemSwitcherProps = {
+  inline?: boolean;
   current: "tidelight" | "intelligence" | "packages";
 };
 
@@ -31,7 +32,7 @@ const systems = [
   },
 ] as const;
 
-export function EcosystemSwitcher({ current }: EcosystemSwitcherProps) {
+export function EcosystemSwitcher({ current, inline = false }: EcosystemSwitcherProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -44,17 +45,22 @@ export function EcosystemSwitcher({ current }: EcosystemSwitcherProps) {
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (inline) {
+          if (!(event.target instanceof Node) || !rootRef.current?.contains(event.target)) return;
+          event.preventDefault();
+          event.stopPropagation();
+        }
         setOpen(false);
         triggerRef.current?.focus();
       }
     };
-    document.addEventListener("pointerdown", onPointerDown);
+    if (!inline) document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open]);
+  }, [inline, open]);
 
   return <div className={`tic-ecosystem-switcher${open ? " is-open" : ""}`} ref={rootRef}>
     <button ref={triggerRef} className="tic-ecosystem-trigger" type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
