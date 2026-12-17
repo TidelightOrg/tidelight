@@ -21,7 +21,8 @@ export type PaperFillSource = {
   created_at: string;
 };
 
-const numeric = (value: number | string) => typeof value === "number" ? value : Number(value);
+const numeric = (value: number | string) => typeof value === "number" ? value
+  : typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
 
 export function findPaperPositionOpeningFill<T extends PaperFillSource>(position: PaperPositionSource, fills: T[]): T | null {
   const quantity = numeric(position.quantity);
@@ -29,11 +30,18 @@ export function findPaperPositionOpeningFill<T extends PaperFillSource>(position
   const openedAt = Date.parse(position.opened_at);
   if (!position.id || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(entry) || entry <= 0 || !Number.isFinite(openedAt)) return null;
   const action = position.direction === "long" ? "open_long" : "open_short";
-  return fills
+  if (position.direction !== "long" && position.direction !== "short") return null;
+  const candidates = fills
     .filter(fill => fill.symbol === position.symbol && fill.action === action && fill.direction === position.direction
       && numeric(fill.quantity) === quantity && numeric(fill.fill_price) === entry
       && fill.id && fill.decision_id && Math.abs(Date.parse(fill.created_at) - openedAt) <= 2_000)
-    .sort((left, right) => Math.abs(Date.parse(left.created_at) - openedAt) - Math.abs(Date.parse(right.created_at) - openedAt))[0] ?? null;
+    .sort((left, right) => Math.abs(Date.parse(left.created_at) - openedAt) - Math.abs(Date.parse(right.created_at) - openedAt));
+  const nearest = candidates[0];
+  if (!nearest) return null;
+  const distance = Math.abs(Date.parse(nearest.created_at) - openedAt);
+  const ambiguous = candidates.some(fill => Math.abs(Date.parse(fill.created_at) - openedAt) === distance
+    && (fill.id !== nearest.id || fill.decision_id !== nearest.decision_id));
+  return ambiguous ? null : nearest;
 }
 
 export function findPaperPositionDecision<T extends {
@@ -52,31 +60,68 @@ export function findPaperPositionDecision<T extends {
   return decision ?? null;
 }
 
+export type PaperPriceChange = {
+  status: "fresh" | "stale" | "unavailable" | "unverified" | "before_entry" | "missing_fee";
+  entryPrice: number | null;
+  entryFee: number | null;
+  entryExposure: number | null;
+  latestExposure: number | null;
+  lastPrice: number | null;
+  providerTimestamp: number | null;
+  ageSeconds: number | null;
+  gross: number | null;
+  amount: number | null;
+};
+
 export function calculatePaperLastPriceToEntry(input: {
   position: PaperPositionSource;
   quote: { symbol: string; lastPrice: number | null; providerTimestamp: number | null } | null;
   evaluatedAt: number | null;
-}) {
+}): PaperPriceChange {
   const { position, quote, evaluatedAt } = input;
   const quantity = numeric(position.quantity);
   const entry = numeric(position.entry_fill);
-  const entryFee = numeric(position.entry_fee);
-  if (!quote || quote.symbol !== position.symbol || evaluatedAt === null || !Number.isFinite(evaluatedAt)) {
-    return { status: "unavailable" as const, amount: null, providerTimestamp: quote?.providerTimestamp ?? null };
-  }
+  const fee = numeric(position.entry_fee);
+  const openedAt = Date.parse(position.opened_at);
+  const review: PaperPriceChange = {
+    status: "unavailable",
+    entryPrice: Number.isFinite(entry) && entry > 0 ? entry : null,
+    entryFee: Number.isFinite(fee) && fee >= 0 ? fee : null,
+    entryExposure: quantity > 0 && entry > 0 && Number.isFinite(quantity * entry) ? quantity * entry : null,
+    latestExposure: null,
+    lastPrice: null,
+    providerTimestamp: null,
+    ageSeconds: null,
+    gross: null,
+    amount: null,
+  };
+
+  if (!quote || quote.symbol !== position.symbol || evaluatedAt === null || !Number.isFinite(evaluatedAt)) return review;
   const freshness = describeMarketQuoteFreshness(quote.providerTimestamp, evaluatedAt, FUTURES_PAPER_QUOTE_MAX_AGE_MS);
-  if (freshness.status !== "fresh") {
-    return { status: freshness.status, amount: null, providerTimestamp: quote.providerTimestamp };
+  const timestamp = freshness.providerTimestampMs;
+  if (freshness.status === "unverified" || timestamp === null || !Number.isFinite(new Date(timestamp).getTime())) {
+    return { ...review, status: "unverified" };
   }
-  if (!Number.isFinite(quote.lastPrice) || quote.lastPrice === null || quote.lastPrice <= 0
-    || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(entry) || entry <= 0 || !Number.isFinite(entryFee) || entryFee < 0) {
-    return { status: "unverified" as const, amount: null, providerTimestamp: quote.providerTimestamp };
+  review.providerTimestamp = timestamp;
+  review.ageSeconds = Math.max(0, Math.floor((evaluatedAt - timestamp) / 1000));
+  if (freshness.status === "stale") return { ...review, status: "stale" };
+  if (!Number.isFinite(openedAt) || !Number.isFinite(quantity) || quantity <= 0 || review.entryPrice === null
+    || (position.direction !== "long" && position.direction !== "short")
+    || quote.lastPrice === null || !Number.isFinite(quote.lastPrice) || quote.lastPrice <= 0) {
+    return { ...review, status: "unverified" };
   }
-  const amount = quantity * (quote.lastPrice - entry) * (position.direction === "long" ? 1 : -1) - entryFee;
-  return Number.isFinite(amount)
-    ? { status: "fresh" as const, amount, providerTimestamp: quote.providerTimestamp }
-    : { status: "unverified" as const, amount: null, providerTimestamp: quote.providerTimestamp };
+  if (timestamp < openedAt) return { ...review, status: "before_entry" };
+
+  const gross = quantity * (quote.lastPrice - entry) * (position.direction === "long" ? 1 : -1);
+  if (!Number.isFinite(gross)) return { ...review, status: "unverified" };
+  review.lastPrice = quote.lastPrice;
+  review.latestExposure = Number.isFinite(quantity * quote.lastPrice) ? quantity * quote.lastPrice : null;
+  review.gross = gross;
+  if (review.entryFee === null) return { ...review, status: "missing_fee" };
+  const amount = gross - review.entryFee;
+  return Number.isFinite(amount) ? { ...review, status: "fresh", amount } : { ...review, status: "unverified" };
 }
+
 
 export function buildPaperPortfolioAttribution<TDecision extends {
   id: string;
