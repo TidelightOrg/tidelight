@@ -397,3 +397,5 @@
   font-size: 11px;
   color: var(--terminal-label);
 }
+
+.station-corporate-action-link{display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:44px;color:var(--mint);text-underline-offset:.2em;font-size:.88rem}.station-corporate-action-link:focus-visible{outline:2px solid var(--mint);outline-offset:4px}

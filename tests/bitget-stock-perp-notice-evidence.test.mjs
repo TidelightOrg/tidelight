@@ -225,7 +225,7 @@ test("duplicates collapse but contradictory or mismatched notices fail closed", 
 test("stale and missing notices stay unavailable, and issuer cash dividends remain a separate event type", () => {
   assert.deepEqual(evaluateBitgetStockPerpNotices([], Date.parse("2026-12-14T14:00:00.000Z")), { status: "no_notice" });
   const stale = dividendNotice();
-  stale.source.retrievedAt = "2026-12-12T00:00:00.000Z";
+  stale.source.retrievedAt = "2026-12-13T13:00:00.000Z";
   const staleResult = evaluateBitgetStockPerpNotices([stale], Date.parse("2026-12-14T14:00:00.000Z"));
   assert.equal(staleResult.status, "available");
   assert.equal(staleResult.notices[0].status, "stale_notice");
