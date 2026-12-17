@@ -8,7 +8,7 @@ type ForwardRevenueOutlook = {
   extraWeek: boolean;
   excludesChinaCompute: boolean;
   evidenceExcerpt: string;
-} & ({ estimate: number; band?: number } | { low: number; high: number });
+} & ({ estimate: number; band?: number; amountBand?: number } | { low: number; high: number });
 export type EarningsRelease = ReportingPeriod & {
   publishedAt: string; url: string; revenue: SourceAmount;
   segment?: { name: string; results: SourceAmount; url: string };
@@ -57,7 +57,8 @@ function parsePeriod(text: string, allowStatements: boolean): ReportingPeriod | 
   const first = text.slice(0, 8_000);
   const explicit = new RegExp("\\b(?:third quarter|first quarter|second quarter|fourth quarter|quarter|three months) ended\\s+" + longDate, "i").exec(first);
   const statement = !explicit && allowStatements ? new RegExp("\\bthree months ended\\s+" + longDate, "i").exec(text.slice(0, 34_000)) : null;
-  const dates = explicit || statement;
+  const linked = allowStatements ? new RegExp("\\b(?:first|second|third|fourth) quarter of fiscal(?: year)? 20\\d{2}, which ended\\s+" + longDate, "i").exec(first) : null;
+  const dates = linked || explicit || statement;
   if (!dates) return null;
   const periodEnd = toDate(dates[1], dates[2], dates[3]);
   if (!periodEnd) return null;
@@ -319,6 +320,67 @@ function readOutlook(text: string, fiscal: FiscalQuarter | null): ForwardRevenue
   };
 }
 
+function readQuarterlyFinancialResultsTable(html: string, fiscal: FiscalQuarter | null): SourceAmount | null | undefined {
+  const visible = html.slice(0, 1_000_000)
+    .replace(/<(script|style|ix:header|ix:hidden|head)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi, " ");
+  const tables = [...visible.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table\s*>/gi)].filter(table =>
+    /^Quarterly Financial Results\b/i.test(publicFilingText(table[1])));
+  if (!tables.length) return undefined;
+  if (!fiscal || tables.length !== 1 || /<table\b/i.test(tables[0][1])) return null;
+  const rows = [...tables[0][1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)].map(row =>
+    [...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]\s*>/gi)].map(cell => publicFilingText(cell[1])).filter(Boolean)
+  ).filter(row => row.length);
+  if (rows[0]?.length !== 1 || !/^Quarterly Financial Results$/i.test(rows[0][0]) || rows[1]?.length !== 3 ||
+      !/^\(in millions, except per share amounts\)$/i.test(rows[1][0]) ||
+      !/^GAAP(?:\s*\(1\))?$/i.test(rows[1][1]) || !/^Non-GAAP(?:\s*\(2\))?$/i.test(rows[1][2])) return null;
+  const tag = (q: number, y: number) => "FQ" + q + "-" + String(y).slice(-2);
+  const q = fiscal.quarter, y = fiscal.year;
+  const expected = [tag(q,y),tag(q === 1 ? 4 : q - 1,y - Number(q === 1)),tag(q,y - 1)];
+  if (rows[2]?.length !== 6 || [...expected,...expected].some((value,i) => rows[2][i] !== value)) return null;
+  const revenues = rows.filter(row => /^Revenue$/i.test(row[0] ?? ""));
+  if (revenues.length !== 1) return null;
+  const columns = revenues[0].slice(1).join(" ");
+  const values = [...columns.matchAll(/\$\s*([\d,.]+)/g)];
+  if (values.length !== 6 || columns.replace(/\$\s*[\d,.]+/g, "").trim()) return null;
+  const amounts = values.map(value => parseUsd(value[1], "million"));
+  if (amounts.some(value => !Number.isFinite(value)) || amounts.slice(0,3).some((value,i) => amounts[i+3] !== value)) return null;
+  const [value, previous, prior] = amounts;
+  return {value, qoq: change(Math.round(1000 * (value - previous) / previous) / 10), yoy: change(Math.round(1000 * (value - prior) / prior) / 10)};
+}
+
+function readQuarterRevenueOutlookTable(html: string, fiscal: FiscalQuarter | null): ForwardRevenueOutlook | null | undefined {
+  const next = fiscal ? { quarter: fiscal.quarter % 4 + 1, year: fiscal.year + Number(fiscal.quarter === 4) } : null;
+  const visible = html.slice(0, 1_000_000)
+    .replace(/<(script|style|ix:header|ix:hidden|head)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi, " ");
+  const tables = [...visible.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table\s*>/gi)];
+  const intro = /\bBusiness Outlook\s+The following table presents [A-Za-z0-9 .&'()-]{1,120} guidance for the (first|second|third|fourth) quarter of (20\d{2}):$/i;
+  const candidates = tables.map(table => ({table, lead: intro.exec(
+    publicFilingText(visible.slice(Math.max(0, table.index - 12000), table.index)).replace(/&(?:#58|#x3a|colon);/gi, ":")
+  )})).filter(candidate => candidate.lead);
+  if (!candidates.length) return undefined;
+  if (!next || candidates.length !== 1 || /<table\b/i.test(candidates[0].table[1])) return null;
+  const {table, lead} = candidates[0];
+  if (!lead || lead[1].toLowerCase() !== ordinals[next.quarter - 1] || Number(lead[2]) !== next.year) return null;
+  const rows = [...table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)].map(row =>
+    [...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]\s*>/gi)].map(cell =>
+      publicFilingText(cell[1]).replace(/&(?:plusmn|#177|#x0*b1);/gi, "±")).filter(Boolean)).filter(row => row.length);
+  const [period, gaap, adjusted] = rows[0] ?? [];
+  if (rows[0]?.length !== 3 || period?.toUpperCase() !== "FQ" + next.quarter + "-" + String(next.year).slice(-2)
+      || !/^GAAP(?:\s*\(1\))? Outlook$/i.test(gaap ?? "") ||
+      !/^Non-GAAP(?:\s*\(2\))? Outlook$/i.test(adjusted ?? "")) return null;
+  const revenue = rows.filter(row => /^Revenue$/i.test(row[0] ?? ""));
+  if (revenue.length !== 1 || revenue[0].length !== 3) return null;
+  const pair = new RegExp("^" + moneyPattern + "\\s*±\\s*" + moneyPattern + "$", "i");
+  const [reported, alternative] = revenue[0].slice(1).map(cell => pair.exec(cell));
+  if (!reported || !alternative) return null;
+  const estimate = parseUsd(reported[1], reported[2]);
+  const amountBand = parseUsd(reported[3], reported[4]);
+  if (!Number.isFinite(estimate) || !Number.isFinite(amountBand) || amountBand >= estimate ||
+      estimate !== parseUsd(alternative[1], alternative[2]) || amountBand !== parseUsd(alternative[3], alternative[4])) return null;
+  return {period:next, estimate, amountBand, extraWeek:false, excludesChinaCompute:false,
+    evidenceExcerpt: period + " GAAP Outlook Revenue: " + revenue[0][1]};
+}
+
 function readConcentration(text: string, period: ReportingPeriod, url: string): EarningsRelease["concentration"] {
   const reported = parsePeriod(text, false);
   if (!reported || reported.periodEnd !== period.periodEnd) return undefined;
@@ -336,8 +398,11 @@ export function parseEarningsRelease(input: { html: string; url: string; accepte
   const text = publicFilingText(input.html);
   const period = parsePeriod(text, true);
   const releaseTime = Date.parse(input.accepted);
-  if (!period || !Number.isFinite(releaseTime) || releaseTime > input.asOf || releaseTime < Date.parse(period.periodEnd) || releaseTime - Date.parse(period.periodEnd) > 125 * day) return null;
-  const revenue = readRevenue(text, period, publicFilingText(input.html, true));
+  if (!period || !Number.isFinite(input.asOf) || !Number.isFinite(releaseTime) || releaseTime > input.asOf || releaseTime < Date.parse(period.periodEnd) || releaseTime - Date.parse(period.periodEnd) > 125 * day) return null;
+  const tableRevenue = readQuarterlyFinancialResultsTable(input.html, period.fiscal);
+  const proseRevenue = readRevenue(text, period, publicFilingText(input.html, true));
+  if (tableRevenue === null || (tableRevenue && proseRevenue && tableRevenue.value !== proseRevenue.value)) return null;
+  const revenue = tableRevenue ?? proseRevenue;
   if (!revenue) return null;
 
   const commentText = input.comment ? publicFilingText(input.comment.html) : "";
@@ -345,7 +410,14 @@ export function parseEarningsRelease(input: { html: string; url: string; accepte
   const sameQuarter = period.fiscal && commentaryFiscal &&
     period.fiscal.quarter === ordinals.indexOf(commentaryFiscal[1].toLowerCase()) + 1 && period.fiscal.year === Number(commentaryFiscal[2]);
   const segment = readSegment(text, input.url) ?? (sameQuarter && input.comment ? readSegment(commentText, input.comment.url) : undefined);
-  const outlook = readOutlook(text, period.fiscal);
+  const proseOutlook = readOutlook(text, period.fiscal);
+  const tableOutlook = readQuarterRevenueOutlookTable(input.html, period.fiscal);
+  const conflict = tableOutlook && proseOutlook && (
+    !("estimate" in tableOutlook) || !("estimate" in proseOutlook) ||
+    tableOutlook.estimate !== proseOutlook.estimate || tableOutlook.amountBand !== proseOutlook.amountBand ||
+    tableOutlook.band !== proseOutlook.band
+  );
+  const outlook = tableOutlook === null || conflict ? undefined : tableOutlook ?? proseOutlook;
   const concentration = input.supplement ? readConcentration(publicFilingText(input.supplement.html), period, input.supplement.url) : undefined;
   const financing = sameQuarter && input.comment && /\bcommitments (?:take effect only if|are contingent upon)[^.]{0,200}\b(?:secure|obtain) financing\b[^.]{0,180}\b(?:deployed|deployment)\b/i.test(commentText.slice(0, 40_000))
     ? { url: input.comment.url } : undefined;
@@ -360,7 +432,7 @@ function comparisonText(results: SourceAmount) {
 
 function outlookAmount(outlook: ForwardRevenueOutlook) {
   return "estimate" in outlook
-    ? (outlook.approximate ? "about " : "") + money.format(outlook.estimate) + (outlook.band ? " (±" + outlook.band + "%)" : "")
+    ? (outlook.approximate ? "about " : "") + money.format(outlook.estimate) + (outlook.band ? " (±" + outlook.band + "%)" : outlook.amountBand ? " (±" + money.format(outlook.amountBand) + ")" : "")
     : money.format(outlook.low) + " to " + money.format(outlook.high);
 }
 
