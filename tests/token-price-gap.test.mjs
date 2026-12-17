@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { calculateTokenPriceGap, tokenPriceGapBand } from "../lib/token-price-gap.ts";
 import { evaluateTokenGapTransition, measureVerifiedTokenPriceGap } from "../lib/verified-token-price-gap.ts";
+import { assessDiaEquityDisagreement } from "../lib/dia-equity-disagreement.ts";
 import { buildMarketInstrumentId } from "../lib/market-instrument-schema.ts";
 import { compareExactMarketQuotes } from "../lib/exact-market-quote-comparison.ts";
 
@@ -247,10 +248,155 @@ test("does not compare different series, clock regressions, missing, revoked or 
     ["series_changed", x => { x.current.token.distributionEvidence.termsUrl = "https://new.example/terms"; }],
     ["conflicting_observations", x => { x.current.token.providerTimestampMs = x.previous.token.providerTimestampMs; }],
     ["conflicting_observations", x => { x.current.reference.providerTimestampMs = now - 1001; }],
-    ["conflicting_observations", x => { x.current.reference.observedAtMs = now - 100; x.current.reference.providerTimestampMs = now - 500; }],
+    ["conflicting_observations", x => {
+      x.current.reference.observedAtMs = now - 100;
+      x.current.reference.providerTimestampMs = now - 500;
+      x.current.reference.instrument.evidence[0].observedAt = new Date(now - 100).toISOString();
+    }],
   ]) {
     const input = { current: point(52, 2000), previous: point(50), thresholdBps: 200 };
     change(input);
     assert.deepEqual(evaluateTokenGapTransition(input), { status: "unavailable", reason }, String(change));
+  }
+});
+
+function disagreementFixture() {
+  const market = fixture();
+  const assetId = "isin:US0000000010";
+  market.token.instrument.underlying.assetId = assetId;
+  market.reference.exactInstrumentMapping.canonicalInstrumentId = assetId;
+  market.reference.distributionEvidence.canonicalInstrumentId = assetId;
+  market.ratio.underlyingAssetId = assetId;
+  market.token.quote.basis = market.reference.quote.basis = "last_trade";
+  const contractAddress = "0x" + "12".repeat(20);
+  const evidence = {
+    product: "dia_24_7_equity", chainId: 1050, contractAddress, symbol: "TEST", assetId,
+    sourceUrl: "https://www.diadata.org/fixtures/example-only",
+    observedAtMs: now - 600_000, validFromMs: now - 600_000, expiresAtMs: now + 600_000,
+  };
+  const request = {
+    symbol: "TEST", assetId, evaluatedAtMs: now,
+    binding: { ...evidence, verified: true, assetClass: "equity" },
+    permission: { ...evidence, status: "approved", scope: "internal_research" },
+  };
+  const snapshot = {
+    observedAtMs: now - 1_000,
+    readings: ["TEST_is_paused", "TEST", "TEST_is_market_open", "TEST_corporate_event_live"].map((key, i) => ({
+      key, chainId: 1050, contractAddress, blockHash: "0x" + "34".repeat(32),
+      timestampSeconds: String(now / 1000 - 5), rawValue: [0n, "101000000000000000000", 1n, 0n][i],
+    })),
+  };
+  const review = {
+    scope: "internal_equity_disagreement", status: "approved", assetId,
+    marketBasis: "last_trade", oracleSourceClass: "equity_or_token_fallback",
+    tokenInstrumentId: market.token.instrument.id, shareInstrumentId: market.reference.instrument.id,
+    tokenCanonicalId: market.token.exactInstrumentMapping.canonicalInstrumentId, tokenUnit: "tTEST", shareUnit: "TEST",
+    tokenSourceUrl: market.token.source.url, shareSourceUrl: market.reference.source.url,
+    tokenTermsUrl: market.token.distributionEvidence.termsUrl, shareTermsUrl: market.reference.distributionEvidence.termsUrl,
+    oracleTermsUrl: request.permission.sourceUrl,
+    tokenSourceId: market.token.source.id, shareSourceId: market.reference.source.id, oracleContract: contractAddress,
+    termsUrl: "https://operator.example/fixture-only", observedAtMs: now - 600_000,
+    effectiveFromMs: now - 600_000, expiresAtMs: now + 600_000,
+  };
+  return { market, request, snapshot, review, thresholdBps: 100 };
+}
+
+test("internal discrepancy uses the issuer ratio, a per-share oracle and inclusive exact thresholds", () => {
+  const data = disagreementFixture();
+  const result = assessDiaEquityDisagreement(data);
+  assert.equal(result.status, "internal_check");
+  assert.equal(result.tokenToShare, "above");
+  assert.equal(result.oracleToShare, "above");
+  assert.equal(result.tokenToOracle, "above");
+  assert.equal(result.independentConfirmation, false);
+  assert.equal(result.publicDistributionAllowed, false);
+  assert.equal(result.oracleSourceClass, "equity_or_token_fallback");
+  assert.deepEqual(result.providerTimesMs, { token: now - 1000, share: now - 1000, oracle: now - 5000 });
+  assert.doesNotMatch(JSON.stringify(result), /price|contractAddress|termsUrl|gap|rawValue|permission|sharesPerToken/i);
+  data.snapshot.readings[1].rawValue = "100999999999999999999";
+  assert.equal(assessDiaEquityDisagreement(data).oracleToShare, "inside");
+  data.snapshot.readings[1].rawValue = "99000000000000000000";
+  data.market.token.quote.value = 49.5;
+  const below = assessDiaEquityDisagreement(data);
+  assert.equal(below.tokenToShare, "below");
+  assert.equal(below.oracleToShare, "below");
+  assert.equal(below.tokenToOracle, "inside");
+  data.market.token.quote.value = 50;
+  data.snapshot.readings[1].rawValue = "102000000000000000000";
+  const parity = assessDiaEquityDisagreement(data);
+  assert.equal(parity.tokenToShare, "inside");
+  assert.equal(parity.tokenToOracle, "below");
+  assert.equal(parity.oracleToShare, "above");
+});
+
+test("a feed read or separate quote rights alone do not permit derived internal results", () => {
+  for (const patch of [null, { status: "denied" }, { status: "pending" }, { scope: "internal_research" },
+    { effectiveFromMs: now - 4000 }, { expiresAtMs: now }, { observedAtMs: now + 1 },
+    { observedAtMs: NaN }, { observedAtMs: now }, { marketBasis: "midpoint" }, { oracleSourceClass: "token_market_median" },
+    { termsUrl: "https://user@operator.example" }, { termsUrl: "" },
+    { tokenInstrumentId: "other" }, { shareInstrumentId: "other" }, { tokenSourceId: "other" },
+    { shareSourceId: "other" }, { shareUnit: "other" }, { tokenUnit: "other" }, { tokenCanonicalId: "other" },
+    { oracleTermsUrl: "different" }, { tokenTermsUrl: "different" }, { shareTermsUrl: "different" },
+    { tokenSourceUrl: "https://token-venue.example/fake" }, { shareSourceUrl: "" }, { oracleContract: "other" }, { assetId: "other" }]) {
+    const input = disagreementFixture();
+    input.review = patch && { ...input.review, ...patch };
+    assert.deepEqual(assessDiaEquityDisagreement(input), { status: "unavailable", reason: "comparison_not_approved" });
+  }
+});
+
+test("no comparison for incompatible assets, clocks, providers, sessions, currencies or oracle events", () => {
+  for (const mutate of [
+    x => { x.thresholdBps = 0; }, x => { x.thresholdBps = 10000; }, x => { x.thresholdBps = 50.5; },
+    x => { x.market = null; }, x => { x.snapshot = null; }, x => { x.request = null; },
+    x => { x.market.token = null; }, x => { x.market.reference = null; }, x => { x.market.ratio.verified = false; },
+    x => { x.market.token.instrument.underlying.symbol = "MISMATCH"; },
+    x => { x.request.assetId = x.request.binding.assetId = x.request.permission.assetId = "isin:US0000000020"; },
+    x => { x.market.reference.instrument.baseUnit = x.market.reference.quote.baseUnit = "OTHER"; },
+    x => { x.market.reference.distributionPermission = "denied"; }, x => { x.request.permission = null; },
+    x => { x.market.token.quote.basis = x.market.reference.quote.basis = "midpoint"; },
+    x => { x.request.evaluatedAtMs -= 1; },
+    x => { x.market.reference.providerTimestampMs = now - 121000; },
+    x => { x.market.ratio.effectiveFromMs = now - 2000; },
+    x => { x.market.token.instrument.evidence[0].effectiveAt = new Date(now - 4000).toISOString(); },
+    x => { x.market.reference.instrument.evidence[0].providerTimestamp = new Date(now + 60000).toISOString(); },
+    x => { x.market.token.providerTimestampMs = now - 1000.5; },
+    x => { x.market.reference.sessionEvidence.effectiveFromMs = now - 3000; },
+    x => { x.market.reference.distributionEvidence.expiresAtMs = null; },
+    x => { x.market.token.sessionEvidence.effectiveUntilMs = now; },
+    x => { x.market.token.distributionEvidence.observedAtMs = now - 10.5; },
+    x => { x.market.token.instrument.baseUnit = x.market.token.quote.baseUnit = "WRONG"; },
+    x => { x.market.token.source.url = x.review.tokenSourceUrl = "https://www.reference-venue.example/path"; },
+    x => { x.market.reference.source.url = x.review.shareSourceUrl = "https://www.diadata.org/feed"; },
+    x => { x.market.token.source.id = x.market.token.distributionEvidence.sourceId = x.review.tokenSourceId = "REFERENCE-VENUE"; },
+    x => { x.snapshot.readings.forEach(read => { read.timestampSeconds = String(now / 1000 - 62); }); },
+    x => { x.snapshot.readings[0].rawValue = 1n; }, x => { x.snapshot.readings[2].rawValue = 0n; },
+    x => { x.snapshot.readings[3].rawValue = 1n; }, x => { x.snapshot.readings[1].rawValue = (1n << 128n) - 1n; },
+    x => { for (const q of [x.market.token, x.market.reference]) q.session = q.sessionEvidence.phase = "extended"; },
+    x => { for (const q of [x.market.token, x.market.reference]) q.instrument.priceUnit = q.instrument.quoteCurrency = q.quote.currency = "USDT"; },
+  ]) {
+    const input = disagreementFixture();
+    mutate(input);
+    const result = assessDiaEquityDisagreement(input);
+    assert.equal(result.status, "unavailable", String(mutate));
+    assert.deepEqual(Object.keys(result).sort(), ["reason", "status"]);
+  }
+});
+
+test("instrument evidence cannot be published after it was seen or take effect after the earliest comparison leg", () => {
+  for (const side of ["token", "reference"]) {
+    const input = fixture();
+    const item = input[side].instrument.evidence[0];
+    const atPrice = new Date(input.token.providerTimestampMs).toISOString();
+    item.effectiveAt = atPrice;
+    item.providerTimestamp = item.observedAt;
+    assert.equal(measureVerifiedTokenPriceGap(input).status, "verified");
+    item.effectiveAt = atPrice.replace("Z", "000001Z");
+    assert.equal(measureVerifiedTokenPriceGap(input).status, "unavailable");
+    item.effectiveAt = null;
+    item.providerTimestamp = item.observedAt.replace("Z", "000001Z");
+    assert.equal(measureVerifiedTokenPriceGap(input).status, "unavailable");
+    item.providerTimestamp = null;
+    input[side].observedAtMs -= 1;
+    assert.equal(measureVerifiedTokenPriceGap(input).status, "unavailable");
   }
 });

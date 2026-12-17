@@ -68,6 +68,11 @@ function currentEvidence(record: Evidence, at: number) {
   }
 }
 
+function snapshotEvidence(evidence: Evidence): Evidence {
+  const { chainId, contractAddress, symbol, assetId, sourceUrl, observedAtMs, validFromMs, expiresAtMs } = evidence;
+  return { chainId, contractAddress, symbol, assetId, sourceUrl, observedAtMs, validFromMs, expiresAtMs };
+}
+
 export function prepareDiaEquityRead(request: DiaEquityRequest) {
   const { symbol, assetId, binding, permission, evaluatedAtMs } = request;
   if (!timestamp(evaluatedAtMs) || typeof symbol !== "string" || !/^[A-Z][A-Z0-9.-]{0,15}$/.test(symbol)
@@ -89,8 +94,8 @@ export function prepareDiaEquityRead(request: DiaEquityRequest) {
     contractAddress: binding.contractAddress,
     method: "getValue",
     keys: [symbol + "_is_paused", symbol, symbol + "_is_market_open", symbol + "_corporate_event_live"],
-    binding,
-    permission,
+    binding: { ...snapshotEvidence(binding), product: binding.product, verified: binding.verified, assetClass: binding.assetClass },
+    permission: { ...snapshotEvidence(permission), product: permission.product, status: permission.status, scope: permission.scope },
   } as const;
 }
 
