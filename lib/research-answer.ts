@@ -57,8 +57,6 @@ export function makeResearchAnswer(rows: readonly AnswerRow[], expected: number,
 const stopWords = new Set(["also", "after", "amid", "could", "does", "from", "have", "latest", "that", "them", "then", "they", "this", "what", "when", "where", "which", "with", "would"]);
 const primary = (source: Source) => source.via === "Issuer primary source" || source.via === "Official source";
 
-// Publishing preserves AgentKey provenance. Synthesis can use the independently
-// retrieved public excerpt without changing the citation URL the user sees.
 export function restorePublicSynthesisEvidence<T extends Source>(published: readonly T[], discovery: readonly T[]): T[] {
   const publicByUrl = new Map(takeResearchEvidence(discovery.filter(source => source?.via !== "AgentKey"))
     .map(source => [researchEvidenceUrlKey(source.url), source]));
