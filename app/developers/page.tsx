@@ -1,3 +1,4 @@
+import { DeveloperExamplePage, InstrumentExerciseLink } from "./packages/instrument-exercise-link";
 import Link from "next/link";
 import { CopyCodeButton } from "./packages/copyable-code";
 import { IntegrationStudio } from "./integration-studio";
@@ -53,7 +54,7 @@ function ResearchAnswerExample() {
 }
 
 export default function DevelopersPage() {
-  return <main className="tic tic-landing tic-premium-landing">
+  return <DeveloperExamplePage className="tic tic-landing tic-premium-landing">
     <PlatformNav active="platform" />
 
     <section className="tic-premium-hero">
@@ -75,7 +76,7 @@ export default function DevelopersPage() {
     <section className="tic-capability-examples" aria-labelledby="tic-capability-examples-title">
       <header className="tic-capability-examples-heading">
         <h2 id="tic-capability-examples-title">API and MCP examples</h2>
-        <p>These examples don’t send requests. Keep your API key on the server.</p>
+        <p>These examples don’t send requests. Keep your API key on the server.<br /><InstrumentExerciseLink portal /></p>
       </header>
       <div className="tic-capability-examples-grid">
         <article className="tic-capability-example">
@@ -156,5 +157,5 @@ export default function DevelopersPage() {
 
     <section className="tic-cta-band"><div><p className="tic-eyebrow">BUILD WITH TIDELIGHT</p><h2>Start with the service that fits your workflow.</h2><p>Set up a project, grant only what you need, then explore the live API or connect an MCP client.</p></div><div><Link href="https://tidelight.app/developers/console" className="tic-button tic-primary">Open developer console <span aria-hidden="true">→</span></Link><Link href="https://dev.tidelight.app#quickstart" className="tic-cta-text">Read the quickstart ↗</Link></div></section>
     <TidelightSignatureFooter surface="intelligence" />
-  </main>;
+  </DeveloperExamplePage>;
 }
