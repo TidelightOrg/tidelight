@@ -60,3 +60,19 @@ test("only bounded, well-formed HTTPS references become citations; separate pass
   assert.equal(answer.status, "partial");
   assert.deepEqual(answer.sections[0].sourceUrls, [official.url, official.url + "#footnote"]);
 });
+
+test("AgentKey evidence cannot displace discovery after its two reserved slots are filled", () => {
+  const fallbackFeeds = Array.from({ length: 8 }, (_, index) => ({
+    ...next, url: `https://example.org/feed/${index}`, title: "Other market news",
+  }));
+  const attachedEvidence = Array.from({ length: 6 }, (_, index) => ({
+    ...next, url: `https://example.org/agent/${index}`, via: "AgentKey",
+  }));
+  const packed = packResearchSources([...attachedEvidence, ...fallbackFeeds, official], question);
+  assert.equal(packed.length, 10);
+  assert.deepEqual(packed.map(({ source }) => source), [
+    official, ...fallbackFeeds.slice(0, 7), ...attachedEvidence.slice(0, 2),
+  ]);
+  assert.deepEqual(packResearchSources(attachedEvidence, question).map(({ source }) => source),
+    attachedEvidence.slice(0, 2));
+});

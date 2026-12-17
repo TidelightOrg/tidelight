@@ -68,8 +68,7 @@ export function packResearchSources<T extends Source>(sources: readonly T[], que
   }).sort((a, b) => b.score - a.score || a.index - b.index);
   const official = ranked.filter(({ source }) => primary(source)).slice(0, 4);
   const agent = ranked.filter(({ source }) => source.via === "AgentKey").slice(0, 2);
-  const agentUrls = new Set(agent.map(({ source }) => source.url));
-  const discovery = ranked.filter(({ source }) => !primary(source) && !agentUrls.has(source.url)).slice(0, sourceCap - official.length - agent.length);
+  const discovery = ranked.filter(({ source }) => !primary(source) && source.via !== "AgentKey").slice(0, sourceCap - official.length - agent.length);
   return [...official, ...discovery, ...agent].map(({ source }, index) => ({
     id: `S${index + 1}`,
     source,
