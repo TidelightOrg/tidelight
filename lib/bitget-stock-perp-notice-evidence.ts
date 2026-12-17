@@ -108,7 +108,9 @@ export type BitgetStockPerpNoticeEvaluation =
 
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const isNonEmpty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
-const isIsoTimestamp = (value: unknown): value is string => typeof value === "string" && value.includes("T") && Number.isFinite(Date.parse(value));
+const isIsoTimestamp = (value: unknown): value is string => typeof value === "string"
+  && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(value)
+  && isIsoDate(value.slice(0, 10)) && Number.isFinite(Date.parse(value));
 const isIsoDate = (value: unknown): value is string => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const timestamp = Date.parse(value + "T00:00:00.000Z");
@@ -195,7 +197,8 @@ function validReconciliation(value: unknown, notice: BitgetDividendFundingSettle
   if (!validSource(source)) return false;
   const reconciliation = value as Partial<VerifiedSettlementReconciliation>;
   const claims = value.evidenceClaims as Record<string, unknown>;
-  return reconciliation.noticeId === notice.noticeId
+  return notice.contract.category === "USDT-FUTURES"
+    && reconciliation.noticeId === notice.noticeId
     && reconciliation.contractSymbol === notice.contract.symbol
     && Number.isSafeInteger(reconciliation.settlementAtMs)
     && Number(reconciliation.settlementAtMs) >= notice.settlement.scheduledAtMs
@@ -213,7 +216,8 @@ function validReconciliation(value: unknown, notice: BitgetDividendFundingSettle
     && distinctResultSource(source, notice.source)
     && isIsoTimestamp(source.retrievedAt)
     && Date.parse(source.retrievedAt) <= evaluatedAtMs
-    && Date.parse(source.retrievedAt) >= Number(reconciliation.settlementAtMs);
+    && Date.parse(source.retrievedAt) >= Number(reconciliation.settlementAtMs)
+    && (source.publishedAt === null || Date.parse(source.publishedAt) >= Number(reconciliation.settlementAtMs));
 }
 
 function validReverseSplitReconciliation(value: unknown, notice: BitgetReverseSplitNotice, evaluatedAtMs: number): value is VerifiedReverseSplitReconciliation {
@@ -235,12 +239,13 @@ function validReverseSplitReconciliation(value: unknown, notice: BitgetReverseSp
 }
 
 function validNotice(value: unknown): value is BitgetStockPerpNotice {
-  if (!isRecord(value) || !validContract(value.contract) || !validSource(value.source) || !isNonEmpty(value.noticeId) || value.noticeId !== value.source.recordId) return false;
+  if (!isRecord(value) || !validContract(value.contract) || !validSource(value.source) || !isNonEmpty(value.noticeId) || value.noticeId !== value.source.recordId
+    || (value.source.captureStatus !== "article_retrieved" && value.source.captureStatus !== "indexed_excerpt_only")
+    || articleRecordId(value.source.url) !== value.noticeId
+    || (value.source.canonicalUrl !== null && articleRecordId(value.source.canonicalUrl) !== value.noticeId)) return false;
   if (value.kind === "stock_reverse_split") {
     const { contract, underlyingEffectiveDate: date, ratio, venueSchedule: schedule, noticeEffects: effects } = value;
     return contract.category === "USDT-FUTURES" && value.source.captureStatus === "article_retrieved"
-      && articleRecordId(value.source.url) === value.noticeId
-      && (value.source.canonicalUrl === null || articleRecordId(value.source.canonicalUrl) === value.noticeId)
       && isRecord(date) && isIsoDate(date.date) && date.timeZoneLabel === "ET" && date.precision === "date_only"
       && isRecord(ratio) && Number.isSafeInteger(ratio.newUnits) && Number.isSafeInteger(ratio.oldUnits)
       && Number(ratio.newUnits) > 0 && Number(ratio.oldUnits) > Number(ratio.newUnits)
@@ -254,7 +259,7 @@ function validNotice(value: unknown): value is BitgetStockPerpNotice {
       && (value.reconciliation === null || isRecord(value.reconciliation));
   }
   if (value.kind === "dividend_funding_settlement") {
-    if (!isRecord(value.settlement)) return false;
+    if (value.source.captureStatus !== "article_retrieved" || !isRecord(value.settlement)) return false;
     const settlement = value.settlement as Record<string, unknown>;
     const amount = settlement.amount;
     if (!isRecord(amount) || !Number.isSafeInteger(settlement.scheduledAtMs) || Number(settlement.scheduledAtMs) <= 0 || settlement.scheduleTimeZone !== "UTC+8"
