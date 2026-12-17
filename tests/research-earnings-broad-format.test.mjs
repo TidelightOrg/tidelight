@@ -67,3 +67,14 @@ test("reported comparisons are not taken from adjusted parentheticals in either 
   const legacy = "<p>Example today reported revenue for the fourth quarter ended September 26, 2026, of $95.1 billion on a non-GAAP basis.</p>";
   assert.equal(parse(legacy), null);
 });
+
+test("legacy dated-revenue prose must identify company totals, not a product or adjusted metric", () => {
+  const ending = " for the fourth quarter ended September 26, 2026, was $95.1 billion, up 12% from a year ago.";
+  for (const label of ["Cloud revenue", "Non-GAAP revenue", "Adjusted revenue", "Services revenue"]) {
+    assert.equal(parse("<p>" + label + ending + "</p>"), null);
+    assert.equal(parse("<p>Example today reported " + label + ending + "</p>"), null);
+  }
+  for (const label of ["Revenue", "Total revenue", "Total company revenue"])
+    assert.equal(parse("<p>" + label + ending + "</p>").revenue.value, 95_100_000_000);
+  assert.equal(parse("<h1>Fiscal 2026 highlights</h1><p>Example today reported revenue" + ending + "</p>").revenue.value, 95_100_000_000);
+});

@@ -132,7 +132,7 @@ function consolidatedRevenueTable(cut: string, period: ReportingPeriod): SourceA
 
 function readRevenue(text: string, period: ReportingPeriod): SourceAmount | null {
   const cut = text.slice(0, 8500);
-  const release = new RegExp("\\brevenue for the (?:first|second|third|fourth) quarter ended " + longDate + ",?\\s+(?:was|of)\\s+" + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,175})", "i").exec(cut);
+  const release = new RegExp("(?:^|[.!?•·]\\s+|\\btoday (?:reported|posted)\\s+)(?:total(?: company)?\\s+)?revenue for the (?:first|second|third|fourth) quarter ended " + longDate + ",?\\s+(?:was|of)\\s+" + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,175})", "i").exec(cut);
   if (release && toDate(release[1], release[2], release[3]) === period.periodEnd) {
     const value = parseUsd(release[4], release[5]);
     if (Number.isFinite(value) && !adjustedOnlyRevenue(release[6])) return { value, ...proseComparisons(release[6]) };
