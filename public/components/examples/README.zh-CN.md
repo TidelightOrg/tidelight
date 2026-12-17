@@ -28,9 +28,35 @@ python rest/market.py
 ./rest/market.sh
 ```
 
-研究示例可能启动数据提供方支持的任务并消耗配额。评估时请使用测试项目和测试密钥。脚本会输出 API 状态和请求 ID；它们会区分 `tokenized_equity_spot` 代币化股票现货交易工具与直接股票及永续合约，只展示服务实际返回的字段。
+研究示例可能启动数据提供方支持的任务并消耗配额。评估时请使用测试项目和测试密钥。JSON 输出包含 API 状态和请求 ID；它们会区分 `tokenized_equity_spot` 代币化股票现货交易工具与直接股票及永续合约，只展示服务实际返回的字段。
 
 只有 API 的数据提供方条款门控允许时，才会返回行情数据。在配置再分发授权前，预期响应为 HTTP 503 `provider_terms_unconfirmed`。示例会显示该响应，不会用缓存或编造的数据代替。Python REST 示例会拒绝重定向，避免将持有者凭证转发至其他主机。
+
+## 先看回答，再查看依据
+
+请使用具有 `research:run` 权限的服务端密钥。以下示例**任选一个**即可。每次提问都会启动真实任务，可能消耗配额，无需安装 SDK。
+
+```sh
+node rest/research.mjs NVDA "What changed after NVIDIA's latest earnings?"
+# 或
+python rest/research.py NVDA "What changed after NVIDIA's latest earnings?"
+```
+
+最先显示的是回答及其局限，而不是链接列表。将输出中的任务 ID 赋给 `JOB_ID`，用 `--job` 查看该任务的完整响应。如果有来源链接，可以在 `result.answer.sections[].sourceUrls` 中找到。该操作仅发送 GET 请求，不会启动新研究任务。
+
+```sh
+node rest/research.mjs --job "$JOB_ID" --json
+python rest/research.py --job "$JOB_ID" --json
+```
+
+追问时，请指定同一项目、同一股票代码下已完成的任务。任选一条命令即可启动新任务。若上下文不可用，接口将返回 `404`，不会悄悄改为独立提问。
+
+```sh
+node rest/research.mjs NVDA "Which risks could change that view?" --context-job "$JOB_ID"
+python rest/research.py NVDA "Which risks could change that view?" --context-job "$JOB_ID"
+```
+
+问题长度为 5–500 个字符。每次启动任务都会生成新的幂等键。轮询超时后应使用输出中的任务 ID 和 `--job` 继续查询，而不是重新启动任务。仅传股票代码仍会启动原有的公司快照任务并输出 JSON。
 
 ## 官方 SDK
 
