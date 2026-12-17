@@ -287,3 +287,59 @@ test("switching jobs aborts the old read and ignores a transport that resolves a
   await act(async () => { original.resolve({ job_id: "first", status: "complete" }); });
   assert.equal(result.current.data.job_id, "second");
 });
+
+test("retained submissions cannot issue requests after switching clients or unmounting", async t => {
+  t.after(cleanup);
+  const calls = [];
+  const makeClient = project => ({ submitResearchAnswer: async ticker => {
+    calls.push([project, ticker]);
+    return { job_id: ticker, status: "queued" };
+  } });
+  let ask;
+  function Probe() { ask = useSubmitResearchAnswer(); return null; }
+  const view = client => React.createElement(TidelightProvider, { client }, React.createElement(Probe));
+  const first = makeClient("first");
+  const { rerender, unmount } = render(view(first));
+  const stale = ask.submit;
+  rerender(view(makeClient("second")));
+  await act(async () => ask.submit("AMD", "What changed?"));
+  await act(async () => assert.rejects(stale("NVDA", "Old request?"), /no longer active/i));
+  assert.equal(ask.job?.job_id, "AMD");
+  assert.equal(ask.error, null);
+  assert.equal(ask.isLoading, false);
+  rerender(view(first));
+  await act(async () => assert.rejects(stale("NVDA", "Another stale request?"), /no longer active/i));
+  assert.equal(ask.job, null);
+  const retained = ask.submit;
+  unmount();
+  await assert.rejects(retained("INTC", "Late request?"), /no longer active/i);
+  assert.deepEqual(calls, [["second", "AMD"]]);
+});
+
+test("a delayed cancel cannot invoke the server for a superseded job or replace a newer one", async t => {
+  t.after(cleanup);
+  const calls = [];
+  const next = deferred();
+  const client = {
+    startCompanyResearch: async ticker => ticker === "NVDA" ? { job_id: ticker, status: "queued" } : next.promise,
+    cancelResearchJob: async job_id => { calls.push(job_id); return { job_id, status: "cancelled" }; },
+  };
+  const { result } = renderHook(useStartCompanyResearch, { wrapper: provider(client) });
+  await act(async () => result.current.start("NVDA"));
+  const oldCancel = result.current.cancel;
+  await act(async () => {
+    const start = result.current.start("AMD");
+    assert.equal(await oldCancel(), null);
+    next.resolve({ job_id: "AMD", status: "queued" });
+    await start;
+  });
+  await act(async () => assert.equal(await oldCancel(), null));
+  assert.deepEqual(result.current.job, { job_id: "AMD", status: "queued" });
+  assert.deepEqual(calls, []);
+  const previousAMD = result.current.cancel;
+  await act(async () => result.current.start("AMD"));
+  await act(async () => assert.equal(await previousAMD(), null));
+  await act(async () => result.current.cancel());
+  assert.deepEqual(calls, ["AMD"]);
+  assert.equal(result.current.job.status, "cancelled");
+});
