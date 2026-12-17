@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor, act } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, act } from "@testing-library/react";
 import { TidelightProvider, TokenizedEquityGrid, useResearchJob, useStartCompanyResearch, useSubmitResearchAnswer, useTokenizedEquities } from "../dist/index.js";
 
 const instrument = {
@@ -119,4 +119,227 @@ test("free-form research submission carries context through the injected client"
   assert.equal(hook.job.job_id, jobId);
   assert.deepEqual(calls, [["NVDA", "What changed?", "stable-key-1", { contextJobId: jobId }]]);
   cleanup();
+});
+
+function provider(client) {
+  return function Wrapper({ children }) {
+    return React.createElement(TidelightProvider, { client }, children);
+  };
+}
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+test("a different instrument query never shows the prior ticker, even after an error", async t => {
+  t.after(cleanup);
+  const next = deferred();
+  const client = { listTokenizedEquities: async ({ underlyingTicker }) =>
+    underlyingTicker === "NVDA" ? { data: [instrument] } : next.promise };
+  const { result, rerender } = renderHook(
+    underlyingTicker => useTokenizedEquities({ underlyingTicker }),
+    { wrapper: provider(client), initialProps: "NVDA" },
+  );
+  await waitFor(() => assert.equal(result.current.data?.data[0].underlying_ticker, "NVDA"));
+  rerender("AMD");
+  assert.equal(result.current.data, null);
+  assert.equal(result.current.isLoading, true);
+  await act(async () => { next.reject(new Error("No AMD response")); });
+  assert.equal(result.current.error?.message, "No AMD response");
+  assert.equal(result.current.data, null);
+  assert.equal(result.current.isLoading, false);
+});
+
+test("a failed second job cannot adopt the first answer; a mismatched response also fails closed", async t => {
+  t.after(cleanup);
+  const client = { getResearchJob: async id => {
+    if (id === "second") throw new Error("No second job");
+    return { job_id: "first", status: "complete", result: { answer: { sections: [{ text: "Original answer" }] } } };
+  } };
+  const { result, rerender } = renderHook(id => useResearchJob(id), { wrapper: provider(client), initialProps: "first" });
+  await waitFor(() => assert.equal(result.current.data?.job_id, "first"));
+  rerender("second");
+  await waitFor(() => assert.equal(result.current.error?.message, "No second job"));
+  assert.equal(result.current.data, null);
+  rerender("third");
+  await waitFor(() => assert.match(result.current.error?.message ?? "", /unexpected research job/i));
+  assert.equal(result.current.data, null);
+  rerender(null);
+  assert.equal(result.current.isLoading, false);
+  assert.equal(result.current.error, null);
+});
+
+test("switching projects hides old reads and submissions even when the same job ID is supplied", async t => {
+  t.after(cleanup);
+  const first = {
+    getResearchJob: async job_id => ({ job_id, status: "complete" }),
+    submitResearchAnswer: async () => ({ job_id: "one" }),
+  };
+  const second = { getResearchJob: async () => { throw new Error("Other project"); } };
+  let read, ask;
+  function Probe() {
+    read = useResearchJob("one");
+    ask = useSubmitResearchAnswer();
+    return null;
+  }
+  const view = client => React.createElement(TidelightProvider, { client }, React.createElement(Probe));
+  const { rerender } = render(view(first));
+  await act(async () => ask.submit("NVDA", "What changed?"));
+  assert.equal(read.data?.job_id, "one");
+  assert.equal(ask.job?.job_id, "one");
+  rerender(view(second));
+  assert.equal(read.data, null);
+  assert.equal(ask.job, null);
+  await waitFor(() => assert.equal(read.error?.message, "Other project"));
+  assert.equal(read.data, null);
+});
+
+test("only the latest submitted research question owns loading, errors and the displayed job", async t => {
+  t.after(cleanup);
+  const first = deferred(), second = deferred(), third = deferred();
+  const pending = [first, second, third];
+  const client = { submitResearchAnswer: () => pending.shift().promise };
+  const { result } = renderHook(useSubmitResearchAnswer, { wrapper: provider(client) });
+  let slow, fast, failure;
+  await act(async () => {
+    slow = result.current.submit("NVDA", "Original?");
+    fast = result.current.submit("AMD", "Newer?");
+  });
+  await act(async () => { second.resolve({ job_id: "newer" }); await fast; });
+  assert.equal(result.current.job.job_id, "newer");
+  await act(async () => { first.resolve({ job_id: "original" }); assert.equal((await slow).job_id, "original"); });
+  assert.equal(result.current.job.job_id, "newer");
+  await act(async () => { failure = result.current.submit("AMD", "What risks?"); });
+  assert.equal(result.current.job, null);
+  assert.equal(result.current.isLoading, true);
+  await act(async () => { third.reject(new Error("Unavailable")); await assert.rejects(failure, /Unavailable/); });
+  assert.equal(result.current.job, null);
+  assert.equal(result.current.error?.message, "Unavailable");
+  assert.equal(result.current.isLoading, false);
+});
+
+test("an earlier rejection cannot clear loading or replace the current submission error", async t => {
+  t.after(cleanup);
+  const first = deferred(), second = deferred();
+  const client = { submitResearchAnswer: ticker => ticker === "NVDA" ? first.promise : second.promise };
+  const { result } = renderHook(useSubmitResearchAnswer, { wrapper: provider(client) });
+  let prior, current;
+  await act(async () => {
+    prior = result.current.submit("NVDA", "Original?");
+    current = result.current.submit("AMD", "Newer?");
+  });
+  await act(async () => { first.reject(new Error("Old error")); await assert.rejects(prior, /Old error/); });
+  assert.equal(result.current.isLoading, true);
+  assert.equal(result.current.error, null);
+  await act(async () => { second.resolve({ job_id: "newer" }); await current; });
+  assert.equal(result.current.job.job_id, "newer");
+  assert.equal(result.current.error, null);
+});
+
+test("late cancellation of one snapshot cannot cancel a newer snapshot in the UI", async t => {
+  t.after(cleanup);
+  const cancellation = deferred();
+  const client = {
+    startCompanyResearch: async ticker => ({ job_id: ticker, status: "queued" }),
+    cancelResearchJob: () => cancellation.promise,
+  };
+  const { result } = renderHook(useStartCompanyResearch, { wrapper: provider(client) });
+  await act(async () => result.current.start("NVDA"));
+  let cancel;
+  await act(async () => { cancel = result.current.cancel(); });
+  await act(async () => result.current.start("AMD"));
+  await act(async () => { cancellation.resolve({ job_id: "NVDA", status: "cancelled" }); await cancel; });
+  assert.deepEqual(result.current.job, { job_id: "AMD", status: "queued" });
+});
+
+test("same-query refresh retains the previous result and clears any stale error on retry", async t => {
+  t.after(cleanup);
+  let reads = 0;
+  const client = { listTokenizedEquities: async () => {
+    reads++;
+    if (reads === 2) throw new Error("Temporary failure");
+    return { data: [instrument], request_id: String(reads) };
+  } };
+  const { result } = renderHook(() => useTokenizedEquities({ underlyingTicker: "NVDA" }), { wrapper: provider(client) });
+  await waitFor(() => assert.equal(result.current.data?.request_id, "1"));
+  await act(async () => result.current.refresh());
+  assert.equal(result.current.data.request_id, "1");
+  assert.equal(result.current.error?.message, "Temporary failure");
+  await act(async () => result.current.refresh());
+  assert.equal(result.current.data.request_id, "3");
+  assert.equal(result.current.error, null);
+});
+
+test("switching jobs aborts the old read and ignores a transport that resolves after abort", async t => {
+  t.after(cleanup);
+  const original = deferred();
+  let signal;
+  const client = { getResearchJob: (job_id, options) => {
+    if (job_id === "first") { signal = options.signal; return original.promise; }
+    return Promise.resolve({ job_id, status: "complete" });
+  } };
+  const { result, rerender } = renderHook(id => useResearchJob(id), { wrapper: provider(client), initialProps: "first" });
+  rerender("second");
+  assert.equal(signal.aborted, true);
+  await waitFor(() => assert.equal(result.current.data?.job_id, "second"));
+  await act(async () => { original.resolve({ job_id: "first", status: "complete" }); });
+  assert.equal(result.current.data.job_id, "second");
+});
+
+test("retained submissions cannot issue requests after switching clients or unmounting", async t => {
+  t.after(cleanup);
+  const calls = [];
+  const makeClient = project => ({ submitResearchAnswer: async ticker => {
+    calls.push([project, ticker]);
+    return { job_id: ticker, status: "queued" };
+  } });
+  let ask;
+  function Probe() { ask = useSubmitResearchAnswer(); return null; }
+  const view = client => React.createElement(TidelightProvider, { client }, React.createElement(Probe));
+  const first = makeClient("first");
+  const { rerender, unmount } = render(view(first));
+  const stale = ask.submit;
+  rerender(view(makeClient("second")));
+  await act(async () => ask.submit("AMD", "What changed?"));
+  await act(async () => assert.rejects(stale("NVDA", "Old request?"), /no longer active/i));
+  assert.equal(ask.job?.job_id, "AMD");
+  assert.equal(ask.error, null);
+  assert.equal(ask.isLoading, false);
+  rerender(view(first));
+  await act(async () => assert.rejects(stale("NVDA", "Another stale request?"), /no longer active/i));
+  assert.equal(ask.job, null);
+  const retained = ask.submit;
+  unmount();
+  await assert.rejects(retained("INTC", "Late request?"), /no longer active/i);
+  assert.deepEqual(calls, [["second", "AMD"]]);
+});
+
+test("a delayed cancel cannot invoke the server for a superseded job or replace a newer one", async t => {
+  t.after(cleanup);
+  const calls = [];
+  const next = deferred();
+  const client = {
+    startCompanyResearch: async ticker => ticker === "NVDA" ? { job_id: ticker, status: "queued" } : next.promise,
+    cancelResearchJob: async job_id => { calls.push(job_id); return { job_id, status: "cancelled" }; },
+  };
+  const { result } = renderHook(useStartCompanyResearch, { wrapper: provider(client) });
+  await act(async () => result.current.start("NVDA"));
+  const oldCancel = result.current.cancel;
+  await act(async () => {
+    const start = result.current.start("AMD");
+    assert.equal(await oldCancel(), null);
+    next.resolve({ job_id: "AMD", status: "queued" });
+    await start;
+  });
+  await act(async () => assert.equal(await oldCancel(), null));
+  assert.deepEqual(result.current.job, { job_id: "AMD", status: "queued" });
+  assert.deepEqual(calls, []);
+  const previousAMD = result.current.cancel;
+  await act(async () => result.current.start("AMD"));
+  await act(async () => assert.equal(await previousAMD(), null));
+  await act(async () => result.current.cancel());
+  assert.deepEqual(calls, ["AMD"]);
+  assert.equal(result.current.job.status, "cancelled");
 });
