@@ -32,7 +32,7 @@ function currentFunding(body: Awaited<ReturnType<typeof publicData>> | null, sym
   const hours = typeof rawHours === "number" ? rawHours
     : typeof rawHours === "string" && /^[1-9]\d?$/.test(rawHours) ? Number(rawHours) : NaN;
   const intervalHours = Number.isInteger(hours) && hours > 0 && hours <= 24 ? hours : null;
-  return { rate, nextUpdate, intervalHours };
+  return { rate, nextUpdate, intervalHours, providerTimestamp: asOf, receivedAt: now };
 }
 
 export async function GET(request: Request) {

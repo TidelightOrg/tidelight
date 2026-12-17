@@ -99,30 +99,40 @@ export function estimateSizeSensitivity(input: Parameters<typeof estimateBookSwe
 
 export type FundingEstimate = { status: "estimated" | "unavailable"; rate: number | null; notional: number | null; cost: number | null; settlementAt: number | null };
 
-export function estimateNextFundingCost(input: {
+type FundingRateInput = {
   notional: number;
   direction: "long" | "short";
   rate: number | null;
-  settlementAt: number | null;
   rateReceivedAt: number | null;
   now: number;
-  settlementNow?: number;
   maxAgeMs?: number;
-}): FundingEstimate {
+};
+
+export function estimateFundingAtRate(input: FundingRateInput): Omit<FundingEstimate, "settlementAt"> {
   const base = {
     rate: Number.isFinite(input.rate) ? input.rate : null,
     notional: Number.isFinite(input.notional) && input.notional > 0 ? input.notional : null,
     cost: null,
-    settlementAt: Number.isFinite(input.settlementAt) ? input.settlementAt : null,
   } as const;
   const maxAgeMs = input.maxAgeMs ?? 15_000;
   const age = input.rateReceivedAt !== null && Number.isFinite(input.rateReceivedAt) ? input.now - input.rateReceivedAt : Infinity;
-  const settlementNow = input.settlementNow ?? input.now;
-  if (base.rate === null || base.notional === null || base.settlementAt === null
-    || !Number.isFinite(input.now) || !Number.isFinite(input.rateReceivedAt) || age < 0 || age > maxAgeMs
-    || !Number.isFinite(settlementNow) || base.settlementAt <= settlementNow || !["long", "short"].includes(input.direction)) {
+  if (base.rate === null || base.notional === null || !Number.isFinite(input.now) || !Number.isFinite(input.rateReceivedAt)
+    || age < 0 || age > maxAgeMs || !["long", "short"].includes(input.direction)) {
     return { ...base, status: "unavailable" };
   }
   const cost = base.notional * base.rate * (input.direction === "long" ? 1 : -1);
   return Number.isFinite(cost) ? { ...base, status: "estimated", cost } : { ...base, status: "unavailable" };
+}
+
+export function estimateNextFundingCost(input: FundingRateInput & {
+  settlementAt: number | null;
+  settlementNow?: number;
+}): FundingEstimate {
+  const estimate = estimateFundingAtRate(input);
+  const settlementAt = Number.isFinite(input.settlementAt) ? input.settlementAt : null;
+  const settlementNow = input.settlementNow ?? input.now;
+  if (settlementAt === null || !Number.isFinite(settlementNow) || settlementAt <= settlementNow) {
+    return { ...estimate, settlementAt, status: "unavailable", cost: null };
+  }
+  return { ...estimate, settlementAt };
 }

@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useLanguage } from "@/app/ui/language-provider";
 import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 import { LeverageControl, OrderGuideSheet, OrderTypeControl, TradingToolsButton, type OrderType, type TradePreferences } from "@/app/ui/futures-workshop-panels";
-import { bestExecutableBookPrices, estimateBookSweep, estimateNextFundingCost, estimateSizeSensitivity, executionSidesForAction, isFreshBookTimestamp, serverAnchoredSnapshotNow, type ExecutionBookLevel, type ExecutionSide } from "@/lib/execution-feasibility";
+import { bestExecutableBookPrices, estimateBookSweep, estimateFundingAtRate, estimateSizeSensitivity, executionSidesForAction, isFreshBookTimestamp, serverAnchoredSnapshotNow, type ExecutionBookLevel, type ExecutionSide } from "@/lib/execution-feasibility";
 import { describeMarketQuoteFreshness, FUTURES_LIVE_QUOTE_MAX_AGE_MS, FUTURES_PAPER_QUOTE_MAX_AGE_MS } from "@/lib/market-quote-freshness";
 import { buildPaperPortfolioAttribution, paperLastPriceAttributionCopy, type PaperFillSource, type PaperPositionSource } from "@/lib/futures-paper-attribution";
 import { summarizePaperEquity } from "@/lib/futures-paper-equity";
@@ -27,7 +27,7 @@ type Candle=ShareCandle;
 type Depth={price:number;size:number};
 type PublicTrade={id:string;price:number;size:number;side:"buy"|"sell";timestamp:number};
 type LiveAccount={availableUSDT:number;equityUSDT:number;holdMode:string;symbolSetting:{marginMode:string;leverage:string}|null;positions:Array<{symbol:string;side:string;quantity:number;entryPrice:number;markPrice:number;unrealizedPnl:number;leverage:number;marginMode:string}>};
-type MarketPayload={market:{symbol:string;lastPrice:number;change24h:number|null;high24h:number|null;low24h:number|null;open24h:number|null;volume24h:number|null;turnover24h:number|null;providerTimestamp:number|null};funding:{rate:number;nextUpdate:number;intervalHours:number|null}|null;candles:Candle[];orderbook:{asks:Depth[];bids:Depth[];timestamp:number|null;receivedAt:number;processingMs?:number};trades:PublicTrade[];interval:string};
+type MarketPayload={market:{symbol:string;lastPrice:number;change24h:number|null;high24h:number|null;low24h:number|null;open24h:number|null;volume24h:number|null;turnover24h:number|null;providerTimestamp:number|null};funding:{rate:number;nextUpdate:number;intervalHours:number|null;providerTimestamp:number;receivedAt:number}|null;candles:Candle[];orderbook:{asks:Depth[];bids:Depth[];timestamp:number|null;receivedAt:number;processingMs?:number};trades:PublicTrade[];interval:string};
 const usd=(value:number,decimals=2)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:decimals,minimumFractionDigits:decimals}).format(value);
 const usdt=(value:number)=>`${new Intl.NumberFormat("en-US",{maximumFractionDigits:2,minimumFractionDigits:2}).format(value)} USDT`;
 const compact=(value:number)=>new Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:2}).format(value);
@@ -88,16 +88,22 @@ const LIVE_TERMS=[
 ] as const;
 const tradeSide=(fill:Fill):"B"|"S"=>fill.action==="open_long"||(fill.action==="close"&&fill.direction==="short")?"B":"S";
 
-function FundingStat({funding, now, receivedAt, chinese}: {
+function hasCurrentFunding(funding: MarketPayload["funding"], now: number): funding is NonNullable<MarketPayload["funding"]> {
+  if (!funding || !Number.isFinite(now) || !Number.isFinite(funding.rate)) return false;
+  const { providerTimestamp, receivedAt, nextUpdate } = funding;
+  return Number.isSafeInteger(providerTimestamp) && Number.isSafeInteger(receivedAt)
+    && receivedAt <= now && now - receivedAt <= 15_000
+    && providerTimestamp <= receivedAt + 5_000 && now - providerTimestamp <= 15_000
+    && Number.isSafeInteger(nextUpdate) && nextUpdate > Math.max(now, providerTimestamp);
+}
+
+function FundingStat({funding, now, chinese}: {
   funding: MarketPayload["funding"];
   now: number | null;
-  receivedAt?: number;
   chinese: boolean;
 }) {
   const title = chinese ? "资金费率 / 下次更新" : "FUNDING / NEXT UPDATE";
-  if (!funding || now === null || receivedAt === undefined || !Number.isFinite(now) || !Number.isFinite(receivedAt)
-      || now < receivedAt || now - receivedAt > 15_000 || !Number.isFinite(funding.rate)
-      || !Number.isSafeInteger(funding.nextUpdate) || funding.nextUpdate <= now) {
+  if (now === null || !hasCurrentFunding(funding, now)) {
     return <div className="station-funding"><span>{title}</span><b>—</b></div>;
   }
   const seconds = Math.ceil((funding.nextUpdate - now) / 1000);
@@ -131,8 +137,8 @@ function PaperExecutionEstimate({action,quantity,direction,symbol,market,clientR
   const sensitivity=entrySide?estimateSizeSensitivity({levels:levels(entrySide),side:entrySide,quantity,referencePrice,oppositeBestPrice:entrySide==="buy"?bestBid:bestAsk,bookTimestamp:validBook?book?.timestamp??null:null,receivedAt:book?.receivedAt,now:snapshotNow}):[];
   const validQuantity=Number.isFinite(quantity)&&quantity>0;
   const tradeDirection=action==="open_long"?"long":action==="open_short"?"short":direction;
-  const funding= !isClose&&tradeDirection&&market?.market.symbol===symbol&&referencePrice&&isFreshBookTimestamp(book?.timestamp,book?.receivedAt,snapshotNow)
-    ? estimateNextFundingCost({notional:quantity*referencePrice,direction:tradeDirection,rate:market.funding?.rate??null,settlementAt:market.funding?.nextUpdate??null,rateReceivedAt:clientRequestStartedAt,now,settlementNow:snapshotNow,maxAgeMs:15_000})
+  const funding= !isClose&&tradeDirection&&market?.market.symbol===symbol&&referencePrice&&isFreshBookTimestamp(book?.timestamp,book?.receivedAt,snapshotNow)&&hasCurrentFunding(market.funding,snapshotNow)
+    ? estimateFundingAtRate({notional:quantity*referencePrice,direction:tradeDirection,rate:market.funding.rate,rateReceivedAt:clientRequestStartedAt,now,maxAgeMs:15_000})
     : null;
   const line=(label:string,result:ReturnType<typeof estimateBookSweep>|null)=><div className="execution-estimate-row"><span>{label}</span>{!validQuantity?<b>Unavailable · enter a valid size</b>:!result||result.status==="unavailable"?<b>Unavailable · fresh book required</b>:<b className={result.status==="estimated"?"":"execution-estimate-warning"}>{result.status==="estimated"?`${result.slippageBps!.toFixed(1)} bps · ${usd(result.averagePrice!,4)}`:`${result.coveragePct.toFixed(0)}% depth · incomplete`}</b>}</div>;
   const stressUnavailable=!stressEntry||stressEntry.status==="unavailable"||(!isClose&&(!stressExit||stressExit.status==="unavailable"));
@@ -140,7 +146,7 @@ function PaperExecutionEstimate({action,quantity,direction,symbol,market,clientR
   return <section className="execution-estimate" aria-label="Visible order book execution estimate">
     <header><span>BITGET · VISIBLE BOOK</span><b>{Number.isFinite(quantity)&&quantity>0?`${quantity.toFixed(4)} contract units`:"Size unavailable"}</b></header>
     {line(isClose?"Close sweep":pendingOrder?"Current-book entry scenario":"Entry sweep",entry)}{isClose?null:line("Exit sweep",exit)}
-    {isClose?null:<div className="execution-estimate-row"><span>{chinese?"下一次资金费结算":"Next funding settlement"}</span><b className={funding?.status==="estimated"?"":"execution-estimate-warning"}>{funding?.status==="estimated"?`${funding.cost!>0?(chinese?"支付 ":"Pays "):funding.cost!<0?(chinese?"收取 ":"Receives "):(chinese?"约 ":"About ")}${usd(Math.abs(funding.cost!),2)} · ${(funding.rate!*100).toFixed(4)}%${chinese?" · 结算时持仓":" · if held at settlement"}`:chinese?"不可用 · 需要最新资金费率":"Unavailable · fresh funding rate required"}</b></div>}
+    {isClose?null:<div className="execution-estimate-row"><span>{chinese?"按当前费率估算":"Funding at current rate"}</span><b className={funding?.status==="estimated"?"":"execution-estimate-warning"}>{funding?.status==="estimated"?`${funding.cost!>0?(chinese?"预计支付 ":"Would pay "):funding.cost!<0?(chinese?"预计收取 ":"Would receive "):(chinese?"约 ":"About ")}${usd(Math.abs(funding.cost!),2)} · ${(funding.rate!*100).toFixed(4)}%`:chinese?"不可用 · 需要最新资金费率":"Unavailable · fresh funding rate required"}</b></div>}
     <div className="execution-estimate-stress"><span>50% depth stress</span><b className={stressIncomplete||stressUnavailable?"execution-estimate-warning":""}>{!validQuantity?"Unavailable · enter a valid size":stressUnavailable?"Unavailable · fresh book required":stressIncomplete?"Insufficient visible depth":isClose?`${stressEntry!.slippageBps!.toFixed(1)} bps · close`:`${stressEntry!.slippageBps!.toFixed(1)} / ${stressExit!.slippageBps!.toFixed(1)} bps · entry / exit`}</b></div>
     {sensitivity.map(({multiplier,sweep:result})=><div key={multiplier} className="execution-estimate-row"><span>{chinese?`${multiplier}× 仓位 · ${isClose?"平仓":"入场"}情景`:`${multiplier}× size · ${isClose?"close":"entry"} scenario`}</span><b className={result.status==="estimated"?"":"execution-estimate-warning"}>{!validQuantity?(chinese?"不可用 · 请输入有效数量":"Unavailable · enter a valid size"):result.status==="estimated"?`${result.slippageBps!.toFixed(1)} bps · ${usd(result.averagePrice!,4)}`:result.status==="insufficient_depth"?(chinese?`深度覆盖 ${result.coveragePct.toFixed(0)}% · 不完整`:`${result.coveragePct.toFixed(0)}% depth · incomplete`):(chinese?"不可用 · 需要最新订单簿":"Unavailable · fresh book required")}</b></div>)}
     <p>{chinese?"仓位情景使用同一可见订单簿，不会更改拟议订单。":"Size scenarios use the same visible book and do not change the proposed order."}</p>
@@ -461,7 +467,7 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
         <div className="station-feed" data-state={freshnessStatus??"waiting"}><i/>{freshnessLabel}</div>
       </div>
       <div className="station-stat"><span>24H HIGH</span><b>{currentPayload?.market.high24h?usd(currentPayload.market.high24h,4):"—"}</b></div><div className="station-stat"><span>24H LOW</span><b>{currentPayload?.market.low24h?usd(currentPayload.market.low24h,4):"—"}</b></div><div className="station-stat"><span>TURNOVER</span><b>{currentPayload?.market.turnover24h?compact(currentPayload.market.turnover24h)+" USDT":"—"}</b></div>
-      <FundingStat funding={currentPayload?.funding ?? null} now={quoteEvaluatedAt} receivedAt={currentPayload?.orderbook.receivedAt} chinese={chinese}/>
+      <FundingStat funding={currentPayload?.funding ?? null} now={quoteEvaluatedAt} chinese={chinese}/>
     </section>
     <DiscoveredPerpetualContext key={symbol} symbol={symbol} />
     <BitgetDividendAdjustmentCard symbol={symbol} />

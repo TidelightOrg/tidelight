@@ -58,7 +58,7 @@ test("funding rates distinguish missing or malformed values from zero and exclud
   }
   for (const fundingRate of ["0", " 0 ", 0, "-0.0001", 0.001]) {
     assert.deepEqual(await get({ ...fresh, data: [{ ...row, fundingRate, cashDividend: "0.37" }] }), {
-      rate: Number(fundingRate), nextUpdate: now + 60_000, intervalHours: 4,
+      rate: Number(fundingRate), nextUpdate: now + 60_000, intervalHours: 4, providerTimestamp: now, receivedAt: now,
     });
   }
 });
@@ -72,6 +72,9 @@ test("funding requires a successful, timely response containing one exact instru
   for (const requestTime of [undefined, null, String(now), now - 15_001, now + 5_001]) {
     assert.equal(await get({ ...fresh, requestTime }), null);
   }
+  const late = await get({ ...fresh, requestTime: now - 14_900 });
+  assert.equal(late.providerTimestamp, now - 14_900);
+  assert.equal(late.receivedAt, now);
   assert.equal(await get({ ...fresh, requestTime: now + 1_000, data: [{ ...row, nextUpdate: now + 500 }] }), null);
   for (const nextUpdate of [true, null, " ", undefined, [now + 1], String(now), now - 1, now + 0.5, now + 86_400_001, "1800000060"]) {
     assert.equal(await get({ ...fresh, data: [{ ...row, nextUpdate, cashDividendNextUpdate: String(now + 30_000) }] }), null);
@@ -83,7 +86,7 @@ test("unknown funding cadence stays unknown without losing valid rates or assumi
   const get = mockFunding(t);
   for (const fundingRateInterval of [null, undefined, "", " ", [8], 0, -1, "1.5", "8h", 25, true, "0x8"]) {
     assert.deepEqual(await get({ ...fresh, data: [{ ...row, fundingRateInterval }] }), {
-      rate: -0.0001, nextUpdate: now + 60_000, intervalHours: null,
+      rate: -0.0001, nextUpdate: now + 60_000, intervalHours: null, providerTimestamp: now, receivedAt: now,
     });
   }
   for (const fundingRateInterval of [1, "2", "4", 8]) {
