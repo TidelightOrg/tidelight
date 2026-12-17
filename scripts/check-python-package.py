@@ -33,6 +33,54 @@ def project_metadata(pyproject: Path) -> tuple[str, str, str]:
     return values["name"], values["version"], values["requires-python"]
 
 
+INSTALLED_PROBE = """
+import io
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+import tidelight
+from tidelight import ApiError, Client, Instrument, InstrumentPage, ResearchAnswer, ResearchAnswerSection, ResearchJob
+
+assert Path(tidelight.__file__).resolve().is_relative_to(Path(sys.argv[1]).resolve())
+assert callable(Client.research_with_agentkey)
+context = "10000000-0000-4000-8000-000000000001"
+job = "10000000-0000-4000-8000-000000000002"
+question = "Which risks could change the outlook?"
+key = "consumer-check-01"
+answer = {
+    "status": "partial",
+    "sections": [{"ticker": "NVDA", "text": "Revenue increased.", "sourceUrls": ["https://example.org/filing"]}],
+    "limitation": "The filing does not name the customers.",
+}
+calls = []
+
+def respond(request, **kwargs):
+    calls.append(request.method)
+    if request.method == "POST":
+        assert request.full_url == "https://api.tidelight.app/v1/research/answers"
+        assert request.get_header("Idempotency-key") == key
+        assert json.loads(request.data) == {"ticker": "NVDA", "question": question, "context_job_id": context}
+        return io.BytesIO(json.dumps({"job_id": job, "status": "queued", "duplicate": False, "request_id": "r1"}).encode())
+    assert request.method == "GET"
+    assert request.full_url == "https://api.tidelight.app/v1/research/jobs/" + job
+    return io.BytesIO(json.dumps({
+        "job_id": job, "ticker": "NVDA", "status": "complete", "attempts": 1, "max_attempts": 3,
+        "result": {"type": "company_snapshot", "answer": answer}, "error": None,
+        "created_at": "2026-01-01T00:00:00Z", "started_at": None, "completed_at": "2026-01-01T00:01:00Z",
+        "retry_at": None, "request_id": "r2",
+    }).encode())
+
+client = Client("tl_test_" + "x" * 43, opener=respond, max_retries=0)
+queued = client.submit_research_answer("NVDA", question, key, context_job_id=context)
+assert queued["job_id"] == job
+assert client.get_research_job(queued["job_id"]).answer == answer
+assert calls == ["POST", "GET"]
+print("Installed wheel imports, simulated follow-up and source-linked answer passed.")
+"""
+
+
 def main() -> None:
     source = Path(sys.argv[1] if len(sys.argv) > 1 else "sdk/python").resolve()
     output_directory = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
@@ -98,11 +146,10 @@ def main() -> None:
                 fail(f"wheel contains unexpected top-level files: {', '.join(sorted(unexpected))}.")
 
         subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", "--target", str(install), str(wheel)], check=True, stdout=subprocess.DEVNULL)
-        env = {**os.environ, "PYTHONPATH": str(install), "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
         subprocess.run(
-            [sys.executable, "-c", "from tidelight import ApiError, Client, Instrument, InstrumentPage, ResearchJob; assert callable(Client.research_with_agentkey); print('installed wheel imports passed')"],
+            [sys.executable, "-I", "-S", "-c", INSTALLED_PROBE, str(install)],
+            cwd=root,
             check=True,
-            env=env,
         )
         if output_directory:
             output_directory.mkdir(parents=True, exist_ok=True)

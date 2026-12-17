@@ -1,70 +1,166 @@
 #!/usr/bin/env node
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stageNpmReleasePackage } from "./prepare-npm-package-release.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const temporary = await mkdtemp(path.join(tmpdir(), "tidelight-package-consumer-"));
-const env = { ...process.env, npm_config_cache: path.join(temporary, "npm-cache") };
+const env = { ...process.env, TIDELIGHT_API_KEY: "", npm_config_cache: path.join(temporary, "npm-cache") };
+
 function run(command, args, cwd, options = {}) {
   const result = spawnSync(command, args, { cwd, env, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, ...options });
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (${result.status}):\n${result.stdout}\n${result.stderr}`);
   return result.stdout;
 }
-function pack(directory, destination, extra = []) {
-  const output = run("npm", ["pack", "--json", "--pack-destination", destination, ...extra], directory);
-  const result = JSON.parse(output)[0];
-  if (!result?.filename) throw new Error(`npm pack did not produce an archive for ${directory}`);
-  return path.join(destination, result.filename);
+
+async function releasePackage(name, source) {
+  run("npm", ["ci", "--prefix", source], root);
+  run("npm", ["run", "build", "--prefix", source], root);
+  const stage = path.join(temporary, name + "-stage");
+  const { manifest } = await stageNpmReleasePackage(path.join(root, source), stage, root);
+  const output = run("npm", ["pack", "--json", "--ignore-scripts", "--pack-destination", temporary], stage);
+  const archive = JSON.parse(output)[0];
+  assert.equal(archive.name, "@tidelight/" + name);
+  assert.equal(archive.version, manifest.version);
+  return { manifest, file: path.join(temporary, archive.filename) };
 }
+
 async function consumer(name, packages) {
   const directory = path.join(temporary, name);
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, "package.json"), JSON.stringify({ name: `tidelight-${name}-consumer`, private: true, type: "module" }));
-  run("npm", ["install", "--no-audit", "--no-fund", ...packages], directory);
+  run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", ...packages], directory);
   return directory;
 }
+
+function probe(directory, code) {
+  run(process.execPath, ["--input-type=module"], directory, { input: 'import assert from "node:assert/strict";\n' + code });
+}
+
+const context = "10000000-0000-4000-8000-000000000001";
+const job = "10000000-0000-4000-8000-000000000002";
+const question = "Which risks could change the outlook?";
+const key = "consumer-check-01";
+const answer = {
+  status: "partial",
+  sections: [{ ticker: "NVDA", text: "Revenue increased.", sourceUrls: ["https://example.org/filing"] }],
+  limitation: "The filing does not name the customers.",
+};
+const request = { ticker: "NVDA", question, context_job_id: context };
+const accepted = { job_id: job, status: "queued", duplicate: false, request_id: "request-1" };
+const transport = `
+  const methods = [];
+  globalThis.fetch = async (url, init) => {
+    methods.push(init.method);
+    if (init.method === "POST") {
+      assert.equal(String(url), "https://api.tidelight.app/v1/research/answers");
+      assert.equal(new Headers(init.headers).get("Idempotency-Key"), ${JSON.stringify(key)});
+      assert.deepEqual(JSON.parse(init.body), ${JSON.stringify(request)});
+      return Response.json(${JSON.stringify(accepted)}, { status: 202 });
+    }
+    assert.equal(init.method, "GET");
+    assert.equal(String(url), "https://api.tidelight.app/v1/research/jobs/${job}");
+    return Response.json({ job_id: "${job}", ticker: "NVDA", status: "complete", result: { answer: ${JSON.stringify(answer)} } });
+  };
+`;
+
 try {
-  for (const packagePath of ["sdk/typescript", "public/components/mcp/server", "packages/react", "packages/cli"]) {
-    run("npm", ["ci", "--prefix", packagePath], root);
-    run("npm", ["run", "build", "--prefix", packagePath], root);
-  }
+  const sdk = await releasePackage("sdk", "sdk/typescript");
+  const sdkOnly = await consumer("sdk", [sdk.file]);
+  probe(sdkOnly, `
+    import { TidelightClient, TidelightApiError } from "@tidelight/sdk";
+    assert.equal(typeof TidelightClient.prototype.researchWithAgentKey, "function");
+    assert.equal(typeof TidelightApiError, "function");
+    ${transport}
+    const client = new TidelightClient({ apiKey: "tl_test_" + "x".repeat(43), maxRetries: 0 });
+    const queued = await client.submitResearchAnswer("NVDA", "${question}", "${key}", { contextJobId: "${context}" });
+    assert.deepEqual(queued, ${JSON.stringify(accepted)});
+    const complete = await client.getResearchJob(queued.job_id);
+    assert.deepEqual(complete.result.answer, ${JSON.stringify(answer)});
+    assert.deepEqual(methods, ["POST", "GET"]);
+  `);
 
-  const sdkManifest = JSON.parse(await readFile(path.join(root, "sdk/typescript/package.json"), "utf8"));
-  const sdkArchive = pack(path.join(root, "sdk/typescript"), temporary);
-  const sdkOnly = await consumer("sdk", [sdkArchive]);
-  run(process.execPath, ["--input-type=module", "-e", `import { TidelightClient, TidelightApiError } from '@tidelight/sdk'; if (typeof TidelightClient.prototype.researchWithAgentKey !== 'function' || typeof TidelightApiError !== 'function') process.exit(1);`], sdkOnly);
+  const mcp = await releasePackage("mcp", "public/components/mcp/server");
+  const mcpOnly = await consumer("mcp", [mcp.file, "@modelcontextprotocol/sdk@" + mcp.manifest.dependencies["@modelcontextprotocol/sdk"]]);
+  probe(mcpOnly, `
+    import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+    import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+    import { TIC_MCP_SERVER, createTidelightMcpServer } from "@tidelight/mcp";
+    assert.equal(TIC_MCP_SERVER.name, "tidelight-intelligence-cloud");
+    const name = "tidelight_submit_research_answer";
+    for (const [scope, enabled] of [["market:read", true], ["research:run", false], ["research:run", true]]) {
+      const calls = [];
+      const server = createTidelightMcpServer(new Set([scope]), async operation => {
+        calls.push(operation);
+        return Response.json(${JSON.stringify(accepted)}, { status: 202 });
+      }, { answersEnabled: enabled });
+      const client = new Client({ name: "installed-consumer", version: "1.0.0" });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      try {
+        await Promise.all([server.connect(a), client.connect(b)]);
+        const allowed = enabled && scope === "research:run";
+        assert.equal((await client.listTools()).tools.some(tool => tool.name === name), allowed);
+        if (!allowed) continue;
+        const result = await client.callTool({ name, arguments: ${JSON.stringify({ ...request, idempotency_key: key })} });
+        assert.deepEqual(result.structuredContent, ${JSON.stringify(accepted)});
+        assert.deepEqual(calls, [{ operation: "research.answer", ticker: "NVDA", question: "${question}", idempotencyKey: "${key}", contextJobId: "${context}" }]);
+      } finally {
+        await Promise.all([server.close(), client.close()]);
+      }
+    }
+  `);
 
-  const mcpStage = path.join(temporary, "mcp-stage");
-  run(process.execPath, ["scripts/prepare-npm-package-release.mjs", "public/components/mcp/server", mcpStage], root);
-  const mcpArchive = pack(mcpStage, temporary, ["--ignore-scripts"]);
-  const mcpOnly = await consumer("mcp", [mcpArchive]);
-  run(process.execPath, ["--input-type=module", "-e", `import { TIC_MCP_SERVER, createTidelightMcpServer } from '@tidelight/mcp'; if (TIC_MCP_SERVER.name !== 'tidelight-intelligence-cloud' || typeof createTidelightMcpServer !== 'function') process.exit(1);`], mcpOnly);
+  const react = await releasePackage("react", "packages/react");
+  const reactConsumer = await consumer("react", [sdk.file, react.file, "react@19.2.8", "react-dom@19.2.8"]);
+  probe(reactConsumer, `
+    import React from "react";
+    import { renderToStaticMarkup } from "react-dom/server";
+    import { TidelightProvider, TokenizedEquityGrid, useSubmitResearchAnswer } from "@tidelight/react";
+    import { access } from "node:fs/promises";
+    const calls = [];
+    const client = { submitResearchAnswer: async (...args) => { calls.push(args); return ${JSON.stringify(accepted)}; } };
+    let send;
+    function Form() {
+      const { submit, job, isLoading } = useSubmitResearchAnswer();
+      send = submit;
+      assert.equal(job, null);
+      assert.equal(isLoading, false);
+      return React.createElement(TokenizedEquityGrid, { instruments: [] });
+    }
+    const markup = renderToStaticMarkup(React.createElement(TidelightProvider, { client }, React.createElement(Form)));
+    assert.ok(markup.includes("No matching instruments"));
+    const queued = await send("NVDA", "${question}", { idempotencyKey: "${key}", contextJobId: "${context}" });
+    assert.deepEqual(queued, ${JSON.stringify(accepted)});
+    assert.deepEqual(calls, [["NVDA", "${question}", "${key}", { contextJobId: "${context}" }]]);
+    await access(new URL(import.meta.resolve("@tidelight/react/styles.css")));
+  `);
 
-  const reactArchive = pack(path.join(root, "packages/react"), temporary);
-  const reactConsumer = await consumer("react", [sdkArchive, reactArchive, "react@19.2.8", "react-dom@19.2.8"]);
-  run(process.execPath, ["--input-type=module", "-e", `import React from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import { TokenizedEquityGrid } from '@tidelight/react'; import { access } from 'node:fs/promises'; const markup=renderToStaticMarkup(React.createElement(TokenizedEquityGrid,{instruments:[]})); if(!markup.includes('No matching instruments')) process.exit(1); await access(new URL('./node_modules/@tidelight/react/tidelight-react.css', 'file://${reactConsumer}/'));`], reactConsumer);
-
-  const cliManifestPath = path.join(root, "packages/cli/package.json");
-  const cliManifest = JSON.parse(await readFile(cliManifestPath, "utf8"));
-  if (cliManifest.dependencies?.["@tidelight/sdk"] !== "file:../../sdk/typescript") throw new Error("CLI source dependency changed; review the staging rule before updating this test.");
-  const stage = path.join(temporary, "cli-stage");
-  await cp(path.join(root, "packages/cli"), stage, { recursive: true, filter: source => !source.includes(`${path.sep}node_modules${path.sep}`) });
-  const stagedManifestPath = path.join(stage, "package.json");
-  const stagedManifest = JSON.parse(await readFile(stagedManifestPath, "utf8"));
-  stagedManifest.dependencies["@tidelight/sdk"] = sdkManifest.version;
-  await writeFile(stagedManifestPath, `${JSON.stringify(stagedManifest, null, 2)}\n`);
-  const cliArchive = pack(stage, temporary, ["--ignore-scripts"]);
-  const cliConsumer = await consumer("cli", [sdkArchive, cliArchive]);
-  const cliBin = path.join(cliConsumer, "node_modules/@tidelight/cli/dist/bin.js");
+  const cli = await releasePackage("cli", "packages/cli");
+  const cliConsumer = await consumer("cli", [sdk.file, cli.file]);
+  const cliBin = path.join(cliConsumer, "node_modules/@tidelight/cli", cli.manifest.bin.tidelight);
   const help = run(process.execPath, [cliBin, "--help"], cliConsumer);
-  if (!help.includes("research agentkey") || !help.includes("market")) throw new Error("Installed CLI help omitted expected research or market commands.");
-  const unauthenticated = spawnSync(process.execPath, [cliBin, "research", "start", "NVDA"], { cwd: cliConsumer, env: { ...env, TIDELIGHT_API_KEY: "" }, encoding: "utf8" });
-  if (unauthenticated.status !== 2 || !/No API key is configured/i.test(unauthenticated.stderr)) throw new Error(`Installed CLI did not stop safely without credentials (exit ${unauthenticated.status}): ${unauthenticated.stderr}`);
+  for (const command of ["research agentkey", "research answer", "--context-job", "market"]) assert.ok(help.includes(command), command);
+  for (const args of [["start", "NVDA"], ["answer", "NVDA", question]]) {
+    const result = spawnSync(process.execPath, [cliBin, "research", ...args], { cwd: cliConsumer, env, encoding: "utf8" });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /No API key is configured/i);
+  }
+  const mock = path.join(cliConsumer, "mock-fetch.mjs");
+  await writeFile(mock, 'import assert from "node:assert/strict";\n' + transport);
+  const args = ["--import", mock, cliBin, "research", "answer", "NVDA", question, "--context-job", context, "--idempotency-key", key, "--wait"];
+  const mockOptions = { env: { ...env, TIDELIGHT_API_KEY: "tl_test_" + "x".repeat(43) } };
+  const plain = run(process.execPath, args, cliConsumer, mockOptions);
+  assert.ok(plain.includes(answer.sections[0].text) && plain.includes(answer.limitation));
+  assert.ok(!plain.includes(answer.sections[0].sourceUrls[0]));
+  const json = JSON.parse(run(process.execPath, [...args, "--json"], cliConsumer, mockOptions));
+  assert.deepEqual(json.result.answer, answer);
 
-  console.log(`Validated clean local consumer installs for @tidelight/sdk@${sdkManifest.version}, staged @tidelight/mcp, @tidelight/react@${JSON.parse(await readFile(path.join(root, "packages/react/package.json"), "utf8")).version}, and staged @tidelight/cli@${cliManifest.version}; exercised SDK and MCP imports, React SSR/CSS, CLI help and pre-network no-credential rejection. No package was published.`);
+  const versions = [sdk, mcp, react, cli].map(({ manifest }) => manifest.name + "@" + manifest.version);
+  console.log("Verified staged consumer installs: " + versions.join(", ") + ". Research requests were simulated. No package was published.");
 } finally {
   await rm(temporary, { recursive: true, force: true });
 }
