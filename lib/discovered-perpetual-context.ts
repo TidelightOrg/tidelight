@@ -3,9 +3,12 @@ import {
   type MarketInstrumentDescriptorV1,
 } from "./market-instrument-schema.ts";
 import {
+  currentResearchCatalogSources,
+  researchIssuerSourceStatus,
   resolveResearchSessionContext,
   type ResearchSessionContext,
 } from "./research-instrument-session.ts";
+import { bitgetCatalogEvidenceWindow } from "./bitget-catalog-clock.ts";
 
 const VALID_ISIN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 const VALID_TICKER = /^[A-Z][A-Z0-9.]{0,9}$/;
@@ -71,15 +74,6 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-function isSecSourceUrl(value: string): boolean {
-  try {
-    const source = new URL(value);
-    return source.protocol === "https:" && source.hostname === "www.sec.gov";
-  } catch {
-    return false;
-  }
-}
-
 function isBitgetSourceUrl(value: string): boolean {
   try {
     const source = new URL(value);
@@ -107,18 +101,13 @@ function exactCatalogRow(catalog: unknown, symbol: string): { catalog: Record<st
 
 function issuerRecordMatches(value: CatalogIssuerEvidence | null, ticker: string, evaluatedAt: Date): boolean {
   if (!value || !value.issuerIdentityVerified || value.issuerRecordMatchCount !== 1) return false;
-  if (!Array.isArray(value.exchanges) || value.exchanges.some((exchange) => typeof exchange !== "string") || value.exchangeRecordCount !== value.exchanges.length) return false;
+  if (!Array.isArray(value.exchanges) || Array.from(value.exchanges).some(exchange =>
+    typeof exchange !== "string" || !exchange || exchange.trim() !== exchange) || value.exchangeRecordCount !== value.exchanges.length) return false;
   const distinctExchanges = [...new Set(value.exchanges)];
   const exchangeFromRecords = distinctExchanges.length === 1 ? distinctExchanges[0] : null;
   if (value.exchange !== exchangeFromRecords) return false;
-  if (value.ticker.trim().toUpperCase() !== ticker || !/^\d{1,10}$/.test(value.cik) || !Number.isSafeInteger(Number(value.cik))) return false;
-  if (!value.companyName.trim() || !isSecSourceUrl(value.sourceUrl) || !Number.isFinite(Date.parse(value.retrievedAt)) || Date.parse(value.retrievedAt) > evaluatedAt.getTime()) return false;
-  try {
-    const sourceCik = new URL(value.sourceUrl).searchParams.get("CIK");
-    return Boolean(sourceCik && Number(sourceCik) === Number(value.cik));
-  } catch {
-    return false;
-  }
+  if (typeof value.ticker !== "string" || value.ticker.trim().toUpperCase() !== ticker || !text(value.companyName)) return false;
+  return researchIssuerSourceStatus({ sourceUrl: value.sourceUrl, cik: value.cik, retrievedAt: value.retrievedAt, evaluatedAt }) === "verified";
 }
 
 function catalogStatus(catalog: Record<string, unknown> | null): string {
@@ -143,7 +132,8 @@ export function resolveDiscoveredPerpetualContext(input: {
   const entry = exactCatalogRow(input.catalog, input.symbol);
   const sourceRecord = entry?.sourceRecord;
   const descriptor = entry?.instrument ?? null;
-  const sourceUrl = descriptor?.evidence.find((item) => item.kind === "catalog" && isBitgetSourceUrl(item.sourceUrl))?.sourceUrl ?? null;
+  const maxAgeMs = bitgetCatalogEvidenceWindow(catalogRecord?.staleAfterMs);
+  const sourceUrl = descriptor ? currentResearchCatalogSources(descriptor, at, maxAgeMs)[0] ?? null : null;
   const productSourceRecordUrl = text(catalogRecord?.sourceUrls && object(catalogRecord.sourceUrls)?.instruments);
   const sources = descriptor?.evidence.filter((item) => isBitgetSourceUrl(item.sourceUrl)).map((item) => ({
     sourceUrl: item.sourceUrl,
@@ -202,6 +192,7 @@ export function resolveDiscoveredPerpetualContext(input: {
     && text(sourceRecord.symbol)?.toUpperCase() === descriptor.nativeInstrumentId.toUpperCase()
     && expectedType !== null
     && descriptor.instrumentType === expectedType
+    && !descriptor.riskFlags.includes("underlying_unverified")
     && underlying !== null
     && underlying.assetId === `isin:${isin}`
     && isin !== null
@@ -215,6 +206,7 @@ export function resolveDiscoveredPerpetualContext(input: {
 
   if (!catalogCurrent) reason = perpetualStatus === "stale" || perpetualStatus === "partial" ? "The latest Bitget USDT-FUTURES feed is stale or partial." : "The current Bitget USDT-FUTURES feed is unavailable or empty.";
   else if (!descriptor) reason = "No unique exact Bitget USDT-FUTURES instrument record is available for this symbol.";
+  else if (!sourceUrl) reason = "The contract’s Bitget catalog evidence was not current or could not be verified at evaluation.";
   else if (!exactInstrumentIdentity && !underlying) reason = "Bitget did not provide a verified underlying ISIN and ticker for this contract.";
   else if (!exactInstrumentIdentity) reason = "The discovered product type, contract, underlying, and Bitget source record do not match exactly.";
   else if (baseTicker) lookupTicker = baseTicker;
@@ -239,7 +231,7 @@ export function resolveDiscoveredPerpetualContext(input: {
   const session = resolveResearchSessionContext({
     instrument: descriptor,
     allowedInstrumentTypes: ["us_stock_perpetual", "us_etf_perpetual"],
-    catalogStatus: catalogCurrent ? "available" : perpetualStatus,
+    catalogStatus: catalogCurrent && descriptor && !sourceUrl ? "stale" : perpetualStatus,
     expectedUnderlyingTicker: exactInstrumentIdentity ? baseTicker : null,
     issuerTicker: issuer?.ticker ?? null,
     issuerExchange: issuer?.exchange ?? null,

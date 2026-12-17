@@ -7,12 +7,12 @@ import {
 } from "./market-instrument-schema.ts";
 import { dedupeMarketInstrumentDescriptors } from "./market-instrument-registry.ts";
 import { BITGET_SPOT_LISTING_PATH, readBitgetSpotListingJson } from "./bitget-spot-listing-cache.ts";
+import { BITGET_CATALOG_MAX_AGE_MS } from "./bitget-catalog-clock.ts";
 
 const API = "https://api.bitget.com/api/v3";
 const API_DOCS = "https://www.bitget.com/docs/catalog/market/market-data";
 const REALITY_DOCS = "https://www.bitget.com/docs/catalog/reality/market-data";
 const CACHE_TTL_MS = 30 * 60 * 1000;
-const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
 const MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 const FUTURE_SKEW_MS = 5 * 60 * 1000;
 
@@ -95,7 +95,7 @@ type RealityStockInfo = { symbol?: unknown; code?: unknown };
 type InstrumentCategory = "SPOT" | "USDT-FUTURES";
 export type BitgetCatalogObservationIntegrity = Readonly<Record<InstrumentCategory, "clear" | "identity_conflict" | "invalid_evidence">>;
 const catalogObservationIntegrity = new WeakMap<BitgetInstrumentCatalog, BitgetCatalogObservationIntegrity>();
-type FeedValue<T> = { rows: T[]; providerTimestamp: number | null; observedAt: number; requestOrder: number };
+type FeedValue<T> = { rows: T[]; providerTimestamp: number | null; observedAt: number; requestStartedAt: number; requestOrder: number };
 type CacheState = { spot?: FeedValue<InstrumentRow>; futures?: FeedValue<InstrumentRow>; reality?: FeedValue<RealityStockInfo> };
 
 const lastGood: CacheState = {};
@@ -186,14 +186,18 @@ async function fetchEnvelope<T>(path: string, fetcher: typeof fetch): Promise<Bi
   return body;
 }
 
-async function loadFeed<T>(path: string, fetcher: typeof fetch, now: number, requestOrder: number): Promise<FeedValue<T>> {
+async function loadFeed<T>(path: string, fetcher: typeof fetch, clock: () => number, requestStartedAt: number, requestOrder: number): Promise<FeedValue<T>> {
   const body = await fetchEnvelope<T[]>(path, fetcher);
+  const observedAt = clock();
+  if (!Number.isSafeInteger(observedAt) || observedAt < requestStartedAt) {
+    throw new BitgetCatalogError("Bitget catalog receipt time precedes the request or is unavailable.", "unavailable");
+  }
   const providerTimestamp = parseTimestamp(body.requestTime);
-  return { rows: body.data, providerTimestamp, observedAt: now, requestOrder };
+  return { rows: body.data, providerTimestamp, observedAt, requestStartedAt, requestOrder };
 }
 
-async function loadInstrumentFeed(path: string, category: InstrumentCategory, fetcher: typeof fetch, now: number, requestOrder: number) {
-  const response = await loadFeed<InstrumentRow>(path, fetcher, now, requestOrder);
+async function loadInstrumentFeed(path: string, category: InstrumentCategory, fetcher: typeof fetch, clock: () => number, requestStartedAt: number, requestOrder: number) {
+  const response = await loadFeed<InstrumentRow>(path, fetcher, clock, requestStartedAt, requestOrder);
   const rows = response.rows.filter(row => Boolean(row) && typeof row === "object" && !Array.isArray(row) && upper(row.category) === category);
   return { ...response, rows, categoryMismatchCount: response.rows.length - rows.length };
 }
@@ -205,7 +209,7 @@ function wrongCategoryOnly(feed: Awaited<ReturnType<typeof loadInstrumentFeed>> 
 function feedAgeStatus<T>(value: FeedValue<T> | undefined, now: number): BitgetCatalogFeedStatus {
   if (!value) return "unavailable";
   if (!value.rows.length) return "empty";
-  if (value.providerTimestamp === null || value.providerTimestamp > now + FUTURE_SKEW_MS || now - value.providerTimestamp > STALE_AFTER_MS) return "stale";
+  if (value.providerTimestamp === null || value.providerTimestamp > now + FUTURE_SKEW_MS || now - value.providerTimestamp > BITGET_CATALOG_MAX_AGE_MS) return "stale";
   return "available";
 }
 
@@ -214,14 +218,15 @@ function withinStaleLimit<T>(value: FeedValue<T>, now: number): boolean {
   return timestamp <= now + FUTURE_SKEW_MS && now - timestamp <= MAX_STALE_MS;
 }
 
-function receivedEarlier<T>(incoming: FeedValue<T>, current: FeedValue<T>) {
-  return incoming.observedAt < current.observedAt || (incoming.observedAt === current.observedAt && incoming.requestOrder < current.requestOrder);
+function startedEarlier<T>(incoming: FeedValue<T>, current: FeedValue<T>) {
+  return incoming.requestStartedAt < current.requestStartedAt
+    || (incoming.requestStartedAt === current.requestStartedAt && incoming.requestOrder < current.requestOrder);
 }
 
 function preserveOrLoad<T>(fresh: FeedValue<T> | null, cached: FeedValue<T> | undefined, now: number, error: unknown): { value?: FeedValue<T>; status: BitgetCatalogFeedStatus; warning?: string } {
   if (fresh && fresh.rows.length > 0) {
     const status = feedAgeStatus(fresh, now);
-    if (cached && withinStaleLimit(cached, now) && (receivedEarlier(fresh, cached)
+    if (cached && withinStaleLimit(cached, now) && (startedEarlier(fresh, cached)
       || (cached.providerTimestamp !== null && (fresh.providerTimestamp === null || cached.providerTimestamp > fresh.providerTimestamp)))) {
       return { value: cached, status: "stale", warning: "Bitget returned an older or unclocked catalog snapshot; the newest prior observation is retained." };
     }
@@ -438,21 +443,26 @@ export async function getBitgetCatalogObservation(options: CatalogOptions = {}) 
 
 async function loadBitgetInstrumentCatalog(options: CatalogOptions): Promise<BitgetInstrumentCatalog> {
   const fetcher = options.fetcher ?? fetch;
-  const now = options.now?.() ?? Date.now();
-  if (!options.forceRefresh && moduleCache && now < moduleCache.expiresAt) return moduleCache.value;
+  const clock = options.now ?? Date.now;
+  const requestStartedAt = clock();
+  if (!options.forceRefresh && moduleCache && requestStartedAt < moduleCache.expiresAt) return moduleCache.value;
   const requestOrder = ++lastRequestOrder;
 
   const spotPath = BITGET_SPOT_LISTING_PATH;
   const futuresPath = "/market/instruments?category=USDT-FUTURES";
   const realityPath = "/reality/market/stock-info";
   const [spotResult, futuresResult, realityResult] = await Promise.allSettled([
-    loadInstrumentFeed(spotPath, "SPOT", fetcher, now, requestOrder),
-    loadInstrumentFeed(futuresPath, "USDT-FUTURES", fetcher, now, requestOrder),
-    loadFeed<RealityStockInfo>(realityPath, fetcher, now, requestOrder),
+    loadInstrumentFeed(spotPath, "SPOT", fetcher, clock, requestStartedAt, requestOrder),
+    loadInstrumentFeed(futuresPath, "USDT-FUTURES", fetcher, clock, requestStartedAt, requestOrder),
+    loadFeed<RealityStockInfo>(realityPath, fetcher, clock, requestStartedAt, requestOrder),
   ]);
   const spotFresh = spotResult.status === "fulfilled" ? spotResult.value : null;
   const futuresFresh = futuresResult.status === "fulfilled" ? futuresResult.value : null;
   const realityFresh = realityResult.status === "fulfilled" ? realityResult.value : null;
+  const completedAt = clock();
+  const now = Math.max(requestStartedAt, spotFresh?.observedAt ?? requestStartedAt,
+    futuresFresh?.observedAt ?? requestStartedAt, realityFresh?.observedAt ?? requestStartedAt,
+    Number.isSafeInteger(completedAt) ? completedAt : requestStartedAt);
   const wrongSpot = wrongCategoryOnly(spotFresh);
   const wrongFutures = wrongCategoryOnly(futuresFresh);
   const wrongCategoryError = new BitgetCatalogError("Bitget catalog response contained no rows from the requested category.", "unavailable");
@@ -460,9 +470,9 @@ async function loadBitgetInstrumentCatalog(options: CatalogOptions): Promise<Bit
   const futures = preserveOrLoad(wrongFutures ? null : futuresFresh, lastGood.futures, now, wrongFutures ? wrongCategoryError : futuresResult.status === "rejected" ? futuresResult.reason : null);
   const reality = preserveOrLoad(realityFresh, lastGood.reality, now, realityResult.status === "rejected" ? realityResult.reason : null);
 
-  if (spot.value && (!lastGood.spot || !receivedEarlier(spot.value, lastGood.spot))) lastGood.spot = spot.value;
-  if (futures.value && (!lastGood.futures || !receivedEarlier(futures.value, lastGood.futures))) lastGood.futures = futures.value;
-  if (reality.value && (!lastGood.reality || !receivedEarlier(reality.value, lastGood.reality))) lastGood.reality = reality.value;
+  if (spot.value && (!lastGood.spot || !startedEarlier(spot.value, lastGood.spot))) lastGood.spot = spot.value;
+  if (futures.value && (!lastGood.futures || !startedEarlier(futures.value, lastGood.futures))) lastGood.futures = futures.value;
+  if (reality.value && (!lastGood.reality || !startedEarlier(reality.value, lastGood.reality))) lastGood.reality = reality.value;
   const spotValue = asFeedValue(spot);
   const futuresValue = asFeedValue(futures);
   const realityValue = asFeedValue(reality);
@@ -531,7 +541,7 @@ async function loadBitgetInstrumentCatalog(options: CatalogOptions): Promise<Bit
     status,
     observedAt: new Date(observedAt).toISOString(),
     providerTimestamp: iso(providerTimestamp),
-    staleAfterMs: STALE_AFTER_MS,
+    staleAfterMs: BITGET_CATALOG_MAX_AGE_MS,
     sourceStatus: { spot: spot.status, usdtFutures: futures.status, reality: reality.status },
     sourceUrls: {
       instruments: `${API}/market/instruments`,
@@ -551,6 +561,9 @@ async function loadBitgetInstrumentCatalog(options: CatalogOptions): Promise<Bit
     SPOT: scopeIntegrity("SPOT", spotFresh?.categoryMismatchCount),
     "USDT-FUTURES": scopeIntegrity("USDT-FUTURES", futuresFresh?.categoryMismatchCount),
   }));
-  if (instruments.length > 0 && status !== "unavailable" && (!moduleCache || now > moduleCache.requestStartedAt || (now === moduleCache.requestStartedAt && requestOrder > moduleCache.requestOrder))) moduleCache = { value: result, expiresAt: now + CACHE_TTL_MS, requestStartedAt: now, requestOrder };
+  if (instruments.length > 0 && status !== "unavailable" && (!moduleCache || requestStartedAt > moduleCache.requestStartedAt
+    || (requestStartedAt === moduleCache.requestStartedAt && requestOrder > moduleCache.requestOrder))) {
+    moduleCache = { value: result, expiresAt: requestStartedAt + CACHE_TTL_MS, requestStartedAt, requestOrder };
+  }
   return result;
 }

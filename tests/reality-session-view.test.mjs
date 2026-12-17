@@ -4,32 +4,130 @@ import { readFileSync } from "node:fs";
 import { getBitgetInstrumentCatalog, resetBitgetInstrumentCatalogCache } from "../lib/bitget-instrument-catalog.ts";
 import { realityTimetable, selectRealityMarketState } from "../lib/bitget-reality-timetable.ts";
 import { spotVenueSnapshot } from "../lib/reality-session-view.ts";
+import { resolveDiscoveredPerpetualContext } from "../lib/discovered-perpetual-context.ts";
 
 const template = JSON.parse(readFileSync(new URL("./fixtures/bitget-reality-market-states-2026-12-11.json", import.meta.url))).data;
 const symbol = "RNVDAUSDT";
 const spot = { category: "SPOT", symbol, baseCoin: "rNVDA", quoteCoin: "USDT", symbolType: "stock", instrumentType: "stock", marketRegion: "US", isin: "US67066G1040", isReality: "yes", status: "online" };
 const reference = { symbol, code: "NVDA", name: "NVIDIA", tradingPeriod: ["regular"] };
 
-async function snapshot(date = "2026-12-17T17:00:00Z") {
-  const at = new Date(date);
-  const now = at.getTime();
+async function snapshot(date = "2026-12-17T17:00:00Z", offsets = {}) {
+  const start = Date.parse(date);
+  const { provider = 0, receipt = 0, evaluation = 0, futuresProvider = provider,
+    referenceProvider = provider, checkCatalogStatus = true } = offsets;
+  const at = new Date(start + evaluation);
+  let calls = 0;
   resetBitgetInstrumentCatalogCache();
-  const catalog = await getBitgetInstrumentCatalog({ forceRefresh: true, now: () => now, fetcher: async input => {
+  const clock = () => start + (calls++ === 0 ? 0 : receipt);
+  const catalog = await getBitgetInstrumentCatalog({ forceRefresh: true, now: clock, fetcher: async input => {
     const url = new URL(input);
     const category = url.searchParams.get("category");
     const data = category === "SPOT" ? [spot] : category === "USDT-FUTURES" ? [
       { ...spot, category, symbol: "NVDAUSDT", baseCoin: "NVDA", type: "perpetual", isRwa: "yes", isReality: "no" },
     ] : [reference];
-    return Response.json({ code: "00000", data, requestTime: now });
+    const providerOffset = category === "SPOT" ? provider : category === "USDT-FUTURES" ? futuresProvider : referenceProvider;
+    return Response.json({ code: "00000", data, requestTime: start + providerOffset });
   } });
-  assert.equal(catalog.status, "available");
+  if (checkCatalogStatus) assert.equal(catalog.status, "available");
   const issuer = {
     ticker: "NVDA", cik: "0001045810", exchange: "Nasdaq", exchangeRecordCount: 1,
+    exchanges: ["Nasdaq"], companyName: "NVIDIA",
     issuerRecordMatchCount: 1, issuerIdentityVerified: true, retrievedAt: at.toISOString(),
     sourceUrl: "https://www.sec.gov/edgar/browse/?CIK=0001045810",
   };
   return { symbol, expectedUnderlyingTicker: "NVDA", catalog, issuer, issuerFreshness: "current", at };
 }
+
+test("real catalog-shaped response separates request start, Bitget time and local receipt", async () => {
+  const date = "2026-12-17T17:00:00.000Z";
+  const snapshotAt = async offsets => {
+    const captured = await snapshot(date, offsets);
+    const spot = spotVenueSnapshot(captured).context;
+    const futures = resolveDiscoveredPerpetualContext({
+      catalog: captured.catalog, symbol: "NVDAUSDT", issuer: captured.issuer, evaluatedAt: captured.at,
+    });
+    return { captured, spot, futures };
+  };
+  const after = await snapshotAt({ provider: 125, receipt: 250, evaluation: 500 });
+  assert.deepEqual([after.spot.status, after.futures.underlyingSession.status, after.futures.issuerLookupTicker],
+    ["open", "open", "NVDA"], "normal receipt lag must not hide the known underlying session");
+  assert.equal(after.captured.catalog.observedAt, "2026-12-17T17:00:00.250Z");
+  assert.equal(after.captured.catalog.providerTimestamp, "2026-12-17T17:00:00.125Z");
+  for (const row of after.captured.catalog.instruments) {
+    for (const evidence of row.instrument.evidence) {
+      assert.equal(evidence.observedAt, "2026-12-17T17:00:00.250Z");
+      assert.equal(evidence.providerTimestamp, "2026-12-17T17:00:00.125Z");
+    }
+  }
+  for (const offsets of [
+    { provider: 125, receipt: 250, evaluation: 200 },
+    { provider: 251, receipt: 250, evaluation: 500 },
+  ]) {
+    const unresolved = await snapshotAt(offsets);
+    assert.deepEqual([unresolved.spot.status, unresolved.futures.underlyingSession.status, unresolved.futures.issuerLookupTicker],
+      ["unknown", "unknown", null], "not-yet-received and post-receipt provider clocks cannot verify the label");
+  }
+});
+
+test("Futures rechecks the exact provider age at receipt, after SEC discovery, and from the catalog cache", async () => {
+  const date = "2026-12-17T17:00:00.000Z";
+  const start = Date.parse(date);
+  const sixHours = 6 * 60 * 60 * 1000;
+  const resolveFutures = (catalog, issuer, ms) =>
+    resolveDiscoveredPerpetualContext({ catalog, symbol: "NVDAUSDT", issuer, evaluatedAt: new Date(start + ms) });
+  const expiredOnReceipt = await snapshot(date, {
+    futuresProvider: -sixHours + 50, receipt: 213, evaluation: 700, checkCatalogStatus: false,
+  });
+  const rejected = resolveFutures(expiredOnReceipt.catalog, expiredOnReceipt.issuer, 700);
+  assert.deepEqual([rejected.issuerLookupTicker, rejected.identity.status, rejected.underlyingSession.status],
+    [null, "unknown", "unknown"], "provider must still be current on actual receipt");
+  assert.equal(expiredOnReceipt.catalog.sourceStatus.usdtFutures, "stale");
+
+  const whileSec = await snapshot(date, { futuresProvider: -sixHours + 475, receipt: 213, evaluation: 700 });
+  assert.equal(resolveFutures(whileSec.catalog, null, 300).issuerLookupTicker, "NVDA");
+  const exactlyCurrent = resolveFutures(whileSec.catalog, { ...whileSec.issuer, retrievedAt: new Date(start + 475).toISOString() }, 475);
+  assert.equal(exactlyCurrent.underlyingSession.status, "open");
+  const expired = resolveFutures(whileSec.catalog, whileSec.issuer, 700);
+  assert.deepEqual([expired.identity.status, expired.underlyingSession.status, expired.underlyingSession.reason],
+    ["unknown", "unknown", "catalog-not-current"], "the first viable lookup cannot freeze freshness while SEC responds");
+
+  const primed = await snapshot(date, { futuresProvider: -sixHours + 120_000, receipt: 213, evaluation: 700 });
+  let fetches = 0;
+  const cached = await getBitgetInstrumentCatalog({ now: () => start + 130_000, fetcher: () => {
+    fetches++;
+    throw new Error("Fixture should not need a provider call for the cached read");
+  } });
+  assert.equal(cached, primed.catalog);
+  assert.equal(fetches, 0);
+  const cachedExpired = resolveFutures(cached, primed.issuer, 130_000);
+  assert.deepEqual([cachedExpired.issuerLookupTicker, cachedExpired.underlyingSession.status], [null, "unknown"]);
+
+  const boundary = await snapshot(date, { futuresProvider: -sixHours + 700, receipt: 213, evaluation: 700 });
+  const evidence = boundary.catalog.instruments.find(row => row.instrument.nativeInstrumentId === "NVDAUSDT").instrument.evidence[0];
+  evidence.providerTimestamp = "2026-12-17T11:00:00.700000000Z";
+  assert.equal(resolveFutures(boundary.catalog, boundary.issuer, 700).underlyingSession.status, "open");
+  evidence.providerTimestamp = "2026-12-17T11:00:00.699999999Z";
+  assert.equal(resolveFutures(boundary.catalog, boundary.issuer, 700).underlyingSession.status, "unknown");
+  evidence.providerTimestamp = "2026-12-17T17:00:00.200Z";
+  boundary.catalog.staleAfterMs = 100;
+  assert.equal(resolveFutures(boundary.catalog, boundary.issuer, 700).underlyingSession.status, "unknown");
+});
+
+test("Spot cannot borrow an exact listing's valid clock for a future Reality reference", async () => {
+  const date = "2026-12-17T17:00:00.000Z";
+  const valid = await snapshot(date, { provider: 75, referenceProvider: 220, receipt: 400, evaluation: 700 });
+  assert.equal(spotVenueSnapshot(valid).context.status, "open", "independently observed listing and reference are both valid");
+  const postReceipt = await snapshot(date, { provider: 75, referenceProvider: 401, receipt: 400, evaluation: 700 });
+  assert.equal(spotVenueSnapshot(postReceipt).context.status, "unknown", "a reference clock after receipt is not usable even if it precedes evaluation");
+
+  const ref = valid.catalog.instruments.find(row => row.instrument.nativeInstrumentId === symbol).instrument.evidence.find(row => row.kind === "reference");
+  ref.providerTimestamp = "2026-12-17T17:00:00.400000001Z";
+  assert.equal(spotVenueSnapshot(valid).context.status, "unknown", "sub-millisecond future reference must not be rounded into bounds");
+  ref.providerTimestamp = "2026-12-17T17:00:00.400000000Z";
+  assert.equal(spotVenueSnapshot(valid).context.status, "open");
+  ref.effectiveAt = "2026-12-17T17:00:00.700000001Z";
+  assert.equal(spotVenueSnapshot(valid).context.status, "unknown");
+});
 
 test("Bitget's documented array and observed US object provide the same timetable, not open status", () => {
   const raw = selectRealityMarketState(template);
@@ -107,6 +205,9 @@ test("missing, stale, conflicting or mismatched inputs do not borrow a plausible
     row => { row.issuerFreshness = "stale"; },
     row => { row.issuer.retrievedAt = stale; },
     row => { row.issuer.sourceUrl = "https://www.sec.gov/edgar/browse/?CIK=999"; },
+    row => { row.issuer.sourceUrl += "&CIK=999"; },
+    row => { row.issuer.sourceUrl = row.issuer.sourceUrl.replace("www.sec.gov", "www.sec.gov:444"); },
+    row => { row.issuer.retrievedAt = row.at.toISOString().replace(/Z$/, "000001Z"); },
     row => { row.issuer.exchangeRecordCount = 2; },
     row => { row.catalog.sourceStatus.spot = "stale"; },
     row => { row.catalog.status = "partial"; },

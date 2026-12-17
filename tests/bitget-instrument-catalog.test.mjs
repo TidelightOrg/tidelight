@@ -333,18 +333,43 @@ test("a late result from an earlier request cannot overwrite the module's newest
 test("requests started in the same millisecond still preserve newer request order", async () => {
   resetBitgetInstrumentCatalogCache();
   let release;
+  let firstReads = 0, secondReads = 0;
   const gate = new Promise(resolve => { release = resolve; });
   const first = getBitgetInstrumentCatalog({
     fetcher: async url => { await gate; return mockFetch(baseTime, "normal", rows => rows.map(row => row.symbol === "NVDAUSDT" ? { ...row, status: "offline" } : row))(url); },
-    now: () => baseTime, forceRefresh: true,
+    now: () => baseTime + (firstReads++ === 0 ? 0 : 250), forceRefresh: true,
   });
-  const newer = await getBitgetInstrumentCatalog({ fetcher: mockFetch(baseTime), now: () => baseTime, forceRefresh: true });
+  const newer = await getBitgetInstrumentCatalog({
+    fetcher: mockFetch(baseTime),
+    now: () => baseTime + (secondReads++ === 0 ? 0 : 125),
+    forceRefresh: true,
+  });
   release();
   await first;
   const after = await getBitgetInstrumentCatalog({ fetcher: () => { throw new Error("should use newer cache"); }, now: () => baseTime + 1 });
   assert.equal(after.status, "available");
   assert.equal(after, newer);
+  assert.equal(after.observedAt, new Date(baseTime + 125).toISOString());
   assert.equal(after.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "NVDAUSDT").instrument.venueStatus, "online");
+
+  const fallback = await getBitgetInstrumentCatalog({ fetcher: mockFetch(baseTime + 1000, "rate-limited"), now: () => baseTime + 1000, forceRefresh: true });
+  assert.equal(fallback.status, "stale");
+  assert.equal(fallback.observedAt, after.observedAt, "cached receipts are not restamped");
+  assert.equal(fallback.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "NVDAUSDT").instrument.venueStatus, "online",
+    "a later receipt from an older request must not replace the newest requested snapshot");
+});
+
+test("a backwards or unusable local clock cannot stamp a validated working catalog", async () => {
+  for (const bad of [baseTime - 1, NaN]) {
+    resetBitgetInstrumentCatalogCache();
+    let reads = 0;
+    const result = await getBitgetInstrumentCatalog({
+      fetcher: mockFetch(baseTime), now: () => reads++ === 0 ? baseTime : bad, forceRefresh: true,
+    });
+    assert.equal(result.status, "unavailable");
+    assert.deepEqual(result.instruments, []);
+    assert.ok(result.warnings.some(message => message.includes("receipt time")));
+  }
 });
 
 test("padded native IDs do not join from either the instrument or Reality reference", async () => {
