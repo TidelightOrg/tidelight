@@ -93,6 +93,8 @@ type InstrumentRow = {
 };
 type RealityStockInfo = { symbol?: unknown; code?: unknown };
 type InstrumentCategory = "SPOT" | "USDT-FUTURES";
+export type BitgetCatalogObservationIntegrity = Readonly<Record<InstrumentCategory, "clear" | "identity_conflict" | "invalid_evidence">>;
+const catalogObservationIntegrity = new WeakMap<BitgetInstrumentCatalog, BitgetCatalogObservationIntegrity>();
 type FeedValue<T> = { rows: T[]; providerTimestamp: number | null; observedAt: number; requestOrder: number };
 type CacheState = { spot?: FeedValue<InstrumentRow>; futures?: FeedValue<InstrumentRow>; reality?: FeedValue<RealityStockInfo> };
 
@@ -425,6 +427,15 @@ export function getBitgetInstrumentCatalog(options: CatalogOptions = {}): Promis
   return normalCatalogRefresh;
 }
 
+export async function getBitgetCatalogObservation(options: CatalogOptions = {}) {
+  const catalog = await getBitgetInstrumentCatalog(options);
+  return {
+    instruments: catalog.instruments,
+    sourceStatus: catalog.sourceStatus,
+    integrity: catalogObservationIntegrity.get(catalog) ?? { SPOT: "invalid_evidence", "USDT-FUTURES": "invalid_evidence" } as const,
+  };
+}
+
 async function loadBitgetInstrumentCatalog(options: CatalogOptions): Promise<BitgetInstrumentCatalog> {
   const fetcher = options.fetcher ?? fetch;
   const now = options.now?.() ?? Date.now();
@@ -532,6 +543,14 @@ async function loadBitgetInstrumentCatalog(options: CatalogOptions): Promise<Bit
     instruments,
     warnings,
   };
+  const conflictingIds = new Set(deduplicated.conflicts.map(item => item.instrumentId));
+  const scopeIntegrity = (category: InstrumentCategory, mismatches = 0): BitgetCatalogObservationIntegrity[InstrumentCategory] =>
+    mappedInstruments.some(item => item.instrument.venueProductId === category && conflictingIds.has(item.instrument.id))
+      ? "identity_conflict" : mismatches > 0 ? "invalid_evidence" : "clear";
+  catalogObservationIntegrity.set(result, Object.freeze({
+    SPOT: scopeIntegrity("SPOT", spotFresh?.categoryMismatchCount),
+    "USDT-FUTURES": scopeIntegrity("USDT-FUTURES", futuresFresh?.categoryMismatchCount),
+  }));
   if (instruments.length > 0 && status !== "unavailable" && (!moduleCache || now > moduleCache.requestStartedAt || (now === moduleCache.requestStartedAt && requestOrder > moduleCache.requestOrder))) moduleCache = { value: result, expiresAt: now + CACHE_TTL_MS, requestStartedAt: now, requestOrder };
   return result;
 }
