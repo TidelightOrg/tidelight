@@ -91,7 +91,7 @@ export default async function CorporateActionsPage({ searchParams }: { searchPar
   const selected = typeof contract === "string" ? contract.toUpperCase() : null;
   const archive = getPublishedBitgetActionLedger(contract);
   return <div className={`content-wrap inner-page ${styles.page}`}>
-    <p className={styles.back}><Link href="/futures">← Stocks Perpetual Desk</Link></p>
+    <p className={styles.back}><Link href="/futures" prefetch={false}>← Stocks Perpetual Desk</Link></p>
     <header className={styles.heading}>
       <div>
         <p className={styles.contract}>BITGET STOCK PERPETUALS</p>

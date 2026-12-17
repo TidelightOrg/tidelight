@@ -105,9 +105,10 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
   const dialogRef = useRef<HTMLDialogElement>(null);
   const active = allowedGroups.flatMap((group) => group.items).find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ?? proOnlyDestination;
   const section = pathname.split("/")[1];
-  const symbol = pathname.match(/^\/markets\/([A-Za-z0-9.-]{1,20})\/?$/)?.[1]?.toUpperCase();
+  const marketActionPage = pathname === "/markets/corporate-actions" || pathname === "/markets/corporate-actions/";
+  const symbol = marketActionPage ? undefined : pathname.match(/^\/markets\/([A-Za-z0-9.-]{1,20})\/?$/)?.[1]?.toUpperCase();
   const activeLabel = pathname === "/decisions" || pathname.startsWith("/decisions/")
-    ? "Decision record" : symbol ?? active?.label ?? secondaryLabels[section] ?? "Workspace";
+    ? "Decision record" : marketActionPage ? "Corporate actions" : symbol ?? active?.label ?? secondaryLabels[section] ?? "Workspace";
   const opener = useRef<HTMLButtonElement>(null);
   const toggleDrawer = (event: MouseEvent<HTMLButtonElement>) => {
     opener.current = event.currentTarget;
@@ -180,7 +181,7 @@ export default function WorkspaceShell({ children, email, avatarUrl, displayName
           <Link className="mobile-brand" href="/"><Image src="/tidelight-mark.svg" alt="" width={36} height={36} priority /><span>tide<span className="brand-light">light</span></span></Link><div className="mobile-theme"><ThemeQuickSwitch /></div><LanguageToggle className="mobile-language-toggle" />
           <nav className={`breadcrumb ${styles.breadcrumb}`} aria-label="Breadcrumb">
             <Link href="/overview" prefetch={false}>Workspace</Link><span aria-hidden="true">/</span>
-            {symbol && active && <><Link href={active.href} prefetch={false}>{active.label}</Link><span aria-hidden="true">/</span></>}
+            {(symbol || marketActionPage) && active && <><Link href={active.href} prefetch={false}>{active.label}</Link><span aria-hidden="true">/</span></>}
             <b aria-current="page">{activeLabel}</b>
           </nav><div className="mobile-utility"><button type="button" className="mobile-menu-toggle" aria-label={mobileMenuOpen ? "Close workspace navigation" : "Open workspace navigation"} aria-expanded={mobileMenuOpen} aria-haspopup="dialog" aria-controls={mobileMenuOpen ? "mobile-workspace-drawer" : undefined} onClick={toggleDrawer}><i/><i/><i/></button><b>{activeLabel}</b><div className="mobile-utility-controls"><ExperienceSwitch /><Link className="top-signin" href={authUnavailable ? pathname : email ? "/account" : "/login"} prefetch={false} onClick={(event) => { if (authUnavailable) { event.preventDefault(); window.location.reload(); } }}>{authUnavailable ? "RETRY" : email ? "ACCOUNT" : "SIGN IN"}</Link></div></div>
           <div className="top-actions"><ExperienceSwitch /><ThemeQuickSwitch /><Link className="top-signin" href={authUnavailable ? pathname : email ? "/account" : "/login"} prefetch={false} onClick={(event) => { if (authUnavailable) { event.preventDefault(); window.location.reload(); } }}>{authUnavailable ? "RETRY" : email ? "ACCOUNT" : "SIGN IN"}</Link></div>

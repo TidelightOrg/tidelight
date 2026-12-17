@@ -16,6 +16,7 @@ export default function MarketsPage() {
         <Link href="/research">Research an event</Link>
         <Link href="/watchlist">Build your company radar</Link>
         <Link href="/markets/compare">DIA reference check</Link>
+        <Link href="/markets/corporate-actions">Corporate actions</Link>
       </div>
     </header>
 

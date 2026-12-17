@@ -48,7 +48,7 @@ The existing META contract card remains scoped to METAUSDT. The public historica
 
 ## Public historical notice ledger
 
-[Corporate actions](https://tidelight.app/markets/corporate-actions) presents an exact-contract archive for CYPHUSDT, METAUSDT and EWYUSDT based on the official Bitget articles checked December 17, 2026 UTC. The archive is linked from the Stocks Perpetual Desk. It does not expand the desk’s contract eligibility, read an account, execute orders, poll a provider, or label a past scheduled time as an observed result.
+[Corporate actions](https://tidelight.app/markets/corporate-actions) presents an exact-contract archive for CYPHUSDT, METAUSDT and EWYUSDT based on the official Bitget articles checked December 17, 2026 UTC. The archive is linked from the Market Map and Stocks Perpetual Desk. It does not expand the desk’s contract eligibility, read an account, execute orders, poll a provider, or label a past scheduled time as an observed result.
 
 - [CYPHUSDT reverse split](https://www.bitget.com/asia/support/articles/12560603902790): 1-for-10, scheduled halt starting at 01:00 UTC December 11, expected reopening at 01:30 UTC but possible delay until 14:40 UTC. Bitget said unfilled and protective orders would be canceled and protection would not be automatically restored. This archive does not verify actual reopening, individual orders or position reconciliation.
 - [METAUSDT cash dividend](https://www.bitget.com/support/articles/12560603902650): USD 0.52/share was provisional and 01:00 UTC on December 12 was the scheduled processing start. The issuer's separate shareholder declaration is not used as proof of what the contract paid.
