@@ -38,3 +38,55 @@
     outline-offset: 2px;
   }
 }
+
+.asset-page.stock-workspace .stock-market-state > button {
+  min-height: 44px;
+  font: 500 13px/1.35 var(--font);
+}
+.asset-page.stock-workspace .session-sheet {
+  background: var(--panel);
+  max-height: min(86dvh, 850px);
+  overscroll-behavior: contain;
+}
+.asset-page.stock-workspace .session-sheet > p,
+.asset-page.stock-workspace .session-sheet .session-limits span {
+  font: 14px/1.55 var(--font);
+}
+.asset-page.stock-workspace .session-sheet .session-reference-meta,
+.asset-page.stock-workspace .session-sheet .session-schedule-row b {
+  font: 500 14px/1.4 var(--font);
+}
+.asset-page.stock-workspace .session-sheet .session-schedule-row small,
+.asset-page.stock-workspace .session-sheet .session-limits b {
+  font: 500 12px/1.4 var(--font);
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.asset-page.stock-workspace .session-sheet .session-schedule-row strong {
+  font: 500 13px/1.4 var(--mono);
+  white-space: nowrap;
+}
+.asset-page.stock-workspace .session-sheet .session-limits a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 780px) {
+  .asset-page.stock-workspace .stock-market-state {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (max-width: 370px) {
+  .asset-page.stock-workspace .session-sheet .session-schedule-row {
+    grid-template-columns: 8px 1fr;
+    gap: 6px 12px;
+  }
+  .asset-page.stock-workspace .session-sheet .session-schedule-row strong {
+    grid-column: 2;
+  }
+}

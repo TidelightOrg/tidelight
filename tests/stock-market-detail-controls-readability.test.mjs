@@ -28,8 +28,8 @@ test("stock detail controls and supporting market data remain readable on phones
   assert.match(css, /\.stock-workspace \.stock-market-state>details>summary\{width:100%;max-width:none\}/);
   assert.match(css, /\.stock-workspace \.session-sheet-head>button\{width:44px;height:44px\}/);
   assert.match(sessionCss, /\.summary\{[^}]*min-height:44px/);
-  assert.match(sessionCss, /\.summaryCopy b\{[^}]*10px/);
-  assert.match(sessionCss, /\.summaryCopy small\{[^}]*9px/);
+  assert.match(sessionCss, /\.summaryCopy b\{[^}]*13px/);
+  assert.match(sessionCss, /\.summaryCopy small\{[^}]*12px/);
   assert.match(sessionCss, /\.close\{display:grid;[^}]*width:44px;height:44px/);
   assert.match(shareCss, /\.button\{[^}]*width:44px;height:44px/);
 });

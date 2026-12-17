@@ -45,7 +45,16 @@ test("spot chart, date range, closing price and share control use only the selec
     "next/link": { default: empty },
     "@/app/ui/use-modal-keyboard": { useModalKeyboard: empty },
     "@/app/ui/chart-share-button": share,
+    "@/lib/bitget-reality-timetable": await import("../lib/bitget-reality-timetable.ts"),
+    "@/lib/reality-session-view": await import("../lib/reality-session-view.ts"),
+    "@/lib/research-instrument-session": await import("../lib/research-instrument-session.ts"),
+    "@/lib/venue-market-sessions": await import("../lib/venue-market-sessions.ts"),
   };
+  const load = name => dependencies[name] ?? (name.endsWith(".css") ? { default: {} } : require(name));
+  const context = await component("research-instrument-context.tsx", load, fetch);
+  dependencies["@/app/ui/research-instrument-context"] = context;
+  dependencies["./research-instrument-context"] = context;
+  dependencies["@/app/ui/market-session-indicator"] = await component("market-session-indicator.tsx", load, fetch);
   const { default: Detail } = await component("asset-detail.tsx", name => dependencies[name] ?? (name.startsWith("@/") || name.endsWith(".css") ? { default: empty } : require(name)), fetch);
   const show = symbol => act(async () => root.render(React.createElement(Detail, { symbol })));
   const find = selector => document.querySelector(selector);
@@ -90,10 +99,21 @@ test("spot chart, date range, closing price and share control use only the selec
     unavailable();
     assert.match(find(".asset-chart-empty").textContent, /match/i);
   }
+  assert.match(find(".stock-market-state summary").textContent, /Check exchange hours/);
+  assert.equal(requests.some(record => record.url.endsWith("instrument-catalog") || record.url.endsWith("fundamentals")), false);
+  await act(async () => find(".stock-market-state summary").click());
+  const catalogRequest = requests.find(record => record.url === "/api/market/instrument-catalog");
+  assert.ok(catalogRequest);
+  assert.match(find(".stock-market-state summary").textContent, /Checking the exchange/);
   await choose("1H");
   await show("RNVDAUSDT");
   assert.equal(find(".asset-profile"), null);
   await answer("RNVDAUSDT", asset("RNVDAUSDT"));
+  assert.equal(catalogRequest.signal.aborted, true);
+  await answer("RAAPLUSDT/fundamentals", { status: "unavailable" });
+  await act(async () => catalogRequest.resolve({ ok: true, json: async () => ({ status: "empty" }) }));
+  assert.match(find(".stock-market-state summary").textContent, /Check exchange hours/);
+  assert.doesNotMatch(find(".stock-market-state").textContent, /RAAPL|Nasdaq|Scheduled open|Scheduled closed/);
   await answer("RAAPLUSDT/candles?interval=1H", history("RAAPLUSDT", "1H", 169));
   unavailable();
   await answer("RNVDAUSDT/candles?interval=1D", history("RNVDAUSDT", "1D", 170));
@@ -102,4 +122,8 @@ test("spot chart, date range, closing price and share control use only the selec
   await answer("RAMDUSDT", asset("RAAPLUSDT"));
   assert.equal(find(".asset-profile"), null);
   assert.match(find('[role="alert"]').textContent, /match/i);
+  await show("BTCUSDT");
+  await answer("BTCUSDT", { asset: { ...asset("BTCUSDT").asset, kind: "crypto" } });
+  assert.equal(find(".stock-market-state"), null);
+  assert.equal(find(".stock-context-card"), null);
 });
