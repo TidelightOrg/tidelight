@@ -364,7 +364,10 @@ export async function POST(request: Request) {
           const capturedFacts = boundedSecFacts(financialFacts);
           stage("SEC filings", sec.status === "fulfilled" && capturedFacts.length ? "complete" : "blocked", sec.status === "fulfilled" ? `${ticker}: ${capturedFacts.length} filed facts` : `${ticker}: SEC facts unavailable`, capturedFacts.length ? `${capturedFacts.length} dated reported values from SEC company facts are available.` : "No eligible SEC facts were retrieved; missing financials are not inferred.", ticker);
           const secIdentity = secResearch ?? await settleWithin(getSecCompanyIdentity(ticker), 2_500).catch(() => null);
-          const earningsEvidence = secIdentity ? await getIssuerEarningsEvidence(secIdentity.cik, researchAsOf, sourceQuestion) : null;
+          const allowGuidance = allowAnalysis && !tokenizedMarketQuestion && !tradeRequested
+            ? linkedOutlook ? linkedOutlook.ticker === ticker && tokenEvidence.then(Boolean) : true : false;
+          const earningsEvidence = secIdentity ? await getIssuerEarningsEvidence(secIdentity.cik, researchAsOf, sourceQuestion,
+            { question, issuer: { cik: secIdentity.cik, ticker, companyName: secIdentity.companyName }, facts: capturedFacts, allowGuidance }) : null;
           const tokenIssuer = linkedOutlook?.ticker === ticker ? await tokenEvidence : null;
           const officialSources = [...(earningsEvidence?.sources ?? []), ...(tokenIssuer ? [tokenIssuer] : [])];
           const official = new Set(officialSources.map(source => source.url));
