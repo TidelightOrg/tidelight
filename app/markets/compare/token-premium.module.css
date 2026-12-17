@@ -1,4 +1,5 @@
-.tool { --tint: color-mix(in srgb, var(--mint-2) 6%, var(--panel)); }
+.tool { --gap-error: var(--red); --tint: color-mix(in srgb, var(--mint-2) 6%, var(--panel)); }
+:global(:root[data-theme="white"]) .tool { --gap-error: #9c3530; }
 .tool h1 { margin: 0; font: 600 clamp(27px, 4vw, 42px)/1.1 var(--display); letter-spacing: -.04em; text-wrap: balance; }
 .tool p { margin: 0; font: 400 14px/1.55 var(--font); color: var(--muted); }
 .tool > p { margin: 10px 0 22px; max-width: 62ch; }
@@ -29,9 +30,9 @@
 }
 .entry input { flex: 1; width: 100%; }
 .entry select { flex: 0 0 92px; font: 550 14px/1.4 var(--font); cursor: pointer; }
-.entry [aria-invalid="true"] { border-color: var(--red); }
+.entry [aria-invalid="true"] { border-color: var(--gap-error); }
 .tool :is(input,select,button,summary):focus-visible { outline: 2px solid var(--mint-2); outline-offset: 2px; }
-.tool .error { color: var(--red); }
+.tool .error { color: var(--gap-error); }
 .readout { border-left: 1px solid var(--line); background: var(--tint); overflow-wrap: anywhere; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: -12px; }
 .row button {
