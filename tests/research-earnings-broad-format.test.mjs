@@ -94,3 +94,22 @@ test("keeps a separately stated reported comparison when an adjusted one follows
   assert.deepEqual(report.segment.results.yoy, { value: 8, direction: "up" });
   assert.equal(parse(revenue + " (in constant currency), up 12% from a year ago."), null);
 });
+
+test("preserves a company-total paragraph boundary without letting a segment label pass", () => {
+  const title = "<h1>Example Reports Fourth Quarter Results</h1>";
+  const part = " for the fourth quarter ended September 26, 2026, was $95.1 billion, up 12% from a year ago.";
+  const total = parse(title + "<p>Revenue" + part + "</p>");
+  assert.equal(total.revenue.value, 95_100_000_000);
+  assert.deepEqual(total.revenue.yoy, { value: 12, direction: "up" });
+  assert.equal(parse(title + "<p>Cloud revenue" + part + "</p>"), null);
+  assert.equal(parse(title + "<script><p>Revenue" + part + "</p></script>"), null);
+  assert.equal(parse(title + "<ix:hidden><p>Revenue" + part + "</p></ix:hidden>"), null);
+});
+
+test("company revenue text cannot borrow growth from a neighboring segment paragraph", () => {
+  const first = "<h1>Example Report.</h1><p>Revenue for the fourth quarter ended September 26, 2026 was $95.1 billion</p>";
+  const next = "<p>Cloud services were up 12% from a year ago.</p>";
+  const report = parse(first + next);
+  assert.equal(report.revenue.value, 95_100_000_000);
+  assert.equal(report.revenue.yoy, undefined);
+});

@@ -20,9 +20,13 @@ const percentPattern = "(\\d{1,4}(?:\\.\\d+)?)(?:%|\\s+percent\\b)";
 const fiscalPattern = /\b(first|second|third|fourth) quarter(?: of)?(?: fiscal(?: year)?)?\s+(20\d{2})\b/i;
 const reverseFiscalPattern = /\bfiscal(?: year)?\s+(20\d{2})\s+(first|second|third|fourth) quarter\b/i;
 
-export function publicFilingText(html: string) {
-  return html.replace(/<(script|style|ix:header|ix:hidden|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]*>/g, " ")
+export function publicFilingText(html: string, keepParagraphs = false) {
+  const visible = html.replace(/<(script|style|ix:header|ix:hidden|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ").replace(/␞/g, " ");
+  const paragraphs = keepParagraphs
+    ? visible.replace(/<(?:p\b[^>]*|\/(?:p|h[1-6])\s*)>/gi, " ␞ ")
+    : visible;
+  return paragraphs.replace(/<[^>]*>/g, " ")
     .replace(/&(?:nbsp|#160|#xA0);/gi, " ")
     .replace(/&(?:amp|#38);/gi, "&")
     .replace(/&(?:#47|#x2f);/gi, "/")
@@ -147,9 +151,10 @@ function consolidatedRevenueTable(cut: string, period: ReportingPeriod): SourceA
   return yoy ? { value, yoy } : null;
 }
 
-function readRevenue(text: string, period: ReportingPeriod): SourceAmount | null {
+function readRevenue(text: string, period: ReportingPeriod, paragraphs: string): SourceAmount | null {
   const cut = text.slice(0, 8500);
-  const release = new RegExp("(?:^|[.!?•·]\\s+|\\btoday (?:reported|posted)\\s+)(?:total(?: company)?\\s+)?revenue for the (?:first|second|third|fourth) quarter ended " + longDate + ",?\\s+(?:was|of)\\s+" + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,175})", "i").exec(cut);
+  const direct = new RegExp("(?:^|[.!?•·␞]\\s+|\\btoday (?:reported|posted)\\s+)(?:total(?: company)?\\s+)?revenue for the (?:first|second|third|fourth) quarter ended " + longDate + ",?\\s+(?:was|of)\\s+" + moneyPattern + "((?:[^.?!␞]|\\.(?=\\d)){0,175})", "i");
+  const release = direct.exec(paragraphs.slice(0, 8_500));
   if (release && toDate(release[1], release[2], release[3]) === period.periodEnd) {
     const value = parseUsd(release[4], release[5]);
     if (Number.isFinite(value) && !amountIsAdjusted(release[6])) return { value, ...proseComparisons(release[6]) };
@@ -222,7 +227,7 @@ export function parseEarningsRelease(input: { html: string; url: string; accepte
   const period = parsePeriod(text, true);
   const releaseTime = Date.parse(input.accepted);
   if (!period || !Number.isFinite(releaseTime) || releaseTime > input.asOf || releaseTime < Date.parse(period.periodEnd) || releaseTime - Date.parse(period.periodEnd) > 125 * day) return null;
-  const revenue = readRevenue(text, period);
+  const revenue = readRevenue(text, period, publicFilingText(input.html, true));
   if (!revenue) return null;
 
   const commentText = input.comment ? publicFilingText(input.comment.html) : "";
