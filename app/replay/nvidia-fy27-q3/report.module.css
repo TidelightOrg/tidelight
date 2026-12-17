@@ -42,3 +42,7 @@
   .numbers dd:first-of-type { grid-column: 2; grid-row: 1 / 3; }
   .numbers dd + dd { grid-column: 1; }
 }
+
+@media (min-width: 781px) {
+  .report { padding-inline: 64px; }
+}

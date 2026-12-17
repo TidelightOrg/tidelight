@@ -92,3 +92,21 @@
   .support-tools .tide-guide-composer input,
   .support-tools .feedback-dialog :is(input, textarea) { font-size: 16px; }
 }
+
+@media (min-width: 781px) {
+  body:has([data-public-research]) .product-quick-actions {
+    left: 6px;
+    flex-direction: column;
+    gap: 0;
+    padding: 2px;
+  }
+  body:has([data-public-research]) .product-quick-actions button { width: 44px; height: 44px; }
+  body:has([data-public-research]) .tide-guide { right: 6px; }
+  body:has([data-public-research]) .tide-guide-launcher {
+    width: 46px;
+    min-height: 46px;
+    justify-content: center;
+    padding: 2px;
+  }
+  body:has([data-public-research]) .tide-guide-launcher > :is(span, i) { display: none; }
+}

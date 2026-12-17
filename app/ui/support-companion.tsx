@@ -116,7 +116,8 @@ export default function SupportCompanion() {
     } catch { }
   }, []);
 
-  useEffect(() => {
+  const restorePosition = useCallback(() => {
+    if (dragRef.current) return;
     const bounds = viewportBounds();
     let restored: { x: number; y: number } = { x: bounds.maxX, y: denseWorkspace ? 8 : bounds.maxY };
     try {
@@ -131,9 +132,21 @@ export default function SupportCompanion() {
     } catch { }
     if (denseWorkspace) restored = { x: Math.max(260, Math.floor(window.innerWidth * 0.60)), y: 8 };
     restored = clampPosition(restored);
-    const timer = window.setTimeout(() => { positionRef.current = restored; setPosition(restored); }, 0);
-    return () => window.clearTimeout(timer);
+    positionRef.current = restored;
+    setPosition(restored);
   }, [clampPosition, viewportBounds, denseWorkspace]);
+
+  useEffect(() => {
+    const launcher = launcherRef.current;
+    if (!launcher) return;
+    const observer = new ResizeObserver(restorePosition);
+    observer.observe(launcher);
+    window.addEventListener("resize", restorePosition);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", restorePosition);
+    };
+  }, [restorePosition, pathname]);
 
   function saveConversation(nextMessages: Message[], updatedAt: number) {
     if (!nextMessages.length) return;
@@ -211,17 +224,6 @@ export default function SupportCompanion() {
   }, [closeGuide, open]);
   useEffect(() => { if (open) endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy, open, intelligence.result, intelligence.stages.length]);
   useEffect(() => () => requestRef.current?.abort(), []);
-  useEffect(() => {
-    const clamp = () => {
-      const current = positionRef.current;
-      if (!current) return;
-      const bounded = clampPosition(current);
-      positionRef.current = bounded;
-      setPosition(bounded);
-    };
-    window.addEventListener("resize", clamp);
-    return () => window.removeEventListener("resize", clamp);
-  }, [clampPosition]);
   function startDrag(event: ReactPointerEvent<HTMLButtonElement>) {
     if (window.matchMedia("(max-width: 780px)").matches) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -239,7 +241,7 @@ export default function SupportCompanion() {
     setPosition(next);
   }
   function endDrag() {
-    if (dragRef.current && positionRef.current) window.localStorage.setItem("tidelight-tide-position", JSON.stringify(positionRef.current));
+    if (draggedRef.current && dragRef.current && positionRef.current) window.localStorage.setItem("tidelight-tide-position", JSON.stringify(positionRef.current));
     dragRef.current = null;
   }
 
