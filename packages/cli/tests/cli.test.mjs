@@ -180,7 +180,7 @@ test("the displayed evidence command reads the same completed answer without a s
   assert.equal(command, "tidelight research get " + jobId + " --json");
   assert.ok(output.includes("Revenue grew."));
   assert.ok(output.indexOf(command) > output.indexOf("Revenue grew."));
-  assert.ok(!output.includes("https://example.org/filing"));
+  assert.doesNotMatch(output, /\bhttps?:\/\//i);
   h.out.length = 0;
   assert.equal(await runCli(command.split(" ").slice(1), h.deps), 0);
   assert.deepEqual(JSON.parse(h.out.join("")), completed);
