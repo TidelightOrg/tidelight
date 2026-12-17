@@ -1,5 +1,7 @@
 import { selectRealityMarketState } from "./bitget-reality-timetable.ts";
 import { getBitgetSpotListings, isBitgetRealityEquitySpot } from "./bitget-spot-listing-cache.ts";
+import { countFreshBitgetRealityQuotes, selectBitgetSpotTickers } from "./bitget-spot-quote-evidence.ts";
+import { MARKET_QUOTE_STALE_AFTER_MS } from "./instrument-identity.ts";
 
 export type BitgetEnvelope<T> = { code: string; msg?: string; requestTime?: number; data: T };
 
@@ -218,6 +220,12 @@ async function fetchBitget<T>(path: string, revalidate: number, timeoutMs = 9000
   return body;
 }
 
+async function readSpotTickers(path: string) {
+  const envelope = await fetchBitget<unknown>(path, 12);
+  const receivedAt = Date.now();
+  return { receivedAt, tickers: selectBitgetSpotTickers(envelope.data, envelope.requestTime, receivedAt) };
+}
+
 function numberOrNull(value: string | undefined): number | null {
   if (value === undefined || value === "") return null;
   const number = Number(value);
@@ -415,31 +423,27 @@ function weekendFlag(value: unknown) {
 export async function getBitgetMarketUniverse() {
   const [instrumentsResult, tickersResult, stockInfoResult, sessionsResult] = await Promise.allSettled([
     getBitgetSpotListings(),
-    fetchBitget<BitgetTicker[]>("/market/tickers?category=SPOT", 12),
+    readSpotTickers("/market/tickers?category=SPOT"),
     fetchBitget<RealityStockInfo[]>("/reality/market/stock-info", 3600, 4500),
     fetchBitget<unknown>("/reality/market/states", 60, 5000),
   ]);
   if (instrumentsResult.status === "rejected") throw instrumentsResult.reason;
   if (tickersResult.status === "rejected") throw tickersResult.reason;
   if (sessionsResult.status === "rejected") console.warn("bitget-market-session-fetch-failed", sessionsResult.reason instanceof Error ? sessionsResult.reason.message : "unknown");
-  const receivedAt = Date.now();
+  const { receivedAt, tickers } = tickersResult.value;
   const instruments = instrumentsResult.value;
-  const tickers = tickersResult.value.data;
   const stocks = stockInfoResult.status === "fulfilled" ? stockInfoResult.value.data : [];
   const session = sessionsResult.status === "fulfilled" ? selectRealityMarketState(sessionsResult.value.data) : null;
   const stockByPair = new Map(stocks.map((stock) => [stock.symbol.toUpperCase(), stock]));
-  const tickerByPair = new Map(tickers.map((ticker) => [ticker.symbol.toUpperCase(), ticker]));
   const assets = instruments
     .filter((instrument) => instrument.category === "SPOT" && instrument.quoteCoin === "USDT" && (!instrument.status || instrument.status === "online"))
     .flatMap((instrument): MarketAsset[] => {
-      const ticker = tickerByPair.get(instrument.symbol.toUpperCase());
+      const ticker = tickers.get(instrument.symbol);
       if (!ticker) return [];
       const reality = isBitgetRealityEquitySpot(instrument);
       const rwa = instrument.isRwa?.toLowerCase() === "yes";
       const stock = reality ? stockByPair.get(instrument.symbol.toUpperCase()) : undefined;
       const underlyingTicker = stock?.code?.toUpperCase() ?? null;
-      const lastPrice = numberOrNull(ticker.lastPrice);
-      if (lastPrice === null) return [];
       const sessions = Array.isArray(stock?.tradingPeriod) ? stock.tradingPeriod : stock?.tradingPeriod ? [stock.tradingPeriod] : [];
       return [{
         symbol: instrument.symbol,
@@ -456,21 +460,14 @@ export async function getBitgetMarketUniverse() {
         marketSessionStatus: reality && session ? "available" : "unavailable",
         receivedAt,
         instrumentStatus: instrument.status ?? null,
-        lastPrice,
-        open24h: numberOrNull(ticker.openPrice24h),
-        change24h: numberOrNull(ticker.price24hPcnt),
-        high24h: numberOrNull(ticker.highPrice24h),
-        low24h: numberOrNull(ticker.lowPrice24h),
-        volume24h: numberOrNull(ticker.volume24h),
-        turnover24h: numberOrNull(ticker.turnover24h),
-        providerTimestamp: numberOrNull(ticker.ts),
+        ...ticker,
         logoUrl: getLogo(instrument.baseCoin, underlyingTicker, reality),
       }];
     })
     .sort((left, right) => Number(right.isReality) - Number(left.isReality) || (right.turnover24h ?? 0) - (left.turnover24h ?? 0));
   const usdtSpotListings = instruments.filter((instrument) => instrument.category === "SPOT" && instrument.quoteCoin === "USDT");
   const listedRealityCount = new Set(usdtSpotListings.filter(isBitgetRealityEquitySpot).map(instrument => instrument.symbol)).size;
-  const liveRealityCount = new Set(assets.filter(asset => asset.isReality).map(asset => asset.symbol)).size;
+  const liveRealityCount = countFreshBitgetRealityQuotes(assets, receivedAt);
 
   return {
     provider: "Bitget",
@@ -482,7 +479,7 @@ export async function getBitgetMarketUniverse() {
     session: session ? { market: session.market, daylightType: session.daylightType, schedule: session.stateList } : null,
     marketSessionStatus: session ? "available" : sessionsResult.status === "fulfilled" && Array.isArray(sessionsResult.value.data) && !sessionsResult.value.data.length ? "empty" : "unavailable",
     coverage: { total: assets.length, rTokens: liveRealityCount, listedRTokens: listedRealityCount, listedSpotPairs: usdtSpotListings.length, unavailableRTokens: Math.max(0, listedRealityCount - liveRealityCount), rwa: assets.filter((asset) => asset.isRwa).length, crypto: assets.filter((asset) => asset.kind === "crypto").length },
-    staleAfterMs: 120_000,
+    staleAfterMs: MARKET_QUOTE_STALE_AFTER_MS,
     metadataStatus: stockInfoResult.status === "fulfilled" ? "available" : "partial",
   };
 }
@@ -491,11 +488,11 @@ export async function getBitgetAsset(symbol: string): Promise<MarketAsset | null
   const marketQuery = new URLSearchParams({ category: "SPOT", symbol });
   const stockQuery = new URLSearchParams({ symbol });
   const instruments = await fetchBitget<BitgetInstrument[]>(`/market/instruments?${marketQuery}`, 1800);
-  const instrument = instruments.data.find((item) => item.category === "SPOT" && item.symbol.toUpperCase() === symbol);
+  const instrument = instruments.data.find((item) => item.category === "SPOT" && item.symbol === symbol);
   if (!instrument) return null;
   const reality = isBitgetRealityEquitySpot(instrument);
-  const [tickers, stockInfo, states] = await Promise.all([
-    fetchBitget<BitgetTicker[]>(`/market/tickers?${marketQuery}`, 12),
+  const [{ receivedAt, tickers }, stockInfo, states] = await Promise.all([
+    readSpotTickers(`/market/tickers?${marketQuery}`),
     reality
       ? fetchBitget<RealityStockInfo[]>(`/reality/market/stock-info?${stockQuery}`, 3600, 4500).catch(() => null)
       : Promise.resolve(null),
@@ -503,13 +500,11 @@ export async function getBitgetAsset(symbol: string): Promise<MarketAsset | null
       ? fetchBitget<unknown>("/reality/market/states", 60, 5000).catch(() => null)
       : Promise.resolve(null),
   ]);
-  const ticker = tickers.data.find((item) => item.symbol.toUpperCase() === symbol);
+  const ticker = tickers.get(symbol);
   if (!ticker) return null;
   const rwa = instrument.isRwa?.toLowerCase() === "yes";
   const stock = stockInfo?.data.find((item) => item.symbol.toUpperCase() === symbol);
   const underlyingTicker = stock?.code?.toUpperCase() ?? null;
-  const lastPrice = numberOrNull(ticker.lastPrice);
-  if (lastPrice === null) return null;
   const sessions = Array.isArray(stock?.tradingPeriod) ? stock.tradingPeriod : stock?.tradingPeriod ? [stock.tradingPeriod] : [];
   const marketSession = selectRealityMarketState(states?.data);
   return {
@@ -525,16 +520,9 @@ export async function getBitgetAsset(symbol: string): Promise<MarketAsset | null
     tradingSessions: sessions,
     marketSession: marketSession ? { market: marketSession.market, daylightType: marketSession.daylightType, schedule: marketSession.stateList } : null,
     marketSessionStatus: marketSession ? "available" : "unavailable",
-    receivedAt: Date.now(),
+    receivedAt,
     instrumentStatus: instrument.status ?? null,
-    lastPrice,
-    open24h: numberOrNull(ticker.openPrice24h),
-    change24h: numberOrNull(ticker.price24hPcnt),
-    high24h: numberOrNull(ticker.highPrice24h),
-    low24h: numberOrNull(ticker.lowPrice24h),
-    volume24h: numberOrNull(ticker.volume24h),
-    turnover24h: numberOrNull(ticker.turnover24h),
-    providerTimestamp: numberOrNull(ticker.ts),
+    ...ticker,
     logoUrl: getLogo(instrument.baseCoin, underlyingTicker, reality),
   };
 }

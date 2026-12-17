@@ -125,7 +125,7 @@ test("the Reality summary, instrument detail and compact projection share a type
     if (u.pathname.endsWith("/market/tickers")) {
       assert.deepEqual(init.next, { revalidate: 12 });
       return Response.json(envelope(stocks.filter(row => !u.searchParams.has("symbol") || row.symbol === u.searchParams.get("symbol"))
-        .map(row => ({ symbol: row.symbol, lastPrice: "128.42", ts: String(now - 1000) })), now));
+        .map(row => ({ symbol: row.symbol, category: "SPOT", lastPrice: "128.42", ts: String(now - 1000) })), now));
     }
     stateRequests++;
     return Response.json(envelope(state, now));

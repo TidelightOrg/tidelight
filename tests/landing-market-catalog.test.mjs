@@ -21,7 +21,7 @@ test("the homepage gets five distinct verified links and the original market end
     symbol, underlyingTicker: ticker, kind: "rtoken", isReality: true, logoUrl: null, lastPrice: 180,
   });
   const eligible = ["NVDA", "MSFT", "AAPL", "AMZN", "AMD", "META"].map(ticker => make(ticker));
-  globalThis.catalogFixture = { generatedAt: 12345, coverage: { rTokens: 139 }, assets: [
+  globalThis.catalogFixture = { generatedAt: 12345, coverage: { rTokens: 128, listedRTokens: 139 }, assets: [
     { ...make("BTC"), kind: "crypto" }, { ...make("COIN"), isReality: false }, make(null, "EMPTY"),
     eligible[0], make("NVDA", "ANOTHER"), ...eligible.slice(1),
   ] };
