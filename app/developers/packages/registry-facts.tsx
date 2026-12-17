@@ -85,7 +85,7 @@ export function PackageRegistryCard({ packageId, name, summary, href, ecosystem,
   const registryName = entry.registry === "npm" ? "npm" : "PyPI";
   return <article {...localizeAfterHydration} className={`tic-package-card ${entry.status === "published" && entry.version ? "is-published" : "is-unavailable"}`}>
     <div className="tic-package-card-top"><PackageLanguageMark packageId={packageId} /><span className="tic-package-number">0{index + 1} / {ecosystem}</span></div>
-    <h3><code>{name}</code></h3><p>{summary}</p>
+    <h3><code>{name}</code></h3><p>{translate(summary)}</p>
     <div className="tic-package-card-status" aria-busy={checking}>
       <span className="tic-package-status-mark" aria-hidden="true">{entry.status === "published" && entry.version ? "✓" : "·"}</span>
       <a className={styles.source} href={entry.url}>
