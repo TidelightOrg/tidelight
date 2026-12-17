@@ -57,10 +57,21 @@ export function makeResearchAnswer(rows: readonly AnswerRow[], expected: number,
 const stopWords = new Set(["also", "after", "amid", "could", "does", "from", "have", "latest", "that", "them", "then", "they", "this", "what", "when", "where", "which", "with", "would"]);
 const primary = (source: Source) => source.via === "Issuer primary source" || source.via === "Official source";
 
+export function restorePublicSynthesisEvidence<T extends Source>(published: readonly T[], discovery: readonly T[]): T[] {
+  const publicByUrl = new Map(takeResearchEvidence(discovery.filter(source => source?.via !== "AgentKey"))
+    .map(source => [researchEvidenceUrlKey(source.url), source]));
+  return published.map(source => {
+    if (source.via !== "AgentKey") return source;
+    const match = publicByUrl.get(researchEvidenceUrlKey(source.url));
+    return match ? { ...match, url: source.url } : source;
+  });
+}
+
 export function packResearchSources<T extends Source>(sources: readonly T[], question: string) {
   const words = [...new Set(question.toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? [])].filter(word => !stopWords.has(word));
   const distinct = takeResearchEvidence([...sources.filter(source => source.via === "Official source"),
-    ...sources.filter(source => source.via === "Issuer primary source"), ...sources]);
+    ...sources.filter(source => source.via === "Issuer primary source"),
+    ...sources.filter(source => source.via !== "AgentKey"), ...sources]);
   const ranked = distinct.map((source, index) => {
     const combined = (source.title + " " + source.snippet.slice(0, 500)).toLowerCase();
     const score = words.reduce((n, word) => n + Number(combined.includes(word)), 0);
@@ -68,8 +79,7 @@ export function packResearchSources<T extends Source>(sources: readonly T[], que
   }).sort((a, b) => b.score - a.score || a.index - b.index);
   const official = ranked.filter(({ source }) => primary(source)).slice(0, 4);
   const agent = ranked.filter(({ source }) => source.via === "AgentKey").slice(0, 2);
-  const agentUrls = new Set(agent.map(({ source }) => source.url));
-  const discovery = ranked.filter(({ source }) => !primary(source) && !agentUrls.has(source.url)).slice(0, sourceCap - official.length - agent.length);
+  const discovery = ranked.filter(({ source }) => !primary(source) && source.via !== "AgentKey").slice(0, sourceCap - official.length - agent.length);
   return [...official, ...discovery, ...agent].map(({ source }, index) => ({
     id: `S${index + 1}`,
     source,

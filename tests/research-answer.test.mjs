@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { explicitTradeResearch, expandResearchCitations, makeResearchAnswer, packResearchSources } from "../lib/research-answer.ts";
+import { explicitTradeResearch, expandResearchCitations, makeResearchAnswer, packResearchSources, restorePublicSynthesisEvidence } from "../lib/research-answer.ts";
 
 const official = { title: "Quarterly report", url: "https://www.sec.gov/report", snippet: "Company-reported revenue.", publisher: "SEC", publishedAt: "2026-12-09", via: "Official source" };
 const next = { ...official, url: "https://example.org/earnings", via: "Public feeds", title: "Earnings and customer risks", snippet: "e".repeat(900) };
@@ -59,4 +59,51 @@ test("only bounded, well-formed HTTPS references become citations; separate pass
   const answer = makeResearchAnswer([row], 1);
   assert.equal(answer.status, "partial");
   assert.deepEqual(answer.sections[0].sourceUrls, [official.url, official.url + "#footnote"]);
+});
+
+test("AgentKey evidence cannot displace discovery after its two reserved slots are filled", () => {
+  const fallbackFeeds = Array.from({ length: 8 }, (_, index) => ({
+    ...next, url: `https://example.org/feed/${index}`, title: "Other market news",
+  }));
+  const attachedEvidence = Array.from({ length: 6 }, (_, index) => ({
+    ...next, url: `https://example.org/agent/${index}`, via: "AgentKey",
+  }));
+  const packed = packResearchSources([...attachedEvidence, ...fallbackFeeds, official], question);
+  assert.equal(packed.length, 10);
+  assert.deepEqual(packed.map(({ source }) => source), [
+    official, ...fallbackFeeds.slice(0, 7), ...attachedEvidence.slice(0, 2),
+  ]);
+  assert.deepEqual(packResearchSources(attachedEvidence, question).map(({ source }) => source),
+    attachedEvidence.slice(0, 2));
+});
+
+test("a duplicate AgentKey URL cannot hide a public discovery source", () => {
+  const canonical = { ...next, url: "https://example.org/evidence" };
+  const alias = { ...canonical, url: "https://EXAMPLE.ORG:443/evidence", via: "AgentKey" };
+  const attached = Array.from({ length: 2 }, (_, index) => ({
+    ...next, url: `https://example.org/attached/${index}`, via: "AgentKey",
+  }));
+  for (const sources of [
+    [...attached, alias, canonical, official],
+    [official, canonical, alias, ...attached],
+  ]) {
+    assert.deepEqual(packResearchSources(sources, question).map(({ source }) => source),
+      [official, canonical, ...attached]);
+  }
+});
+
+test("caller-preselected AgentKey aliases use public excerpts for synthesis without changing published links", () => {
+  const publicCopy = { ...next, url: "https://example.org/collision", snippet: "Independently retrieved public evidence" };
+  const agentAlias = { ...publicCopy, url: "https://EXAMPLE.ORG:443/collision", via: "AgentKey", snippet: "AgentKey excerpt" };
+  const attached = Array.from({ length: 2 }, (_, i) => ({
+    ...next, url: `https://example.org/attached/${i}`, via: "AgentKey",
+  }));
+  const notPublished = { ...next, url: "https://example.org/not-published" };
+  const visible = [official, ...attached, agentAlias];
+  const packed = packResearchSources(restorePublicSynthesisEvidence(visible, [publicCopy, notPublished]), question);
+  assert.deepEqual(packed.map(({ source }) => source.url), [official.url, agentAlias.url, ...attached.map(source => source.url)]);
+  assert.equal(packed[1].context.excerpt, publicCopy.snippet);
+  assert.equal(packed[1].context.kind, "Public feeds");
+  assert.equal(visible[3], agentAlias);
+  assert.equal(visible[3].via, "AgentKey");
 });

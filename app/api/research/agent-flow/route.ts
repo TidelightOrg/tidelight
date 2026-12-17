@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
 import { configuredAiProviders, type ProviderAttempt } from "@/lib/ai-fallback";
-import { explicitTradeResearch, makeResearchAnswer, takeResearchEvidence } from "@/lib/research-answer";
+import { explicitTradeResearch, makeResearchAnswer, restorePublicSynthesisEvidence, takeResearchEvidence } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
 import { filingAnswer, filingAnswerLimitation, isContextualManagementOutlook, type FilingIssuer } from "@/lib/research-answer-filing";
 import { getIssuerEarningsEvidence, type IssuerEarningsEvidence } from "@/lib/research-answer-sec";
@@ -29,7 +29,7 @@ export const maxDuration = 120;
 
 type Stage = { id: string; agent: string; status: "running" | "complete" | "blocked"; title: string; detail: string; at: string; asset?: string };
 type ResearchFact = { id: string; label: string; value: number; unit: string; periodEnd: string; fiscalPeriod?: string; filedAt: string; form: string; sourceUrl: string };
-type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; filingIssuer: FilingIssuer | null; tokenIssuer: FlowEvidence | null; earningsEvidence: IssuerEarningsEvidence | null; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
+type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; synthesisSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; filingIssuer: FilingIssuer | null; tokenIssuer: FlowEvidence | null; earningsEvidence: IssuerEarningsEvidence | null; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
 function secFactExcerpt(fact: ResearchFact) {
   return `${fact.label}: ${fact.value} ${fact.unit}; period ended ${fact.periodEnd}; filed ${fact.filedAt} (${fact.form}).`;
 }
@@ -403,7 +403,8 @@ export async function POST(request: Request) {
             ticker,
           );
           return { ticker, issuer: market?.name ?? spotAsset?.name ?? getIssuerName(ticker), secStatus: sec.status === "fulfilled" ? "available" as const : "unavailable" as const, financialFacts: capturedFacts, filingIssuer: secIdentity ? { cik: secIdentity.cik, ticker, companyName: secIdentity.companyName } : null, tokenIssuer, earningsEvidence, agentKeyContext: liveAgentKey.context, agentKeyTools, perp: market, spot: spotAsset,
-            candles: market && candles.status === "fulfilled" ? candles.value : [], sources: evidence, visibleSources };
+            candles: market && candles.status === "fulfilled" ? candles.value : [], sources: evidence, visibleSources,
+            synthesisSources: restorePublicSynthesisEvidence(visibleSources, feedEvidence) };
         }));
         const lookbackDays = issuerEvidenceLookbackDays(sourceQuestion);
         for (const snap of snapshots) stage("Evidence scout", snap.sources.length ? "complete" : "blocked", `${snap.ticker}: ${snap.sources.length} source headlines`, snap.sources.length ? `Collected dated headlines from the last ${lookbackDays} days across ${new Set(snap.sources.map(source => source.publisher)).size} publishers; ${new Set(snap.sources.map(source => new URL(source.url).hostname)).size} source domains, original links attached below.` : `No attributable public coverage was reached within the ${lookbackDays}-day search window.`, snap.ticker);
@@ -423,7 +424,7 @@ export async function POST(request: Request) {
             model = await synthesizeResearch({
               question, marketScope: tokenizedMarketQuestion ? "tokenized" : "issuer", priorContext: researchContext,
               instrumentDefinitions: buildFlowInstrumentDefinitions(snapshots, tokenizedMarketQuestion),
-              assets: snapshots.map(snap => ({ ticker: snap.ticker, issuer: snap.issuer, sources: snap.visibleSources })),
+              assets: snapshots.map(snap => ({ ticker: snap.ticker, issuer: snap.issuer, sources: snap.synthesisSources })),
             }, {
               budgetMs: 45_000, deadlineAt: analysisDeadline, healthAware: true,
               onProviderRouting: decision => { providerRouting = decision; },

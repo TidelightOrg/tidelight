@@ -4,7 +4,7 @@ import { gatherIssuerEvidenceWithCoverage, type FlowEvidence } from "@/lib/agent
 import { agentKeyIssuerEvidence } from "@/lib/agentkey-flow-sources";
 import { canonicalKindForMarketAsset } from "@/lib/instrument-identity";
 import { buildFlowInstrumentDefinitions } from "@/lib/agent-flow-policy";
-import { makeResearchAnswer, takeResearchEvidence, type ResearchAnswer } from "@/lib/research-answer";
+import { makeResearchAnswer, restorePublicSynthesisEvidence, takeResearchEvidence, type ResearchAnswer } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
 import { filingAnswer, filingAnswerLimitation, isContextualManagementOutlook } from "@/lib/research-answer-filing";
 import { getIssuerEarningsEvidence } from "@/lib/research-answer-sec";
@@ -182,7 +182,7 @@ export async function runCompanySnapshot(ticker: string, request?: { question: s
     ? await synthesizeResearch({
       question, marketScope: tokenized ? "tokenized" : "issuer", priorContext: !threadDecision.fresh && previous ? { question: previous.question, answer: previous.answer } : undefined,
       instrumentDefinitions: tokenized ? buildFlowInstrumentDefinitions([{ ticker, issuer, perp: verifiedPerpetual, spot }], tokenized) : undefined,
-      assets: [{ ticker, issuer, sources }],
+      assets: [{ ticker, issuer, sources: restorePublicSynthesisEvidence(sources, feeds.items) }],
     }, { budgetMs: 10_000, deadlineAt: generatedAt + 32_000 }).catch(() => null)
     : null;
   const fallback = allowAnalysis && !model && !tokenized && (!linkedOutlook || tokenIssuer) ? filingAnswer(question, facts, generatedAt, official, earningsEvidence ?? undefined, filingIssuer) : null;
