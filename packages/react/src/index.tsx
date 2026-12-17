@@ -1,4 +1,4 @@
-import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { InstrumentPage, ResearchJob, TidelightClient, TokenizedEquityInstrument } from "@tidelight/sdk";
 
 export type TidelightReactClient = Pick<TidelightClient, "listTokenizedEquities" | "startCompanyResearch" | "getResearchJob" | "cancelResearchJob"> & {
@@ -91,39 +91,60 @@ export function useResearchJob(jobId: string | null, options: { pollIntervalMs?:
 type AcceptedJob = { job_id: string; status: string; duplicate: boolean; request_id: string };
 type MutationState = { owner: object; job: AcceptedJob | null; isLoading: boolean; error: Error | null };
 
+const useClientLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
+
 function useResearchMutation(client: TidelightReactClient) {
   const owner = useMemo(() => ({ client }), [client]);
+  const activeOwner = useRef<object | null>(null);
+  const latest = useRef<MutationState | null>(null);
   const [state, setState] = useState<MutationState | null>(null);
   const current = state?.owner === owner ? state : null;
+
+  useClientLayoutEffect(() => {
+    activeOwner.current = owner;
+    return () => { activeOwner.current = null; };
+  }, [owner]);
+
+  const canCancel = useCallback(() =>
+    activeOwner.current === owner && current !== null && !current.isLoading && latest.current === current,
+  [owner, current]);
+
   const run = useCallback(async <T,>(operation: () => Promise<T>, toJob: (value: T) => AcceptedJob, job: AcceptedJob | null = null) => {
+    if (activeOwner.current !== owner) throw new Error("The Tidelight client is no longer active.");
     const pending = { owner, job, isLoading: true, error: null };
+    latest.current = pending;
     setState(pending);
+    const settle = (accepted: AcceptedJob | null, error: Error | null) => {
+      if (activeOwner.current !== owner || latest.current !== pending) return;
+      const next = { owner, job: accepted, isLoading: false, error };
+      latest.current = next;
+      setState(next);
+    };
     try {
       const result = await operation();
-      const accepted = toJob(result);
-      setState(previous => previous === pending ? { owner, job: accepted, isLoading: false, error: null } : previous);
+      settle(toJob(result), null);
       return result;
     } catch (value) {
       const error = asError(value);
-      setState(previous => previous === pending ? { owner, job, isLoading: false, error } : previous);
+      settle(job, error);
       throw error;
     }
   }, [owner]);
-  return { job: current?.job ?? null, isLoading: current?.isLoading ?? false, error: current?.error ?? null, run };
+  return { job: current?.job ?? null, isLoading: current?.isLoading ?? false, error: current?.error ?? null, run, canCancel };
 }
 
 export function useStartCompanyResearch() {
   const client = useTidelightClient();
-  const { job, isLoading, error, run } = useResearchMutation(client);
+  const { job, isLoading, error, run, canCancel } = useResearchMutation(client);
   const start = useCallback((ticker: string, idempotencyKey = globalThis.crypto.randomUUID()) =>
     run(() => client.startCompanyResearch(ticker, idempotencyKey), result => result), [client, run]);
   const cancel = useCallback(async () => {
-    if (!job) return null;
+    if (!job || !canCancel()) return null;
     return run(() => client.cancelResearchJob(job.job_id), result => {
       if (result.job_id?.toLowerCase() !== job.job_id.toLowerCase()) throw new Error("Tidelight returned an unexpected research job.");
       return { ...job, status: result.status };
     }, job);
-  }, [client, job, run]);
+  }, [client, job, run, canCancel]);
   return { job, isLoading, error, start, cancel };
 }
 
