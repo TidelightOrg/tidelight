@@ -42,9 +42,13 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import tidelight
 from tidelight import ApiError, Client, Instrument, InstrumentPage, ResearchAnswer, ResearchAnswerSection, ResearchJob
+from tidelight.instruments import MarketInstrumentIdentity, MarketInstrumentIndex, market_instrument_id
 
 assert Path(tidelight.__file__).resolve().is_relative_to(Path(sys.argv[1]).resolve())
 assert callable(Client.research_with_agentkey)
+identity = MarketInstrumentIdentity("Example", "North", "SPOT", "XYZ/USD")
+assert market_instrument_id(identity) == "example:north:SPOT:XYZ%2FUSD"
+assert MarketInstrumentIndex([]).get(identity) is None
 context = "10000000-0000-4000-8000-000000000001"
 job = "10000000-0000-4000-8000-000000000002"
 question = "Which risks could change the outlook?"

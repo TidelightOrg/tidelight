@@ -67,3 +67,28 @@ PYTHONPATH=sdk/python/src python -m unittest discover -s sdk/python/tests -v
 - [OpenAPI 契约](https://github.com/TidelightOrg/tidelight/blob/main/docs/tic-openapi.yaml)
 - [更新日志](./CHANGELOG.md)
 - [安全策略](https://github.com/TidelightOrg/tidelight/security/policy)
+
+## 离线跨场所查询（0.1.4 源码，0.1.3 不含此功能）
+
+不同交易场所可用相同符号表示不同工具。在 Python SDK 源码目录运行以下示例即可查看两条模拟记录，无需 API 密钥或网络连接：
+
+```sh
+PYTHONPATH=src python - <<'PY'
+import json
+from pathlib import Path
+from tidelight.instruments import MarketInstrumentIdentity, MarketInstrumentIndex
+
+fixture = json.loads(Path("tests/instrument-cases.json").read_text(encoding="utf-8"))
+rows = [{**fixture["common"], **item} for item in fixture["identities"][:2]]
+catalog = MarketInstrumentIndex(rows)
+for item in catalog.for_underlying("example:issuer-42"):
+    print(item.id, item.evidence[0].provider_timestamp)
+
+north = catalog.get(MarketInstrumentIdentity("example", "north", "SPOT", "XYZ/USD"))
+assert north is not None and north.id == "example:north:SPOT:XYZ%2FUSD"
+PY
+```
+
+输出包含两个独立 ID，分别属于 `north` 和 `south`。两条记录的提供方时间戳均为 `None`：观测时间不能替代缺失的来源时间。
+
+请仅使用已核对且获准处理的 `tidelight.market-instrument/v1` 描述记录。索引拒绝重复 ID。精确查询保留产品标识的大小写及原生 ID 的每个字符，未匹配时返回 `None`。分组使用带命名空间的资产 ID 而非股票代码，并跳过缺失或明确标记为未核实的映射。同组不代表等价或具备交易资格。此工具不获取报价，也不改变 `list_tokenized_equities()` 的行为。

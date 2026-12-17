@@ -111,3 +111,28 @@ if completed.status == "complete":
         )
         print(follow_up["job_id"])
 ```
+
+## Offline multi-venue lookup (0.1.4 source, not in 0.1.3)
+
+Two venues can use the same symbol for different instruments. From the Python SDK source directory, try these synthetic records without an API key or network connection:
+
+```sh
+PYTHONPATH=src python - <<'PY'
+import json
+from pathlib import Path
+from tidelight.instruments import MarketInstrumentIdentity, MarketInstrumentIndex
+
+fixture = json.loads(Path("tests/instrument-cases.json").read_text(encoding="utf-8"))
+rows = [{**fixture["common"], **item} for item in fixture["identities"][:2]]
+catalog = MarketInstrumentIndex(rows)
+for item in catalog.for_underlying("example:issuer-42"):
+    print(item.id, item.evidence[0].provider_timestamp)
+
+north = catalog.get(MarketInstrumentIdentity("example", "north", "SPOT", "XYZ/USD"))
+assert north is not None and north.id == "example:north:SPOT:XYZ%2FUSD"
+PY
+```
+
+You should see two IDs, one for `north` and one for `south`. Each provider timestamp is `None`: the observation time does not substitute for a missing source clock.
+
+Use only reconciled `tidelight.market-instrument/v1` descriptors you have permission to process. The index rejects duplicate IDs. Exact lookup preserves product case and every native ID character; an absent match returns `None`. Grouping accepts a namespaced asset ID, not a ticker. It skips missing and explicitly unverified mappings. Group membership does not establish equivalence or trading eligibility. This helper does not fetch prices or change `list_tokenized_equities()`.
