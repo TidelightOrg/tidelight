@@ -188,3 +188,17 @@ test("one leading adjustment scopes coordinated year and quarter comparisons wit
     assert.equal(report.revenue.qoq, undefined, text);
   }
 });
+
+
+test("an annual header supplies the nominal primary comparison beside explicitly sequential growth", () => {
+  const revenue = yoyLead + "<p>Revenue was $92.3 billion and increased ";
+  for (const text of ["19% (up 5% sequentially)", "19% and up 5% from the previous quarter", "19% (up 5% quarter over quarter, up 21% in constant currency)"]) {
+    const report = parse(revenue + text + ".</p>");
+    assert.deepEqual(report.revenue, { value: 92_300_000_000, qoq: { value: 5, direction: "up" }, yoy: { value: 19, direction: "up" } }, text);
+  }
+  for (const text of ["19% (up 5% year over year)", "19% and increased 8% against a comparable period", "19% (down 19% year over year)"]) {
+    assert.deepEqual(parse(revenue + text + ".</p>").revenue, { value: 92_300_000_000 }, text);
+  }
+  assert.deepEqual(parse(revenue + "19% (up 19% year over year).</p>").revenue,
+    { value: 92_300_000_000, yoy: { value: 19, direction: "up" } });
+});

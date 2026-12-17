@@ -104,12 +104,16 @@ function comparisonClauses(text: string) {
   });
 }
 
+const comparisonConnector = "(?:from|over|versus|relative to|compared (?:with|to)) (?:the )?";
+const qoqBasis = "(?:" + comparisonConnector + "(?:prior|previous|preceding|last) quarter|sequentially|quarter[- ](?:over|on)[- ]quarter)";
+const yoyBasis = "(?:" + comparisonConnector + "(?:a year (?:ago|earlier)|same quarter (?:a year earlier|last year))|year[- ](?:over|on)[- ]year)";
+const statedRate = "(up|down)\\s+" + percentPattern + "\\s+";
+const singleQoq = new RegExp("^" + statedRate + qoqBasis + "$", "i");
+const singleYoy = new RegExp("^" + statedRate + yoyBasis + "$", "i");
+
 function proseComparisons(text: string) {
-  const basis = "(?:from|over|versus|relative to|compared (?:with|to)) " + "(?:the )?";
-  const qoq = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:" + basis
-    + "(?:prior|previous|preceding|last) quarter|sequentially|quarter[- ](?:over|on)[- ]quarter)\\b", "gi");
-  const yoy = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:" + basis
-    + "(?:a year (?:ago|earlier)|same quarter (?:a year earlier|last year))|year[- ](?:over|on)[- ]year)\\b", "gi");
+  const qoq = new RegExp("\\b" + statedRate + qoqBasis + "\\b", "gi");
+  const yoy = new RegExp("\\b" + statedRate + yoyBasis + "\\b", "gi");
   const reported = comparisonClauses(text).filter(clause => !adjustedRevenueQualifier.test(clause));
   const find = (pattern: RegExp) => {
     const values = reported.flatMap(clause => [...clause.matchAll(pattern)].map(match => directional(match[2], match[1])));
@@ -149,8 +153,17 @@ function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount
   const clauses = comparisonClauses(comparisonText).map(clause => clause.trim()).filter(Boolean);
   const reported = clauses.filter(clause => !adjustedRevenueQualifier.test(clause));
   const isBare = new RegExp("^" + direction + "\\s+" + percentPattern + "$", "i");
-  const yoy = explicit.yoy ?? (reported.length === 1 && clauses[0] === reported[0] && isBare.test(reported[0])
-    ? directional(sameQuarterPriorYear[7], direction) : undefined);
+  const assumedAnnual = clauses[0] === reported[0] && isBare.test(reported[0]) ? directional(sameQuarterPriorYear[7], direction) : undefined;
+  let yoy = explicit.yoy;
+  if (assumedAnnual) {
+    const coherent = reported.slice(1).every(clause => {
+      if (singleQoq.test(clause)) return true;
+      const annual = singleYoy.exec(clause);
+      const independentlyStated = annual ? directional(annual[2], annual[1]) : undefined;
+      return independentlyStated?.value === assumedAnnual.value && independentlyStated.direction === assumedAnnual.direction;
+    });
+    yoy = coherent ? assumedAnnual : undefined;
+  }
   return Number.isFinite(value) ? { value, ...(explicit.qoq ? { qoq: explicit.qoq } : {}), ...(yoy ? { yoy } : {}) } : null;
 }
 
