@@ -38,7 +38,9 @@ def request_json(api_key, path, method="GET", body=None, idempotency_key=None, o
             payload = json.loads(error.read())
         except (ValueError, OSError):
             payload = {}
-        detail = payload.get("error", {})
+        detail = payload.get("error") if isinstance(payload, dict) else None
+        if not isinstance(detail, dict):
+            detail = {}
         raise RuntimeError(
             f"Tidelight API {error.code}: {detail.get('code', 'request_failed')} "
             f"(request {detail.get('request_id', 'unavailable')})"
@@ -65,6 +67,8 @@ def read_research_job(api_key, job_id, poll_limit=60, pause=time.sleep, open_url
             raise RuntimeError(f"{error} Check the same job with --job {job_id}.") from None
         if not isinstance(job, dict) or str(job.get("job_id")).lower() != job_id.lower():
             raise RuntimeError("Tidelight returned an unexpected research job.")
+        if not isinstance(job.get("status"), str):
+            raise RuntimeError(f"Tidelight returned an invalid job status. Check the same job with --job {job_id}.")
         if job.get("status") in TERMINAL:
             return job
         if attempt + 1 < poll_limit:
@@ -110,7 +114,8 @@ def format_answer(job):
     if job["status"] != "complete":
         paragraphs.append(f"Research {job['status']}.")
     elif isinstance(answer, dict) and answer.get("status") in ("answered", "partial", "unavailable"):
-        for section in answer.get("sections") or []:
+        sections = answer.get("sections")
+        for section in sections if isinstance(sections, list) else []:
             text = plain(section.get("text")) if isinstance(section, dict) else ""
             if text:
                 paragraphs.append(text)
