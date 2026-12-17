@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 import { isDenseWorkspacePath } from "@/lib/dense-workspace-paths.mjs";
 
@@ -22,12 +22,41 @@ export default function ProductQuickActions() {
   const suppressClick = useRef(false);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const preferredPosition = useRef<typeof position>(null);
+  const [dockShift, setDockShift] = useState("");
   const controlsRef = useRef<HTMLElement>(null);
   const [footerVisible, setFooterVisible] = useState(false);
   const denseWorkspace = isDenseWorkspacePath(pathname);
   const publicCapsule = pathname.startsWith("/capsule/public/");
   const requestId = useRef(crypto.randomUUID());
   useModalKeyboard({ open, dialogRef, initialFocusRef: messageRef, returnFocusRef: triggerRef, onEscape: () => setOpen(false), closeOnEscape: !busy });
+
+  const restore = useCallback(() => {
+    const controls = controlsRef.current;
+    if (denseWorkspace || !controls || drag.current || !controls.offsetWidth || !controls.offsetHeight) return;
+    if (window.matchMedia("(max-width: 780px)").matches) {
+      setPosition(null);
+      setDockShift("");
+      return;
+    }
+    const { offsetWidth: width, offsetHeight: height, offsetLeft, offsetTop } = controls;
+    const launcher = document.querySelector(".tide-guide")?.getBoundingClientRect();
+    const gap = 6;
+    const covered = (left: number, top: number) => launcher && launcher.width > 0 && launcher.height > 0
+      && left < launcher.right + gap && left + width + gap > launcher.left
+      && top < launcher.bottom + gap && top + height + gap > launcher.top;
+    const point = preferredPosition.current;
+    const fits = point && point.left >= 0 && point.top >= 0
+      && point.left + width <= document.documentElement.clientWidth
+      && point.top + height <= document.documentElement.clientHeight
+      && !covered(point.left, point.top);
+    setPosition(fits ? point : null);
+    if (!fits && !controls.classList.contains("is-positioned") && launcher && covered(offsetLeft, offsetTop)) {
+      const above = Math.floor(launcher.top) - gap - height;
+      setDockShift(above >= 0 ? `0 ${above - offsetTop}px` : `${Math.ceil(launcher.right) + gap - offsetLeft}px 0`);
+    } else {
+      setDockShift("");
+    }
+  }, [denseWorkspace]);
 
   useEffect(() => {
     const controls = controlsRef.current;
@@ -41,22 +70,22 @@ export default function ProductQuickActions() {
         }
       }
     } catch { }
-    const restore = () => {
-      const point = preferredPosition.current;
-      if (!point || drag.current || !controls.offsetWidth || !controls.offsetHeight) return;
-      const fits = point.left >= 0 && point.top >= 0
-        && point.left + controls.offsetWidth <= document.documentElement.clientWidth
-        && point.top + controls.offsetHeight <= document.documentElement.clientHeight;
-      setPosition(fits ? point : null);
-    };
     const observer = new ResizeObserver(restore);
     observer.observe(controls);
+    const movement = new window.MutationObserver(restore);
+    movement.observe(controls, { attributeFilter: ["class"] });
+    const launcher = document.querySelector(".tide-guide");
+    if (launcher) {
+      observer.observe(launcher);
+      movement.observe(launcher, { attributeFilter: ["style", "class"] });
+    }
     window.addEventListener("resize", restore);
     return () => {
       observer.disconnect();
+      movement.disconnect();
       window.removeEventListener("resize", restore);
     };
-  }, [denseWorkspace, pathname]);
+  }, [denseWorkspace, pathname, restore]);
 
   useEffect(() => {
     const footer = document.querySelector(".page-footer");
@@ -97,11 +126,11 @@ export default function ProductQuickActions() {
       const bounds = event.currentTarget.getBoundingClientRect();
       const next = { left: bounds.left, top: bounds.top };
       preferredPosition.current = next;
-      setPosition(next);
       try { window.localStorage.setItem(QUICK_ACTIONS_POSITION_KEY, JSON.stringify(next)); } catch { }
       window.setTimeout(() => { suppressClick.current = false; }, 0);
     }
     drag.current = null;
+    if (active.moved) restore();
   }
 
   if (pathname.startsWith("/login") || pathname.startsWith("/auth/") || pathname.startsWith("/developers/support")) return null;
@@ -141,7 +170,7 @@ export default function ProductQuickActions() {
       className={`product-quick-actions${pathname === "/" ? " is-landing" : ""}${position && !denseWorkspace ? " is-positioned" : ""}${denseWorkspace ? " is-dense-workspace" : ""}${footerVisible && !open ? " is-footer-visible" : ""}`}
       aria-label="Product help and feedback"
       title="On desktop, drag to move these controls"
-      style={position && !denseWorkspace ? { left: position.left, top: position.top, right: "auto", bottom: "auto" } : undefined}
+      style={denseWorkspace ? undefined : position ? { left: position.left, top: position.top, right: "auto", bottom: "auto" } : dockShift ? { translate: dockShift } : undefined}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
