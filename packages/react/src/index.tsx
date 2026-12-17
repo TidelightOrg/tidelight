@@ -95,7 +95,7 @@ const useClientLayoutEffect = typeof document === "undefined" ? useEffect : useL
 
 function useResearchMutation(client: TidelightReactClient) {
   const owner = useMemo(() => ({ client }), [client]);
-  const activeOwner = useRef<object | null>(null);
+  const activeOwner = useRef<object | null>(typeof document === "undefined" ? owner : null);
   const latest = useRef<MutationState | null>(null);
   const [state, setState] = useState<MutationState | null>(null);
   const current = state?.owner === owner ? state : null;
