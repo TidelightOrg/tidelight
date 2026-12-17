@@ -15,6 +15,7 @@
 | --- | --- | --- |
 | `GET /market/instruments` | `market:read` | 列出受支持的 Reality 代币化股票现货交易工具；分页前可按 `underlying_ticker` 筛选 |
 | `POST /research/jobs` | `research:run` | 启动异步、幂等的公司快照任务，发现最近 30 天的新闻 |
+| `POST /research/answers` | `research:run` | 提交单个公司的问题，可使用同一项目、同一股票代码下已完成任务的 `context_job_id` 追问 |
 | `POST /research/agentkey` | `research:run` | 通过已发现并描述的只读 AgentKey 工具运行有界同步研究 |
 | `GET /research/jobs/{job_id}` | `research:run` | 在密钥所属项目范围内读取状态与结果 |
 | `DELETE /research/jobs/{job_id}` | `research:run` | 取消排队任务或请求取消运行中的任务 |
@@ -35,6 +36,8 @@ curl --fail-with-body \
   -H 'Accept: application/json' \
   'https://api.tidelight.app/v1/market/instruments?kind=rtoken&underlying_ticker=AAPL&limit=10'
 ```
+
+自定义问题使用 `POST /research/answers`，传入 `ticker` 和 `question`（5–500 个字符）。每个新问题使用独立的 `Idempotency-Key`。通过 `GET /research/jobs/{job_id}` 查询同一任务。若存在 `result.answer`，请先显示各段的 `text` 及 `limitation`（如有），按需展开 `sourceUrls`。查看证据无需再次提交问题。
 
 研究快照会围绕业绩、指引、监管、行业和供应链主题，执行八次有界新闻源搜索。系统筛选最近 30 天的新闻标题，并返回检索时间、发布方数量和原始链接。覆盖范围有上限；新闻标题和摘要仅用于发现线索，不代表完整文章分析。响应包含请求 ID 和行情来源信息，包括数据提供方及时间戳。rToken 现货交易工具是代币化产品，并非底层股票或股票永续合约。数据提供方不可用时，服务会返回安全错误，不会编造数值。在书面确认并配置行情再分发许可前，Bitget 行情响应会以 `503 provider_terms_unconfirmed` 拒绝提供。异步研究响应包含任务 ID；重试启动请求时，请复用同一个 `Idempotency-Key`。
 
