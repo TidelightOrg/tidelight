@@ -593,3 +593,39 @@ test("the model-off Research Room carries the earnings-day cutoff and published 
   assert.equal(globalThis.flowTest.aiCalls, previous);
   assert.equal(result.tradeable, false);
 });
+
+test("a malformed headline reference cannot hide verified SEC research from the Research Room", async t => {
+  const fixture = globalThis.flowTest;
+  const prior = { modelOff: fixture.modelOff, sourceRows: fixture.sourceRows, earningsEvidence: fixture.earningsEvidence };
+  t.after(() => Object.assign(fixture, prior));
+  const publishedAt = "2026-11-17T21:20:51.000Z";
+  const url = "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000088/exhibit.htm";
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-17T21:25:00Z") });
+  fixture.modelOff = true;
+  const source = { title: "Official earnings exhibit", publisher: "SEC EDGAR", url, publishedAt, snippet: "Quarterly earnings source.", via: "Official source" };
+  fixture.earningsEvidence = { latestNoticeAt: publishedAt, sources: [source],
+    release: { periodEnd: "2026-10-25", fiscal: null, publishedAt, url, revenue: { value: 11e9 } } };
+  fixture.sourceRows = [
+    { ...source, url: url.replace("www.sec.gov", "WWW.SEC.GOV:443"), title: "Discovery mirror", publishedAt: "2026-11-17T21:24:00Z", via: "Public feeds" },
+    { ...source, url: "https://", title: "Broken source", via: "Public feeds" },
+  ];
+  const previous = fixture.aiCalls;
+  const response = await researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ question: "What changed for NVDA after its latest earnings?" }),
+  }));
+  assert.equal(response.status, 200);
+  const text = await response.text();
+  const result = text.split("\n\n").filter(Boolean).filter(frame => frame.startsWith("event: result")).map(frame => JSON.parse(frame.split("\ndata: ")[1])).at(-1);
+  assert.ok(result, text);
+  assert.match(result.answer.sections[0].text, /\$11B/);
+  assert.deepEqual(result.answer.sections[0].sourceUrls, [url]);
+  const sourceRows = result.assets[0].sources.filter(item => new URL(item.url).href === url);
+  assert.equal(sourceRows.length, 1);
+  assert.deepEqual({ title: sourceRows[0].title, publisher: sourceRows[0].publisher, publishedAt: sourceRows[0].publishedAt }, { title: source.title, publisher: source.publisher, publishedAt });
+  assert.equal(result.researchCoverage.collectedItems, 1);
+  assert.equal(result.researchCoverage.sourceDomains, 1);
+  assert.ok(!result.assets[0].sources.some(item => item.url === "https://"));
+  assert.equal(result.tradeable, false);
+  assert.equal(fixture.aiCalls, previous);
+});
