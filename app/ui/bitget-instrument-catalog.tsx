@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLanguage } from "./language-provider";
 import type { BitgetInstrumentCatalog } from "@/lib/bitget-instrument-catalog";
@@ -208,6 +209,7 @@ export default function BitgetInstrumentCatalog({ surface }: { surface: Surface 
               {catalogEvidence && <a href={catalogEvidence.sourceUrl} target="_blank" rel="noreferrer">{zh ? "Bitget 记录" : "Bitget record"} ↗</a>}
               {fund?.conflict && <a href={fund.listingUrl} target="_blank" rel="noreferrer">{zh ? "上线公告" : "Launch notice"} ↗</a>}
               {sourceRecord.underlyingExposure && <a href={sourceRecord.underlyingExposure.sourceUrl} target="_blank" rel="noreferrer">{zh ? "发行人风险说明" : "Issuer risk source"} ↗</a>}
+              {sourceRecord.underlyingExposure && <Link href="/markets/compare/daily-reset" prefetch={false}>{zh ? "了解每日重置" : "How daily ETF resets work"} →</Link>}
             </footer>
           </article>;
         })}
