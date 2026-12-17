@@ -153,3 +153,22 @@ test("period headings never coerce a qualified or conflicting comparison into ye
   assert.deepEqual(parse(revenue + "19% (up 21% in constant currency).</p>").revenue,
     { value: 92_300_000_000, yoy: { value: 19, direction: "up" } });
 });
+
+
+test("reported growth survives separate leading adjustment clauses without borrowing an adjusted percentage", () => {
+  const cases = [
+    [" (in constant currency, up 14% year over year)", undefined],
+    [" (in constant currency, up 14% year over year), up 5% year over year", 5],
+    [", up 5% year over year (in constant currency, up 14% year over year)", 5],
+    [", up 5% year over year, in constant currency, up 14% year over year", 5],
+    [", up 5% year over year and on an adjusted basis, up 14% year over year", 5],
+    [" (on a non-GAAP basis, up 14% year over year)", undefined],
+  ];
+  for (const [text, expected] of cases) {
+    const report = parse(head + explicitCompanyReport.replace(", up 12 percent year over year", text));
+    assert.equal(report.revenue.value, 114_500_000_000, text);
+    assert.equal(report.revenue.yoy?.value, expected, text);
+    const rendered = renderEarningsRelease(report, false, false, new Set([url]));
+    assert.doesNotMatch(rendered.text, /up 14% from a year earlier/);
+  }
+});

@@ -78,12 +78,23 @@ function directional(value: string, direction: string) {
 
 const adjustedRevenueQualifier = /\b(?:(?:in|at) constant[- ]currency|on (?:an? )?(?:constant[- ]currency|adjusted|normalized|non-GAAP) basis|excluding (?:the |all )?(?:effects?|impact) of)\b/i;
 
+const percentageToken = /\d+(?:\.\d+)?\s*(?:%|percent\b)/i;
+const nextComparison = new RegExp("(?:,\\s*|\\b(?:and|or|but)\\s+)(?=(?:" + adjustedRevenueQualifier.source
+  + "[\\s,;:\\-]+)?(?:up|down|increased|decreased|flat)\\b)", "i");
+
 function comparisonClauses(text: string) {
   return text.replace(/\(([^)]{0,150})\)/g, (_full, inner: string) =>
-    adjustedRevenueQualifier.test(inner) && !/\d+(?:\.\d+)?\s*(?:%|percent\b)/i.test(inner)
-      ? " " + inner + " "
-      : "; " + inner + "; ",
-  ).split(/;|(?:,\s*|\b(?:and|or)\s+)(?=(?:up|down|increased|decreased|flat)\b)/i);
+    adjustedRevenueQualifier.test(inner) && !percentageToken.test(inner) ? " " + inner + " " : "; " + inner + "; ",
+  ).split(";").flatMap(group => {
+    const clauses: string[] = [];
+    let qualifier = "";
+    for (const part of group.split(nextComparison)) {
+      if (adjustedRevenueQualifier.test(part) && !percentageToken.test(part)) qualifier += part + " ";
+      else { clauses.push(qualifier + part); qualifier = ""; }
+    }
+    if (qualifier) clauses.push(qualifier);
+    return clauses;
+  });
 }
 
 function proseComparisons(text: string) {
