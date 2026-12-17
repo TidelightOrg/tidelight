@@ -12,6 +12,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./instruments": {
+      "types": "./dist/instruments.d.ts",
+      "import": "./dist/instruments.js"
     }
   },
   "files": [

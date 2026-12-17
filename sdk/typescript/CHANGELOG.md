@@ -2,6 +2,7 @@
 
 ## 0.1.4
 
+- Add a read-only `@tidelight/sdk/instruments` subpath for local, exact-identity lookup of caller-supplied multi-venue descriptors and source clocks.
 - Expose source-linked research answers and add optional same-project context when submitting a company question.
 
 ## 0.1.3
