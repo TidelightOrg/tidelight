@@ -2,6 +2,7 @@
 
 ## 0.1.4
 
+- Add an offline, read-only instrument index with venue-specific IDs, source clocks and explicit underlying mappings.
 - Expose optional source-linked answers on completed jobs and accept a prior research job ID when submitting a question.
 
 ## 0.1.3
