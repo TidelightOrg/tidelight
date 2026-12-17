@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { applyBitgetCatalogObservation } from "../lib/bitget-listing-observations.ts";
+import { syntheticInstrument } from "./fixtures/market-instrument-registry.mjs";
+
+const start = Date.parse("2026-12-17T00:00:00.000Z");
+const time = minutes => new Date(start + minutes * 60_000).toISOString();
+const record = (symbol, category, rowStatus, localMinute, providerMinute = localMinute) => ({
+  instrument: syntheticInstrument({
+    providerId: "bitget", venueId: "bitget", venueProductId: category, nativeInstrumentId: symbol, venueStatus: rowStatus,
+    evidence: [{ kind: "catalog", publisher: "Bitget", sourceUrl: `https://api.bitget.com/api/v3/market/instruments?category=${category}&symbol=${symbol}`,
+      recordId: `${category}:${symbol}`, observedAt: time(localMinute), providerTimestamp: time(providerMinute), effectiveAt: null }],
+  }),
+});
+function catalog(records, spot = "available", usdtFutures = "available") {
+  return { observedAt: time(9), providerTimestamp: time(9), sourceStatus: { spot, usdtFutures, reality: "stale" }, instruments: records };
+}
+function apply(previous, records, minute, spot, futures) {
+  return applyBitgetCatalogObservation(previous, catalog(records, spot, futures), Date.parse(time(minute)));
+}
+
+test("scheduled listing, trading open and offline can be observed without asserting a delisting", () => {
+  const symbol = "RNVDAUSDT", category = "SPOT";
+  const once = apply(null, [record(symbol, category, "listed", 0)], 0);
+  const live = apply(once.state, [record(symbol, category, "online", 2)], 2);
+  const offline = apply(live.state, [record(symbol, category, "offline", 4)], 4);
+  const back = apply(offline.state, [record(symbol, category, "online", 6)], 6);
+  assert.deepEqual([once.events[0].status, live.events[0].status, offline.events[0].status, back.events[0].status],
+    ["listed_not_open", "online", "offline_or_maintenance", "online"]);
+  assert.deepEqual([once.events[0].kind, live.events[0].kind, offline.events[0].kind, back.events[0].kind],
+    ["first_seen", "venue_status_changed", "venue_status_changed", "venue_status_changed"]);
+  assert.ok([once, live, offline, back].every(item => item.events.every(event => event.delistingStatus === "unverified")));
+  const key = offline.events[0].instrumentId;
+  assert.notEqual(offline.state.lastGoodEntries[key].listingStatus, "inactive");
+  assert.equal(offline.state.lastGoodEntries[key].lastVerifiedStatus, "active");
+});
+
+test("the same native symbol's spot and perpetual statuses use separate source clocks", () => {
+  const rows = [record("EXAMPLEUSDT", "SPOT", "online", 2, 1), record("EXAMPLEUSDT", "USDT-FUTURES", "limit_open", 5, 4)];
+  rows[0].instrument.evidence.push({ kind: "reference", publisher: "Bitget", sourceUrl: "https://api.bitget.com/api/v3/reality/market/stock-info",
+    recordId: "other-clock", observedAt: time(8), providerTimestamp: time(7), effectiveAt: null });
+  const result = apply(null, rows, 5);
+  assert.equal(result.events.length, 2);
+  assert.notEqual(result.events[0].instrumentId, result.events[1].instrumentId);
+  assert.equal(result.events.find(x => x.category === "SPOT").providerTimestamp, time(1));
+  assert.equal(result.events.find(x => x.category === "USDT-FUTURES").providerTimestamp, time(4));
+  assert.equal(result.events.find(x => x.category === "USDT-FUTURES").status, "opening_restricted");
+});
+
+test("mismatched category evidence, mixed scan clocks, and noncanonical time cannot become current evidence", () => {
+  const mislabeled = record("RNVDAUSDT", "SPOT", "online", 1);
+  mislabeled.instrument.evidence[0].sourceUrl = mislabeled.instrument.evidence[0].sourceUrl.replace("category=SPOT", "category=USDT-FUTURES");
+  const rolledOver = record("RNVDAUSDT", "SPOT", "online", 1);
+  rolledOver.instrument.evidence[0].providerTimestamp = "2026-02-30T00:00:00.000Z";
+  const outcomes = [[mislabeled], [rolledOver], [record("RNVDAUSDT", "SPOT", "online", 1), record("RAAPLUSDT", "SPOT", "online", 2)]]
+    .map(rows => apply(null, rows, 3));
+  for (const outcome of outcomes) {
+    assert.equal(outcome.sources.SPOT, "invalid_evidence");
+    assert.equal(outcome.events.length, 0);
+  }
+});
+
+test("missing rows, stale feed and replayed clocks do not create new evidence", () => {
+  const once = apply(null, [record("RNVDAUSDT", "SPOT", "online", 2)], 2);
+  const absent = apply(once.state, [record("RAAPLUSDT", "SPOT", "online", 4)], 4);
+  assert.equal(absent.events.some(x => x.nativeSymbol === "RNVDAUSDT"), false);
+  assert.deepEqual(absent.state.lastGoodEntries[once.events[0].instrumentId], once.state.lastGoodEntries[once.events[0].instrumentId]);
+  const rateLimited = apply(absent.state, [record("RNVDAUSDT", "SPOT", "offline", 5)], 5, "rate_limited");
+  assert.equal(rateLimited.sources.SPOT, "rate_limited");
+  assert.equal(rateLimited.events.length, 0);
+  const replay = apply(absent.state, [record("UNDISCOVEREDUSDT", "SPOT", "offline", 7, 4)], 7);
+  assert.equal(replay.sources.SPOT, "out_of_order");
+  assert.equal(replay.events.length, 0);
+  const old = apply(once.state, [record("RNVDAUSDT", "SPOT", "offline", 5)], 36);
+  assert.equal(old.sources.SPOT, "stale");
+  assert.equal(old.events.length, 0);
+});
+
+test("contradictory current same-identity statuses are quarantined by the shared registry", () => {
+  const previous = apply(null, [record("RNVDAUSDT", "SPOT", "online", 1)], 1);
+  const conflicted = apply(previous.state, [record("RNVDAUSDT", "SPOT", "offline", 2), record("RNVDAUSDT", "SPOT", "online", 2)], 2);
+  assert.equal(conflicted.events.length, 0);
+  assert.equal(conflicted.sources.SPOT, "identity_conflict");
+});
