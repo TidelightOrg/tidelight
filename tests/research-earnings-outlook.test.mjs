@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filingAnswer } from "../lib/research-answer-filing.ts";
+import { filingAnswer, isContextualManagementOutlook } from "../lib/research-answer-filing.ts";
 import { parseEarningsRelease } from "../lib/research-earnings-release.ts";
 
 const cik = "0001045810";
@@ -29,6 +29,23 @@ test("follow-up gives verified guidance in plain English rather than a generic u
   assert.match(ask({ question: "What is NVIDIA’s outlook for next quarter?" }).text, /^Management expected/);
   assert.match(ask({ question: "What did management expect for next quarter?" }).text, /^Management expected/);
   assert.match(ask({ question: general }).text, /^In the quarter ended/);
+});
+
+test("ordinary next-quarter follow-ups need explicit revenue guidance and current issuer evidence", () => {
+  for (const question of ["What about next quarter’s revenue guidance?", "What about next quarter's revenue guidance?",
+    "What about the next fiscal quarter’s revenue  outlook?"]) {
+    assert.equal(isContextualManagementOutlook(question), true, question);
+    assert.deepEqual(ask({ question }), ask(), question);
+    assert.equal(ask({ question, sources: [] }), null);
+    assert.equal(ask({ question, cik: "0000002488" }), null);
+    assert.equal(ask({ question, evidence: { ...dossier(), latestNoticeAt: "2026-11-18T21:20:51.000Z" }, at: at + 2 * 86_400_000 }), null);
+  }
+  for (const question of ["What about next quarter?", "What about next quarter’s EPS guidance?", "What about next quarter’s revenue?",
+    "What about last quarter’s revenue guidance?", "What about next quarter’s Data Center revenue guidance?",
+    "What about next quarter’s revenue guidance for AMD?", "What about next quarter’s revenue guidance and gross margin?"]) {
+    assert.equal(isContextualManagementOutlook(question), false, question);
+    assert.equal(ask({ question }), null, question);
+  }
 });
 
 test("a cited explicit range preserves both bounds, relative target periods and fiscal year rollover", () => {
