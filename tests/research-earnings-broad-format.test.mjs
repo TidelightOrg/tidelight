@@ -113,3 +113,29 @@ test("company revenue text cannot borrow growth from a neighboring segment parag
   assert.equal(report.revenue.value, 95_100_000_000);
   assert.equal(report.revenue.yoy, undefined);
 });
+
+test("new quarterly-release prose does not borrow growth from the next paragraph", () => {
+  const a = "<p>The Company announced results for its fiscal 2026 fourth quarter ended September 26, 2026. The company posted quarterly revenue of $114.5 billion</p>";
+  const b = "<p>Services revenue was $30 billion, up 20 percent year over year.</p>";
+  const r = parse(a+b);
+  assert.equal(r.revenue.value, 114_500_000_000);
+  assert.equal(r.revenue.yoy, undefined);
+  assert.equal(parse(a.replaceAll("p>", "div>")+b.replaceAll("p>", "div>")).revenue.yoy, undefined);
+});
+
+test("an explicitly company-attributed dated revenue sentence does not require the word today", () => {
+  const ending = " for the fourth quarter ended September 26, 2026, of $95.1 billion, up 12% from a year ago.";
+  const r = parse("<h1>Quarterly results</h1><p>The company reported revenue" + ending + "</p>");
+  assert.equal(r.revenue.value, 95_100_000_000);
+  assert.equal(r.revenue.yoy.value, 12);
+  assert.equal(parse("<p>The company reported cloud revenue" + ending + "</p>"), null);
+});
+
+test("an explicit sequential basis takes precedence over the lead's default year-over-year basis", () => {
+  const mixed = parse(yoyLead + "<p>Revenue was $92.3 billion and increased 5% sequentially and 19% year over year.</p>");
+  assert.deepEqual(mixed.revenue, { value: 92_300_000_000, qoq: { value: 5, direction: "up" }, yoy: { value: 19, direction: "up" } });
+  const sequential = parse(yoyLead + "<p>Revenue was $92.3 billion and increased 5% sequentially.</p>");
+  assert.deepEqual(sequential.revenue, { value: 92_300_000_000, qoq: { value: 5, direction: "up" } });
+  const fallback = parse(yoyLead + "<p>Revenue was $92.3 billion and increased 19%</p><p>Devices declined 6% sequentially.</p>");
+  assert.deepEqual(fallback.revenue, { value: 92_300_000_000, yoy: { value: 19, direction: "up" } });
+});
