@@ -14,7 +14,11 @@ export const metadata: Metadata = {
 
 export default function MarketComparisonPage() {
   return <main className={`content-wrap inner-page ${styles.page}`}>
-    <Link className={styles.back} href="/markets">← Markets</Link>
+    <nav aria-label="Comparison tools" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", columnGap: 16 }}>
+      <Link className={styles.back} href="/markets">← Markets</Link>
+      <Link className={styles.back} href="/markets/compare/daily-reset" prefetch={false}>Daily ETF reset →</Link>
+      <Link className={styles.back} href="/markets/compare/workbench" prefetch={false}>Open private workbench →</Link>
+    </nav>
     <TokenPremium />
     <details className={styles.dia}>
       <summary>DIA ETF quote comparison <span className={styles.status}><i aria-hidden="true" /> Unavailable</span></summary>
