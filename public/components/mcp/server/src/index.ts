@@ -86,7 +86,11 @@ export function createTidelightMcpServer(scopes: ReadonlySet<string>, invoke: Ti
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: {
         ticker: tickerSchema,
-        question: z.string().trim().min(5).max(500),
+        question: z.string().overwrite(value => value.trim().replace(/\s+/g, " ")).min(5).max(500).refine(value =>
+          Array.from(value).every(character => {
+            const code = character.codePointAt(0)!;
+            return code >= 32 && (code < 0xd800 || code > 0xdfff);
+          }), "Use a question without invalid characters."),
         context_job_id: jobIdSchema.optional(),
         idempotency_key: z.string().regex(/^[A-Za-z0-9._:-]{8,128}$/),
       },
