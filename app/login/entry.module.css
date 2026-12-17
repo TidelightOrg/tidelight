@@ -56,7 +56,9 @@
 .sheet form, .providers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .sheet label { font: 550 14px var(--font); }
 .sheet input::placeholder { color: var(--muted); opacity: 1; }
-.sheet input + label, .sheet button[type="submit"] { margin-top: 10px; }
+.sheet input + .passwordLabel, .sheet button[type="submit"] { margin-top: 10px; }
+.passwordLabel { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.passwordLabel span { color: var(--muted); font: 400 13px/1.4 var(--font); }
 .methods { display: flex; gap: 16px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
 .methods button {
   background: none;
