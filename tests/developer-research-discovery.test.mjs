@@ -30,3 +30,29 @@ test("public docs explain one issuer, project-scoped context, polling, and scope
   assert.match(source, /result\.answer/);
   assert.match(source, /When free-form research is enabled, credentials with.*research:run.*tidelight_submit_research_answer/);
 });
+
+test("developer landing shows a copy-only question that matches the published request and response paths", async () => {
+  const [landing, docs, schema, zh] = await Promise.all([
+    "../app/developers/page.tsx", "../app/developers/docs/page.tsx",
+    "../docs/tic-openapi.yaml", "../app/i18n/zh-CN.json",
+  ].map(path => readFile(new URL(path, import.meta.url), "utf8")));
+  assert.match(landing, /process\.env\.TIC_RESEARCH_ANSWERS_ENABLED === "1" \? <ResearchAnswerExample \/> :/);
+  assert.match(landing, /POST https:\/\/api\.tidelight\.app\/v1\/research\/jobs/);
+  assert.match(landing, /https:\/\/dev\.tidelight\.app\/#research-answers/);
+  assert.match(docs, /id="research-answers"/);
+  const question = landing.match(/const researchQuestion = \{ ticker: "([^"]+)", question: "([^"]+)" \}/);
+  const request = landing.match(/const researchRequest = String\.raw\x60([^\x60]+)\x60/)?.[1];
+  assert.ok(question && request);
+  const curl = request.replace("${JSON.stringify(researchQuestion)}", JSON.stringify({ ticker: question[1], question: question[2] }));
+  assert.ok(docs.includes(curl));
+  assert.match(landing, /<CopyCodeButton code=\{researchRequest\} \/>/);
+  assert.match(landing, /GET \/v1\/research\/jobs\/\{job_id\}/);
+  assert.match(landing, /result\.answer\.sections\[\]\\n  text\\n  sourceUrls/);
+  assert.match(schema, /required: \[ticker, text, sourceUrls\]/);
+  assert.match(landing, /An answer may be incomplete or unavailable\./);
+  const translations = JSON.parse(zh);
+  assert.equal(translations["POST /v1/research/answers"], "POST /v1/research/answers");
+  for (const key of ["API and MCP examples", "View cURL request", "CHECK THE JOB", "Research answers API ↗"]) {
+    assert.ok(translations[key], key);
+  }
+});
