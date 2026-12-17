@@ -151,17 +151,19 @@ export async function runCompanySnapshot(ticker: string, request?: { question: s
   const tokenized = isTokenizedMarketQuestion(question, [ticker]) || Boolean(request?.priorContext
     && !/\b(?:common stock|stock price|share price|ordinary shares?|shares? only)\b/i.test(question)
     && isTokenizedMarketQuestion(request.priorContext.question, [ticker]));
-  const [market, perpetual, feeds, agentEvidence, { facts, officialSources, earningsEvidence }] = await Promise.all([
-    getBitgetMarketUniverse(),
-    getBitgetStockPerp(`${ticker}USDT`),
+  const [market, perpetualRead, feeds, agentEvidence, { facts, officialSources, earningsEvidence }] = await Promise.all([
+    within(getBitgetMarketUniverse(), 18_000, null),
+    within(getBitgetStockPerp(`${ticker}USDT`).then(asset => ({ asset })), 18_000, null),
     gatherIssuerEvidenceWithCoverage(ticker, issuer, sourceQuestion),
     request ? Promise.resolve([]) : agentKeyIssuerEvidence(ticker, issuer),
     within(latestFilingEvidence(ticker, asOf, sourceQuestion), 18_000, { facts: [], officialSources: [], earningsEvidence: null as IssuerEarningsEvidence | null }),
   ]);
-  const snapshotInput = { ticker, assets: market.assets, perpetual, feeds, agentEvidence, generatedAt, officialSources };
+  const assets = market?.assets ?? [];
+  const perpetual = perpetualRead?.asset ?? null;
+  const snapshotInput = { ticker, assets, perpetual, feeds, agentEvidence, generatedAt, officialSources };
   const { official, published: sources } = selectSnapshotEvidence(snapshotInput);
   const base = projectCompanySnapshot(snapshotInput, sources);
-  const spot = market.assets.find(asset => asset.underlyingTicker === ticker && canonicalKindForMarketAsset(asset) === "reality_token") ?? null;
+  const spot = assets.find(asset => asset.underlyingTicker === ticker && canonicalKindForMarketAsset(asset) === "reality_token") ?? null;
   const verifiedPerpetual = perpetual && perpetual.underlyingTicker === ticker && canonicalKindForMarketAsset(perpetual) === "us_stock_perpetual" ? perpetual : null;
   const model = process.env.TIC_RESEARCH_ANSWER_SYNTHESIS === "1"
     ? await synthesizeResearch({
@@ -172,5 +174,10 @@ export async function runCompanySnapshot(ticker: string, request?: { question: s
     : null;
   const fallback = !model && !tokenized ? filingAnswer(question, facts, generatedAt, official, earningsEvidence ?? undefined) : null;
   const answer = makeResearchAnswer(model?.rows ?? (fallback ? [{ ticker, ...fallback, status: "partial" as const }] : []), 1);
-  return { ...base, answer, ...(request ? { question } : {}) };
+  const limitations = [
+    ...base.limitations,
+    ...(market === null ? ["Bitget spot data was unavailable for this research snapshot."] : []),
+    ...(perpetualRead === null ? ["Bitget stock-perpetual data was unavailable for this research snapshot."] : []),
+  ];
+  return { ...base, answer, limitations, ...(request ? { question } : {}) };
 }
