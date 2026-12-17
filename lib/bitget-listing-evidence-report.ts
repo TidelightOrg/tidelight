@@ -17,6 +17,10 @@ const futuresTitle = /\b(?:futures|perpetuals?|perps?)\b/i;
 const spotTitle = /\b(?:spot|stock tokens?|rtokens?|tokeni[sz]ed (?:stocks?|equit(?:y|ies)|ETFs?))\b/i;
 const usdtMargined = /\b(?:USDT[- ]M|USDT[- ](?:margined|settled))\b/i;
 const nativeSymbol = /^[A-Z0-9]{1,26}USDT$/;
+const otherMargin = /\b(?:coin|USDC|USDE|BUSD|USD1|FDUSD|USD|BTC|ETH|EUR|HKD)[- ](?:M|margined|settled)\b/i;
+const otherQuote = /\b[A-Z0-9]{1,26}(?:USDC|USDE|BUSD|USD1|FDUSD|USD|BTC|ETH|EUR|HKD)\b/;
+const otherSettlement = /\b(?:(?:settled|margined)\s+(?:in|with)|(?:margin|settlement) (?:asset|currency)\s*(?:is|:))\s*(?!USDT\b)[A-Z0-9]{2,12}\b|\bUSDT\s*(?:and|or|\/)\s*(?:coin|USDC|USDE|USD|BTC|ETH|EUR|HKD)\b/i;
+const conflictingFuturesTitle = (title: string) => otherMargin.test(title) || otherQuote.test(title) || otherSettlement.test(title);
 
 type ScanScope = keyof typeof knownScopes;
 type ScanStatus = typeof scanStates[number];
@@ -34,7 +38,13 @@ type CatalogRecord = {
 };
 
 type JoinResult = { catalog: CatalogRecord | null; match: "exact_catalog_identity" | "no_catalog_observation" | "catalog_entry_rejected" };
+type LocalArticleScope = {
+  id: string; title: string; url: string; reviewedAt: string; bodyNativeSymbols: string[];
+};
+type ArticleEvidence = Pick<LocalArticleScope, "url" | "reviewedAt"> & { provenance: "operator_supplied_not_independently_authenticated" };
+
 type ReportRecord = {
+  scopeBasis: "notice_product_scope" | "supplied_public_article_terms" | null; scopeEvidence: ArticleEvidence | null;
   notice: ReportNotice; symbol: string | null; scope: Category | null; catalog: CatalogRecord | null;
   match: JoinResult["match"] | "no_exact_native_symbol" | "notice_scope_unresolved";
   temporalRelation: "catalog_observation_on_or_after_release" | "catalog_observation_before_release" | "source_clocks_disagree" | "notice_release_clock_unverified" | "no_catalog_clock";
@@ -86,7 +96,7 @@ function readNotice(value: unknown, scope: ScanScope, asOf: number): Notice | nu
   const futures = futuresTitle.test(row.title), spot = spotTitle.test(row.title);
   if (gotMetadata && !(futures && spot)) {
     if (subtype === "spot" && !futures) market = "SPOT";
-    if ((subtype === "stock_futures" || subtype === "futures" || subtype === "trading_pair_delisting") && futures && !spot && usdtMargined.test(row.title)) market = "USDT-FUTURES";
+    if ((subtype === "stock_futures" || subtype === "futures" || subtype === "trading_pair_delisting") && futures && !spot && usdtMargined.test(row.title) && !conflictingFuturesTitle(row.title)) market = "USDT-FUTURES";
     if (subtype === "trading_pair_delisting" && !futures && /\bspot\b/i.test(row.title)) market = "SPOT";
   }
   return { notice: { id: row.noticeId, kind, title: row.title, sourceUrl: src.url, captureBodySha256: src.bodySha256,
@@ -94,6 +104,52 @@ function readNotice(value: unknown, scope: ScanScope, asOf: number): Notice | nu
     displayTime: row.timeBasis === "unverified_display_clock" ? reportedClock : null,
     capturedAt: new Date(local).toISOString(), providerResponseAt: new Date(provider).toISOString(), effectiveAt: null },
     symbols: found, scope: market, sourceType: gotMetadata ? type : "", subtype };
+}
+
+function sameSymbols(a: string[], b: string[]) {
+  return a.length === b.length && a.every(symbol => b.includes(symbol));
+}
+
+function readLocalArticleScopes(input: unknown, asOf: number) {
+  if (!Array.isArray(input) || input.length > 12) throw new Error("Supply up to 12 reviewed article scope captures.");
+  const reviewed = new Map<string, LocalArticleScope>(), conflicts = new Set<string>(), rejected = new Set<string>();
+  let invalid = 0;
+  for (const raw of input) {
+    const entry = record(raw);
+    const id = typeof entry?.articleId === "string" && /^\d{1,30}$/.test(entry.articleId) ? entry.articleId : null;
+    const stamp = clock(entry?.reviewedAt);
+    const refs = entry?.bodyNativeSymbols, roots = entry?.tableRootSymbols, title = entry?.title;
+    const valid = entry?.schema === "tidelight.bitget-listing-article-scope/v1" && id !== null
+      && exactNoticeUrl(entry.url, id) && stamp !== null && stamp <= asOf && typeof title === "string" && title.length <= 360
+      && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(title)
+      && /\bstock (?:perps|perpetuals|futures)\b/i.test(title) && /\b(?:listing|list|launched)\b/i.test(title) && !conflictingFuturesTitle(title)
+      && entry.market === "stock_perpetual" && entry.settlementAsset === "USDT";
+    const rawTitleSymbols = typeof title === "string" && title.length <= 360 ? [...new Set(title.match(/\b[A-Z0-9]{1,26}USDT\b/g) ?? [])] : [];
+    if (!valid || stamp === null || id === null || typeof title !== "string" || !Array.isArray(refs) || !Array.isArray(roots)
+        || refs.length < 1 || refs.length > 16 || roots.length !== refs.length || new Set(roots).size !== roots.length || new Set(refs).size !== refs.length
+        || refs.some(ref => typeof ref !== "string" || !nativeSymbol.test(ref))
+        || roots.some(root => typeof root !== "string" || !/^[A-Z0-9]{1,26}$/.test(root))
+        || !sameSymbols(roots.map(root => root + "USDT"), refs) || !sameSymbols(rawTitleSymbols, refs)) {
+      invalid++;
+      if (id !== null && exactNoticeUrl(entry?.url, id)) {
+        rejected.add(id);
+        if (reviewed.delete(id)) conflicts.add(id);
+      }
+      continue;
+    }
+    if (conflicts.has(id)) continue;
+    const url = String(entry?.url);
+    const previous = reviewed.get(id), normalizedTitle = title.replace(/\s+/g, " ").trim();
+    if (rejected.has(id) || (previous && (previous.title !== normalizedTitle || !sameSymbols(previous.bodyNativeSymbols, refs)))) {
+      reviewed.delete(id);
+      conflicts.add(id);
+      continue;
+    }
+    const incoming = { id, title: normalizedTitle, url, reviewedAt: new Date(stamp).toISOString(), bodyNativeSymbols: refs };
+    if (!previous || incoming.reviewedAt < previous.reviewedAt
+      || (incoming.reviewedAt === previous.reviewedAt && incoming.url < previous.url)) reviewed.set(id, incoming);
+  }
+  return { reviewed, invalid, conflictingArticleIds: conflicts.size };
 }
 
 function sameNotice(a: Notice, b: Notice) {
@@ -134,7 +190,9 @@ function catalogFor(state: Record<string, unknown> | null, category: Category, s
       ? "current_captured_scope" : "last_known_only", status: statuses[status as keyof typeof statuses] } };
 }
 
-export function buildBitgetListingEvidenceReport({ scans, state: inputState, asOfMs }: { scans: unknown; state: unknown; asOfMs: number }) {
+export function buildBitgetListingEvidenceReport({ scans, state: inputState, asOfMs, articleScopes = [] }: {
+  scans: unknown; state: unknown; asOfMs: number; articleScopes?: unknown;
+}) {
   if (!Number.isSafeInteger(asOfMs) || asOfMs < Date.UTC(2000, 0, 1) || asOfMs >= Date.UTC(2100, 0, 1)
       || !Array.isArray(scans) || scans.length < 1 || scans.length > 6) throw new Error("Provide 1–6 bounded notice scans and a valid UTC cutoff.");
   const state = record(inputState);
@@ -176,8 +234,24 @@ export function buildBitgetListingEvidenceReport({ scans, state: inputState, asO
     }
     return { scope, status: scan.status as ScanStatus, inputNoticeCount: scan.notices.length, window };
   });
+  const review = readLocalArticleScopes(articleScopes, asOfMs);
+  const usedArticleIds = new Set<string>();
   const records: ReportRecord[] = [];
-  for (const { notice, scope, symbols } of [...byId.values()].sort((a, b) => a.notice.id.localeCompare(b.notice.id))) {
+  for (const row of [...byId.values()].sort((a, b) => a.notice.id.localeCompare(b.notice.id))) {
+    const { notice, symbols } = row;
+    let scope = row.scope;
+    let scopeBasis: ReportRecord["scopeBasis"] = scope ? "notice_product_scope" : null;
+    let scopeEvidence: ArticleEvidence | null = null;
+    const reviewed = review.reviewed.get(notice.id);
+    if (reviewed && !scope && row.sourceType === "coin_listings" && row.subtype === "futures"
+      && notice.kind === "listing_announcement" && futuresTitle.test(notice.title) && !spotTitle.test(notice.title) && !conflictingFuturesTitle(notice.title)
+      && (notice.publishedAt === null || reviewed.reviewedAt >= notice.publishedAt)
+      && reviewed.title === notice.title.replace(/\s+/g, " ").trim() && sameSymbols(reviewed.bodyNativeSymbols, symbols)) {
+      scope = "USDT-FUTURES";
+      scopeBasis = "supplied_public_article_terms";
+      scopeEvidence = { url: reviewed.url, reviewedAt: reviewed.reviewedAt, provenance: "operator_supplied_not_independently_authenticated" };
+      usedArticleIds.add(notice.id);
+    }
     for (const symbol of symbols.length ? symbols : [null]) {
       const join = symbol && nativeSymbol.test(symbol) && scope ? catalogFor(state, scope, symbol, asOfMs) : null;
       const catalog = join?.catalog ?? null;
@@ -188,10 +262,13 @@ export function buildBitgetListingEvidenceReport({ scans, state: inputState, asO
         temporalRelation = receivedAfter !== providerAfter ? "source_clocks_disagree"
           : receivedAfter ? "catalog_observation_on_or_after_release" : "catalog_observation_before_release";
       }
-      records.push({ notice, symbol, scope, catalog, match, temporalRelation,
+      records.push({ notice, symbol, scope, scopeBasis, scopeEvidence, catalog, match, temporalRelation,
         listingOutcome: "unverified", delistingOutcome: "unverified", executionEligibility: "unverified" });
     }
   }
   return { schema: "tidelight.bitget-listing-evidence-report/v1", asOf: new Date(asOfMs).toISOString(), evidenceBasis: "local_captures_only",
-    coverage, records, omitted: { invalidNotices, conflictingNoticeIds: conflicting.size }, confirmedListings: 0, confirmedDelistings: 0 } as const;
+    coverage, records, omitted: { invalidNotices, conflictingNoticeIds: conflicting.size },
+    articleScopeValidation: { invalid: review.invalid, conflictingArticleIds: review.conflictingArticleIds,
+      used: usedArticleIds.size, unmatched: review.reviewed.size - usedArticleIds.size },
+    confirmedListings: 0, confirmedDelistings: 0 } as const;
 }

@@ -113,7 +113,26 @@ node scripts/report-bitget-listing-evidence.mjs \
   /private/listing-scan.json /private/delisting-scan.json > /private/listing-evidence.json
 ```
 
-- A recognized announcement subtype or title, an exact native symbol, and explicit product evidence are required before a catalog comparison. For futures the title must name the USDT-margined product; a generic “futures” tag and an `USDT` suffix do not prove the same category. A generic delisting subtype alone cannot say whether the notice applies to spot or futures. Older exports without raw type/subtype remain announcement evidence, without a join. Exports predating captured query windows show an unknown window rather than inferred completeness.
+- A recognized announcement subtype or title, an exact native symbol, and explicit product evidence are required before a catalog comparison. For futures either the title must name the USDT-margined product, or an optional reviewed article must separately establish the exact product scope. A generic “futures” tag and an `USDT` suffix alone do not prove the same category. A generic delisting subtype alone cannot say whether the notice applies to spot or futures. Older exports without raw type/subtype remain announcement evidence, without a join. Exports predating captured query windows show an unknown window rather than inferred completeness.
 - A provider release timestamp can be compared to both catalog receipt and provider clocks. The unverified display time cannot establish before/after release. Catalog launch metadata is shown separately and does not establish actual trading or settlement.
 - A matching row at the captured scope clock is not a live query. An older row is last-known only. Offline, maintenance, no match, and incomplete coverage never imply delisting or permission to trade.
 - The report checks consistency of supplied capture fields; it does not authenticate the local files, recover article contents or prove an event occurred. Nonzero exit distinguishes invalid input/partial scan or contradictory evidence from complete local comparison. It is not a hosted watcher or a public data channel.
+
+
+For a listing whose heading only says “Stock Perps,” you can supply a reviewed copy of the official article’s settlement information using `--article-scope /private/reviewed-article.json`. Only copy terms present for the same pairs on the cited page. Use the full native pair IDs from the launch sentence and the root symbols in the same stock-perps specification table; the table must explicitly say the settlement asset is USDT. `reviewedAt` is when the operator inspected the page, not the notice, launch, or execution time. Here is a synthetic input shape (the shown ID and terms are placeholders, not valid evidence):
+
+```json
+{
+  "schema": "tidelight.bitget-listing-article-scope/v1",
+  "articleId": "12345",
+  "title": "Bitget Announcement on the Listing of DEMOUSDT Stock Perps",
+  "url": "https://www.bitget.com/support/articles/12345",
+  "reviewedAt": "2026-12-17T01:39:43.000Z",
+  "market": "stock_perpetual",
+  "settlementAsset": "USDT",
+  "tableRootSymbols": ["DEMO"],
+  "bodyNativeSymbols": ["DEMOUSDT"]
+}
+```
+
+Titles, source article IDs, exact pair sets, product and review clocks must agree. Mixed products, conflicting settlement assets or contradictory supplied captures are quarantined. The report labels this path `supplied_public_article_terms` and cites its URL and review time; it does not fetch or authenticate it on your behalf, establish new listing/delisting outcomes, or waive data rights. It never overrides a spot notice or claims scope for a delisting or generic product-update notice.
