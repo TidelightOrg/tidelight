@@ -2,7 +2,6 @@
 .back{display:inline-flex;align-items:center;min-height:40px;margin:-10px 0 18px;color:var(--muted);font-size:12px;text-decoration:none}
 .back:hover,.sourceCard a:hover,.venueCard a:hover,.footer a:hover{color:var(--mint)}
 .heading{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;padding-bottom:24px;border-bottom:1px solid var(--line)}
-.heading h1{margin:10px 0 8px;font-size:clamp(30px,4vw,44px);letter-spacing:-1.6px;line-height:1.05}
 .heading p{max-width:620px;margin:0;color:var(--muted);font-size:14px;line-height:1.65}
 .status{display:inline-flex;align-items:center;gap:8px;flex:none;padding:9px 12px;border:1px solid color-mix(in srgb,var(--amber) 36%,var(--line));border-radius:999px;color:var(--amber);font-size:12px}
 .status i{width:7px;height:7px;border-radius:50%;background:var(--amber)}
@@ -29,7 +28,6 @@
 .footer{display:flex;justify-content:flex-end;margin-top:22px;padding-top:17px;border-top:1px solid var(--line)}
 @media(max-width:650px){
   .heading{align-items:flex-start;flex-direction:column;gap:15px}
-  .heading h1{font-size:34px}
   .heading p{font-size:14px}
   .result{padding:17px;gap:12px}
   .sectionHeading{align-items:flex-start;flex-direction:column;gap:7px}
@@ -39,3 +37,10 @@
   .sourceTop>span{font-size:11px}
   .back{margin-top:-5px}
 }
+.dia{border-top:1px solid var(--line)}
+.dia summary{padding-block:16px;cursor:pointer;font:550 17px/1.4 var(--font)}
+.dia summary:focus-visible,.back:focus-visible,.footer a:focus-visible{outline:2px solid var(--mint-2);outline-offset:3px}
+.dia summary .status{margin-left:8px;vertical-align:middle}
+.dia p{overflow-wrap:anywhere}
+.dia a,.footer a,.back{display:inline-flex;align-items:center;gap:5px;min-height:44px;font-size:14px}
+@media(max-width:450px){.dia summary .status{display:flex;width:fit-content;margin:8px 0 0 18px}.resultMark{display:none}}

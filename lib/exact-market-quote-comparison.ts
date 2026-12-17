@@ -420,3 +420,25 @@ function isNonNegativeNumber(value: unknown): value is number {
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
+
+export function hasCurrentPublicQuoteEvidence(
+  quote: ExactMarketQuoteObservation | null,
+  evaluatedAtMs: number,
+): quote is ExactMarketQuoteObservation & { providerTimestampMs: number } {
+  if (!quote || !isTimestamp(evaluatedAtMs) || !hasQuoteShape(quote)
+    || !isPositiveNumber(quote.quote.value) || !hasCompleteProvenance(quote)
+    || !hasVerifiedIdentity(quote) || !isSupportedQuoteBasis(quote.quote.basis)
+    || quote.instrument.quoteCurrency !== quote.quote.currency
+    || quote.instrument.baseUnit !== quote.quote.baseUnit
+    || quote.instrument.priceUnit !== quote.quote.currency
+    || !["online", "active", "trading"].includes(quote.instrument.venueStatus?.toLowerCase() ?? "")
+    || quote.instrument.evidence.some(item => Date.parse(item.observedAt) > evaluatedAtMs)
+    || !isQuoteSession(quote.session) || quote.session === "unknown" || quote.session === "closed"
+    || quote.sessionEvidence?.phase !== quote.session
+    || quote.distributionPermission !== "approved" || !isTimestamp(quote.providerTimestampMs)
+    || quote.providerTimestampMs > quote.observedAtMs || quote.observedAtMs > evaluatedAtMs
+    || !hasEffectiveSessionEvidence(quote, evaluatedAtMs, quote.providerTimestampMs)
+    || !hasCurrentDistributionRights(quote, evaluatedAtMs, quote.providerTimestampMs)) return false;
+  const quality = describeExactQuoteQuality({ quote, evaluatedAtMs });
+  return quality.quoteFreshness === "fresh" && quality.retrievalFreshness === "fresh";
+}

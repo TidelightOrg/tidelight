@@ -49,3 +49,6 @@
   .tp-exposure-handoff b { font-size: 16px; }
 }
 @media(prefers-reduced-motion:reduce){.tp-spinner{animation:none}.tp-form button,.tp-exposure-handoff button{transition:none}}
+.token-pulse .tp-price-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--mint-2);font:550 14px/1.4 var(--font);text-decoration:none}
+.token-pulse .tp-price-link:hover{text-decoration:underline}
+.token-pulse .tp-price-link:focus-visible{outline:2px solid var(--mint-2);outline-offset:2px}
