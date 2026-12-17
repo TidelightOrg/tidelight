@@ -48,6 +48,7 @@ function probe(directory, code) {
 const context = "10000000-0000-4000-8000-000000000001";
 const job = "10000000-0000-4000-8000-000000000002";
 const question = "Which risks could change the outlook?";
+const evidenceUrl = /\bhttps?:\/\//i;
 const key = "consumer-check-01";
 const answer = {
   status: "partial",
@@ -196,7 +197,7 @@ try {
     assert.ok(missing.includes("No supported research answer was available."));
     const presentation = renderToStaticMarkup(React.createElement(ResearchAnswerPanel, { answer: ${JSON.stringify(answer)} }));
     assert.ok(presentation.includes(${JSON.stringify(answer.limitation)}));
-    assert.ok(!presentation.includes(${JSON.stringify(answer.sections[0].sourceUrls[0])}));
+    assert.doesNotMatch(presentation, ${evidenceUrl});
     await access(new URL(import.meta.resolve("@tidelight/react/styles.css")));
   `);
 
@@ -216,14 +217,14 @@ try {
   const mockOptions = { env: { ...env, TIDELIGHT_API_KEY: "tl_test_" + "x".repeat(43) } };
   const plain = run(process.execPath, args, cliConsumer, mockOptions);
   assert.ok(plain.includes(answer.sections[0].text) && plain.includes(answer.limitation));
-  assert.ok(!plain.includes(answer.sections[0].sourceUrls[0]));
+  assert.doesNotMatch(plain, evidenceUrl);
   const json = JSON.parse(run(process.execPath, [...args, "--json"], cliConsumer, mockOptions));
   assert.deepEqual(json.result.answer, answer);
   const noAnswerOptions = { env: { ...mockOptions.env, TIDELIGHT_CONSUMER_MISSING_ANSWER: "1" } };
   const noAnswer = run(process.execPath, args, cliConsumer, noAnswerOptions);
   assert.ok(noAnswer.includes("No supported research answer was available."));
   assert.ok(noAnswer.includes("Inspect sources: tidelight research get " + job + " --json"));
-  assert.ok(!noAnswer.includes("https://example.org/discovery"));
+  assert.doesNotMatch(noAnswer, evidenceUrl);
   const raw = JSON.parse(run(process.execPath, [...args, "--json"], cliConsumer, noAnswerOptions));
   assert.deepEqual(raw, withoutAnswer);
 
