@@ -13,7 +13,7 @@ import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 
 type Interval = CandleInterval;
 type Payload = { asset: MarketAsset };
-type CandlePayload = { candles: MarketCandle[]; error?: string };
+type CandlePayload = { provider: string; symbol: string; interval: Interval; candles: MarketCandle[]; error?: string };
 type ResearchPayload = { status: "available" | "unsupported" | "unavailable"; research?: CompanyResearch; freshness?: "current" | "cached" | "stale"; warning?: string; reason?: string };
 type ViewTab = "chart" | "company" | "financials";
 
@@ -80,22 +80,60 @@ function AnalystTargetsCard({ targets }: { targets?: CompanyResearch["analystTar
 }
 
 export default function AssetDetail({ symbol }: { symbol: string }) {
-  const [asset, setAsset] = useState<MarketAsset | null>(null), [candles, setCandles] = useState<MarketCandle[]>([]);
-  const [interval, setInterval] = useState<Interval>("1D"), [loading, setLoading] = useState(true), [loadedChartKey, setLoadedChartKey] = useState("");
-  const [error, setError] = useState(""), [chartError, setChartError] = useState(""), [logoFailed, setLogoFailed] = useState(false);
+  return <AssetWorkspace key={symbol} symbol={symbol}/>;
+}
+
+function AssetWorkspace({ symbol }: { symbol: string }) {
+  const [asset, setAsset] = useState<MarketAsset | null>(null);
+  const [loading, setLoading] = useState(true), [error, setError] = useState(""), [logoFailed, setLogoFailed] = useState(false);
+  const [view, setView] = useState<{ interval: Interval }>({ interval: "1D" });
+  const { interval } = view;
+  const [history, setHistory] = useState<{ view: typeof view; candles: MarketCandle[]; error: string } | null>(null);
+  const current = history?.view === view ? history : null;
+  const candles = current?.candles ?? [];
+  const chartError = current?.error ?? "";
   const [tab, setTab] = useState<ViewTab>("chart"), [research, setResearch] = useState<ResearchPayload | null>(null), [researchSymbol, setResearchSymbol] = useState(""), [researchResponseReceivedAt, setResearchResponseReceivedAt] = useState<string | null>(null), [annual, setAnnual] = useState(false), [sessionOpen, setSessionOpen] = useState(false);
   const sessionDialogRef = useRef<HTMLElement>(null), sessionCloseRef = useRef<HTMLButtonElement>(null), sessionReturnFocusRef = useRef<HTMLElement | null>(null);
   useModalKeyboard({ open: sessionOpen, dialogRef: sessionDialogRef, initialFocusRef: sessionCloseRef, returnFocusRef: sessionReturnFocusRef, onEscape: () => setSessionOpen(false) });
 
-  useEffect(() => { let active = true; void fetch(`/api/market/assets/${encodeURIComponent(symbol)}`).then(async (response) => { const body = await response.json() as Payload & { error?: string }; if (!response.ok) throw new Error(body.error ?? "Market details unavailable"); if (active) { setAsset(body.asset); setError(""); } }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Market details unavailable"); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [symbol]);
-  useEffect(() => { let active = true; void fetch(`/api/market/assets/${encodeURIComponent(symbol)}/candles?interval=${interval}`).then(async (response) => { const body = await response.json() as CandlePayload; if (!response.ok) throw new Error(body.error ?? "Bitget candle history unavailable"); if (active) { setCandles(body.candles); setChartError(""); } }).catch((cause: unknown) => { if (active) { setCandles([]); setChartError(cause instanceof Error ? cause.message : "Bitget candle history unavailable"); } }).finally(() => { if (active) setLoadedChartKey(`${symbol}:${interval}`); }); return () => { active = false; }; }, [symbol, interval]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void fetch(`/api/market/assets/${encodeURIComponent(symbol)}`, { signal })
+      .then(async response => {
+        const body = await response.json() as Payload & { error?: string };
+        if (!response.ok) throw new Error(body.error ?? "Market details unavailable");
+        if (body?.asset?.symbol !== symbol) throw new Error("These market details do not match the requested instrument.");
+        if (!signal.aborted) setAsset(body.asset);
+      })
+      .catch((cause: unknown) => { if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Market details unavailable"); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [symbol]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void fetch(`/api/market/assets/${encodeURIComponent(symbol)}/candles?interval=${interval}`, { signal })
+      .then(async response => {
+        const body = await response.json() as CandlePayload;
+        if (!response.ok) throw new Error(body.error ?? "Bitget candle history unavailable");
+        if (body?.provider !== "Bitget" || body.symbol !== symbol || body.interval !== interval || !Array.isArray(body.candles)) {
+          throw new Error("The candle history does not match the selected Bitget chart.");
+        }
+        if (!signal.aborted) setHistory({ view, candles: body.candles, error: "" });
+      })
+      .catch((cause: unknown) => {
+        if (!signal.aborted) setHistory({ view, candles: [], error: cause instanceof Error ? cause.message : "Bitget candle history unavailable" });
+      });
+    return () => controller.abort();
+  }, [symbol, interval, view]);
   useEffect(() => { if (!asset || asset.kind !== "rtoken" || tab === "chart" || researchSymbol === symbol) return; let active = true; void fetch(`/api/market/assets/${encodeURIComponent(symbol)}/fundamentals`).then(async (response) => { const body = await response.json() as ResearchPayload; if (active) { setResearch(body); setResearchSymbol(symbol); setResearchResponseReceivedAt(new Date().toISOString()); } }).catch(() => { if (active) { setResearch({ status: "unavailable" }); setResearchSymbol(symbol); setResearchResponseReceivedAt(new Date().toISOString()); } }); return () => { active = false; }; }, [asset, symbol, tab, researchSymbol]);
   function openSessionDetails() {
     sessionReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setSessionOpen(true);
   }
 
-  const change = asset?.change24h ?? null, lastCandle = candles.at(-1), firstCandle = candles[0], chartLoading = loadedChartKey !== `${symbol}:${interval}`;
+  const change = asset?.change24h ?? null, lastCandle = candles.at(-1), firstCandle = candles[0], chartLoading = current === null;
   const changeClass = change !== null && change < 0 ? "negative" : "positive";
   if (loading && !asset) return <div className="content-wrap inner-page asset-page"><div className="asset-loading" role="status">Loading verified Bitget market details…</div></div>;
   if (error && !asset) return <div className="content-wrap inner-page asset-page"><Link className="asset-back" href="/markets">← Market map</Link><div className="universe-message" role="alert"><b>Market details unavailable</b><span>{error}</span></div></div>;
@@ -123,7 +161,7 @@ export default function AssetDetail({ symbol }: { symbol: string }) {
     {tab === "chart" && <div id="panel-chart" role="tabpanel" aria-labelledby="tab-chart" className="stock-tab-panel">
       <section className="stock-market-state"><MarketSessionIndicator session={asset.marketSession} status={asset.marketSessionStatus}/><button type="button" onClick={openSessionDetails}>Trading hours <span>↗</span></button></section>
       <div className="stock-stats-grid"><Stat label="24h change" value={change === null ? "—" : `${change >= 0 ? "+" : ""}${(change * 100).toFixed(2)}%`} tone={changeClass}/><Stat label="24h open" value={asset.open24h === null ? "—" : `$${money(asset.open24h)}`}/><Stat label="24h high" value={`$${money(asset.high24h)}`}/><Stat label="24h low" value={`$${money(asset.low24h)}`}/><Stat label="24h volume" value={asset.volume24h === null ? "—" : `${numberFmt.format(asset.volume24h)} ${asset.baseCoin}`}/><Stat label="Turnover · 24h" value={formatDollars(asset.turnover24h)}/><Stat label="Underlying" value={asset.underlyingTicker ?? "—"}/><Stat label="Weekend trading" value={asset.weekendTradable === null ? "Not provided" : asset.weekendTradable ? "Supported" : "Not supported"}/></div>
-      <section className="asset-panel asset-chart-panel stock-chart-panel"><div className="asset-panel-head"><div><div className="eyebrow small-eyebrow">BITGET SPOT · OHLCV</div><h2 id="price-chart-title">Price history</h2></div><div className="asset-chart-actions"><div className="asset-intervals" role="group" aria-label="Chart interval">{intervals.map((item) => <button key={item.value} type="button" aria-pressed={interval === item.value} className={interval === item.value ? "selected" : ""} onClick={() => setInterval(item.value)}>{item.label}</button>)}</div>{asset ? <ChartShareButton symbol={asset.symbol} interval={interval} candles={candles} market="BITGET REALITY SPOT"/> : null}</div></div>{chartLoading ? <div className="asset-chart-empty" role="status">Loading Bitget candles…</div> : chartError ? <div className="asset-chart-empty" role="status">{chartError}</div> : <MarketChart candles={candles}/>}<div className="asset-chart-foot"><span>{candles.length ? `${candles.length} candles · ${interval}` : "Bitget public candle feed"}</span><span>{lastCandle ? `Last close $${money(lastCandle.close)}` : "No last close"}</span></div></section>
+      <section className="asset-panel asset-chart-panel stock-chart-panel"><div className="asset-panel-head"><div><div className="eyebrow small-eyebrow">BITGET SPOT · OHLCV</div><h2 id="price-chart-title">Price history</h2></div><div className="asset-chart-actions"><div className="asset-intervals" role="group" aria-label="Chart interval">{intervals.map((item) => <button key={item.value} type="button" aria-pressed={interval === item.value} className={interval === item.value ? "selected" : ""} onClick={() => { if (item.value !== interval) setView({ interval: item.value }); }}>{item.label}</button>)}</div>{asset ? <ChartShareButton key={interval} symbol={asset.symbol} interval={interval} candles={candles} market={stock ? "BITGET REALITY SPOT" : "BITGET SPOT"}/> : null}</div></div>{chartLoading ? <div className="asset-chart-empty" role="status">Loading Bitget candles…</div> : chartError ? <div className="asset-chart-empty" role="status">{chartError}</div> : <MarketChart candles={candles}/>}<div className="asset-chart-foot"><span>{candles.length ? `${candles.length} candles · ${interval}` : "Bitget public candle feed"}</span><span>{lastCandle ? `Last close $${money(lastCandle.close)}` : "No last close"}</span></div></section>
       <div className="asset-detail-grid stock-detail-grid"><section className="asset-panel"><div className="eyebrow small-eyebrow">INSTRUMENT REFERENCE</div><h2>Market specifications</h2><dl className="asset-facts"><div><dt>Asset class</dt><dd>{stock ? "Reality · tokenized US equity" : asset.kind === "rwa" ? "Bitget flagged RWA" : "Digital asset"}</dd></div><div><dt>Underlying ticker</dt><dd>{asset.underlyingTicker ?? "Not applicable"}</dd></div><div><dt>Tradable sessions</dt><dd>{asset.tradingSessions.length ? asset.tradingSessions.map((value) => value.replaceAll("_", " ")).join(" · ") : "Not provided"}</dd></div><div><dt>Observed candles</dt><dd>{firstCandle && lastCandle ? `${date(firstCandle.timestamp)} — ${date(lastCandle.timestamp)}` : "Awaiting candles"}</dd></div></dl></section><aside className="asset-panel stock-context-card"><div className="eyebrow small-eyebrow">CLEAR EYES, BETTER CONTEXT</div><h2>One instrument. Two markets.</h2><p>Tidelight tracks the Bitget tokenized market alongside public issuer filings. The underlying US equity market and this token market have separate hours, liquidity and pricing.</p><button type="button" onClick={openSessionDetails}>Explore session details <span>↗</span></button></aside></div>
     </div>}
 
