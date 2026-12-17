@@ -29,9 +29,35 @@ python rest/market.py
 ./rest/market.sh
 ```
 
-Research examples can start provider-backed jobs and consume quota. Use a test project/key when evaluating them. The scripts print API status and request IDs. They distinguish `tokenized_equity_spot` instruments from direct equities and perpetual contracts, and display only fields returned by the service.
+Research examples can start provider-backed jobs and consume quota. Use a test project/key when evaluating them. JSON output includes the service status and request ID. They distinguish `tokenized_equity_spot` instruments from direct equities and perpetual contracts, and display only fields returned by the service.
 
 Market data is returned only when the API's provider terms gate allows it. Until redistribution authorization is configured, the expected response is HTTP 503 with `provider_terms_unconfirmed`; examples surface that response and never substitute cached or invented values. Python REST examples reject redirects so bearer credentials cannot be forwarded to another host.
+
+## Ask a question, then inspect the evidence
+
+Use a server-side key with `research:run`. Choose **one** of these examples. Asking a question starts a real job and can consume quota. Neither example needs an SDK.
+
+```sh
+node rest/research.mjs NVDA "What changed after NVIDIA's latest earnings?"
+# or
+python rest/research.py NVDA "What changed after NVIDIA's latest earnings?"
+```
+
+The first lines show the answer and any limitation, not a list of links. Copy the printed job ID into `JOB_ID`. Read the existing job with `--job` to see the complete response, including `result.answer.sections[].sourceUrls` when available. This sends only GET requests. It does not start another research job.
+
+```sh
+node rest/research.mjs --job "$JOB_ID" --json
+python rest/research.py --job "$JOB_ID" --json
+```
+
+To ask a follow-up, use a completed job from the same project and ticker. Choose one command; this starts a new job. An unavailable context returns `404` rather than silently running a different question.
+
+```sh
+node rest/research.mjs NVDA "Which risks could change that view?" --context-job "$JOB_ID"
+python rest/research.py NVDA "Which risks could change that view?" --context-job "$JOB_ID"
+```
+
+Questions are 5–500 characters. Each start uses a new idempotency key. To resume after a polling timeout, use the printed `--job` ID instead of starting again. Passing only a ticker still starts the original company snapshot and prints JSON.
 
 ## Official SDKs
 
