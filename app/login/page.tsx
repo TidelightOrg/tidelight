@@ -4,7 +4,7 @@ import { TidalPrint } from "../ui/tidal-print";
 import styles from "./entry.module.css";
 import Image from "next/image";
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeInternalRedirect } from "@/lib/auth/safe-redirect";
@@ -12,6 +12,7 @@ import { classifyServerSessionState, type ServerSessionState } from "@/lib/auth/
 
 export default function LoginPage() {
   const router = useRouter();
+  const emailInput = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [method, setMethod] = useState<"link" | "code" | "password">("link");
@@ -201,6 +202,7 @@ export default function LoginPage() {
           <button type="button" className={styles.text} disabled={pending} onClick={() => {
             setMethod("password");
             setIsSignUp(!isSignUp);
+            emailInput.current?.focus();
             setPassword("");
             setError("");
           }}>{isSignUp ? "Sign in" : "Create an account"}</button>
@@ -212,10 +214,13 @@ export default function LoginPage() {
         </div>}
         <form onSubmit={submit}>
           <label htmlFor="email">Email address</label>
-          <input id="email" type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" />
+          <input ref={emailInput} id="email" type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" />
           {method === "password" && <>
-            <label htmlFor="password">Password</label>
-            <input id="password" type="password" required minLength={8} autoComplete={isSignUp ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} placeholder={isSignUp ? "At least 8 characters" : undefined} />
+            <div className={styles.passwordLabel}>
+              <label htmlFor="password">Password</label>
+              {isSignUp && <span id="password-length">At least 8 characters</span>}
+            </div>
+            <input id="password" type="password" required minLength={8} autoComplete={isSignUp ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} aria-describedby={isSignUp ? "password-length" : undefined} />
           </>}
           <button type="submit" disabled={pending}>{busy ? "Working…" : method === "link" ? "Send sign-in link" : method === "code" ? "Send email code" : isSignUp ? "Create account" : "Sign in with password"}</button>
           {feedback}
