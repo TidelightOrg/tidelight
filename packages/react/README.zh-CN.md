@@ -81,3 +81,7 @@ export function App({ applicationServerClient }) {
 ## 发布与安全
 
 发布历史请见[更新日志](./CHANGELOG.md)。请勿将凭证放入 UI 属性、错误消息、日志或示例中。
+
+## 研究回答面板（0.1.4 源码）
+
+仅在任务进入 `complete` 之后渲染 `<ResearchAnswerPanel answer={job.result?.answer} />`。没有可用回答时，面板会明确说明，并保留回答中的限制。可选的 `onViewResearch` 回调用于打开应用内该任务已获授权的证据面板；组件本身不会访问网络或再次提交问题。公开的 0.1.3 不包含该组件。

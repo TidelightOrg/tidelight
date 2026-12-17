@@ -13,7 +13,7 @@ const instruments = JSON.parse(await readFile(path.join(root, "sdk/python/tests/
 const listings = instruments.identities.slice(0, 3).map(identity => ({ ...instruments.common, ...identity }));
 const marketCases = JSON.stringify([["list", 200], ["empty", 200], ["withheld", 503]].map(([name, status]) => ({ status, body: market[name] })));
 const temporary = await mkdtemp(path.join(tmpdir(), "tidelight-package-consumer-"));
-const env = { ...process.env, TIDELIGHT_API_KEY: "", npm_config_cache: path.join(temporary, "npm-cache") };
+const env = { ...process.env, TIDELIGHT_API_KEY: "", TIDELIGHT_CONSUMER_MISSING_ANSWER: "", npm_config_cache: path.join(temporary, "npm-cache") };
 
 function run(command, args, cwd, options = {}) {
   const result = spawnSync(command, args, { cwd, env, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, ...options });
@@ -56,6 +56,9 @@ const answer = {
 };
 const request = { ticker: "NVDA", question, context_job_id: context };
 const accepted = { job_id: job, status: "queued", duplicate: false, request_id: "request-1" };
+const withoutAnswer = { job_id: job, ticker: "NVDA", status: "complete", result: {
+  question, evidence: { items: [{ url: "https://example.org/discovery" }] },
+} };
 const transport = `
   const methods = [];
   globalThis.fetch = async (url, init) => {
@@ -68,6 +71,7 @@ const transport = `
     }
     assert.equal(init.method, "GET");
     assert.equal(String(url), "https://api.tidelight.app/v1/research/jobs/${job}");
+    if (process.env.TIDELIGHT_CONSUMER_MISSING_ANSWER === "1") return Response.json(${JSON.stringify(withoutAnswer)});
     return Response.json({ job_id: "${job}", ticker: "NVDA", status: "complete", result: { answer: ${JSON.stringify(answer)} } });
   };
 `;
@@ -171,7 +175,7 @@ try {
   probe(reactConsumer, `
     import React from "react";
     import { renderToStaticMarkup } from "react-dom/server";
-    import { TidelightProvider, TokenizedEquityGrid, useSubmitResearchAnswer } from "@tidelight/react";
+    import { ResearchAnswerPanel, TidelightProvider, TokenizedEquityGrid, useSubmitResearchAnswer } from "@tidelight/react";
     import { access } from "node:fs/promises";
     const calls = [];
     const client = { submitResearchAnswer: async (...args) => { calls.push(args); return ${JSON.stringify(accepted)}; } };
@@ -188,6 +192,11 @@ try {
     const queued = await send("NVDA", "${question}", { idempotencyKey: "${key}", contextJobId: "${context}" });
     assert.deepEqual(queued, ${JSON.stringify(accepted)});
     assert.deepEqual(calls, [["NVDA", "${question}", "${key}", { contextJobId: "${context}" }]]);
+    const missing = renderToStaticMarkup(React.createElement(ResearchAnswerPanel, { answer: null }));
+    assert.ok(missing.includes("No supported research answer was available."));
+    const presentation = renderToStaticMarkup(React.createElement(ResearchAnswerPanel, { answer: ${JSON.stringify(answer)} }));
+    assert.ok(presentation.includes(${JSON.stringify(answer.limitation)}));
+    assert.ok(!presentation.includes(${JSON.stringify(answer.sections[0].sourceUrls[0])}));
     await access(new URL(import.meta.resolve("@tidelight/react/styles.css")));
   `);
 
@@ -210,6 +219,13 @@ try {
   assert.ok(!plain.includes(answer.sections[0].sourceUrls[0]));
   const json = JSON.parse(run(process.execPath, [...args, "--json"], cliConsumer, mockOptions));
   assert.deepEqual(json.result.answer, answer);
+  const noAnswerOptions = { env: { ...mockOptions.env, TIDELIGHT_CONSUMER_MISSING_ANSWER: "1" } };
+  const noAnswer = run(process.execPath, args, cliConsumer, noAnswerOptions);
+  assert.ok(noAnswer.includes("No supported research answer was available."));
+  assert.ok(noAnswer.includes("Inspect sources: tidelight research get " + job + " --json"));
+  assert.ok(!noAnswer.includes("https://example.org/discovery"));
+  const raw = JSON.parse(run(process.execPath, [...args, "--json"], cliConsumer, noAnswerOptions));
+  assert.deepEqual(raw, withoutAnswer);
 
   const versions = [sdk, mcp, react, cli].map(({ manifest }) => manifest.name + "@" + manifest.version);
   console.log("Verified staged consumer installs: " + versions.join(", ") + ". Research and market requests were simulated. No package was published.");

@@ -80,7 +80,15 @@ function researchJobId(value: unknown): string | null {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : null;
 }
 
-function print(value: unknown, deps: CliDependencies, json: boolean, requestedJobId?: string) {
+function plainResearchText(value: unknown) {
+  if (typeof value !== "string") return "";
+  return Array.from(value).filter(char => {
+    const code = char.charCodeAt(0);
+    return char === "\n" || (code >= 32 && (code < 127 || code > 159));
+  }).join("").trim();
+}
+
+function print(value: unknown, deps: CliDependencies, json: boolean, research: { requestedJobId?: string; expectAnswer?: boolean } = {}) {
   if (json) { deps.stdout.write(`${JSON.stringify(value, null, 2)}\n`); return; }
   if (value && typeof value === "object" && "data" in value && Array.isArray(value.data)) {
     const items = value.data as Array<Record<string, unknown>>;
@@ -108,18 +116,18 @@ function print(value: unknown, deps: CliDependencies, json: boolean, requestedJo
   const record = value && typeof value === "object" ? value as Record<string, unknown> : { result: value };
   const snapshot = record.status === "complete" && record.result && typeof record.result === "object" ? record.result as Record<string, unknown> : null;
   const answer = snapshot?.answer && typeof snapshot.answer === "object" ? snapshot.answer as Record<string, unknown> : null;
-  if (answer && ["answered", "partial", "unavailable"].includes(String(answer.status)) && Array.isArray(answer.sections)) {
-    const plain = (text: string) => Array.from(text).filter(char => {
-      const code = char.charCodeAt(0);
-      return char === "\n" || (code >= 32 && (code < 127 || code > 159));
-    }).join("").trim();
-    for (const section of answer.sections) {
-      if (section && typeof section.text === "string" && plain(section.text)) deps.stdout.write(`${plain(section.text)}\n\n`);
-    }
-    if (typeof answer.limitation === "string" && plain(answer.limitation)) deps.stdout.write(`${plain(answer.limitation)}\n\n`);
-    else if (answer.status === "unavailable") deps.stdout.write("No supported research answer was available.\n\n");
+  if (record.status === "complete" && (research.expectAnswer || (snapshot && ("answer" in snapshot || typeof snapshot.question === "string")))) {
+    const status = answer?.status;
+    const canShowAnswer = status === "answered" || status === "partial";
+    const parts = canShowAnswer && Array.isArray(answer?.sections)
+      ? answer.sections.map(section => plainResearchText(section?.text)).filter(Boolean) : [];
+    const limitation = canShowAnswer || status === "unavailable" ? plainResearchText(answer?.limitation) : "";
+    const note = limitation || (parts.length === 0 ? "No supported research answer was available."
+      : status === "partial" ? "This answer covers only part of your question." : "");
+    for (const part of parts) deps.stdout.write(part + "\n\n");
+    if (note) deps.stdout.write(note + "\n\n");
     const jobId = researchJobId(record.job_id);
-    if (jobId && jobId.toLowerCase() === researchJobId(requestedJobId)?.toLowerCase()) {
+    if (jobId && jobId.toLowerCase() === researchJobId(research.requestedJobId)?.toLowerCase()) {
       deps.stdout.write(`Inspect sources: tidelight research get ${jobId} --json\n`);
     } else {
       deps.stdout.write("Inspect sources in the original job’s JSON response.\n");
@@ -182,7 +190,7 @@ async function runAuthenticated(tokens: string[], deps: CliDependencies): Promis
     } catch (error) {
       throw new ResearchPollingError(started, error);
     }
-    print(result, deps, flags.json === true, started.job_id);
+    print(result, deps, flags.json === true, { requestedJobId: started.job_id, expectAnswer: action === "answer" });
     return;
   }
   if (area === "research" && action === "agentkey") {
@@ -199,12 +207,12 @@ async function runAuthenticated(tokens: string[], deps: CliDependencies): Promis
     const [jobId] = positionals;
     if (!jobId || positionals.length !== 1) throw new Error(`research ${action} requires exactly one job ID.`);
     const client = deps.createClient(await keyFrom(deps));
-    if (action === "get") print(await client.getResearchJob(jobId, { signal: deps.signal }), deps, flags.json === true, jobId);
+    if (action === "get") print(await client.getResearchJob(jobId, { signal: deps.signal }), deps, flags.json === true, { requestedJobId: jobId });
     else if (action === "cancel") print(await client.cancelResearchJob(jobId, { signal: deps.signal }), deps, flags.json === true);
     else {
       const intervalMs = integerFlag(flags, "interval-ms", 2000, 250, 30000);
       const timeoutMs = integerFlag(flags, "timeout-ms", 120000, intervalMs, 600000);
-      print(await client.waitForResearchJob(jobId, { intervalMs, timeoutMs, signal: deps.signal }), deps, flags.json === true, jobId);
+      print(await client.waitForResearchJob(jobId, { intervalMs, timeoutMs, signal: deps.signal }), deps, flags.json === true, { requestedJobId: jobId });
     }
     return;
   }

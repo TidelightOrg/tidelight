@@ -205,6 +205,60 @@ test("interrupted answer polling gives a GET-only recovery command without chang
   assert.deepEqual(received, ["submit", accepted.job_id]);
 });
 
+
+test("completed research without synthesis shows an unavailable notice and keeps raw evidence in JSON", async () => {
+  const jobId = "10000000-0000-4000-8000-000000000001";
+  const noAnswer = { job_id: jobId, status: "complete", result: { evidence: { items: [{ url: "https://fixture.invalid/filing" }] } } };
+  const calls = [];
+  const h = harness({ createClient: key => new TidelightClient({ apiKey: key, maxRetries: 0,
+    fetch: async (url, init) => {
+      calls.push([init.method, new URL(url).pathname]);
+      return init.method === "POST" ? Response.json({ job_id: jobId, status: "queued" }, { status: 202 }) : Response.json({
+        ...noAnswer, ...(calls.length > 2 && { result: { ...noAnswer.result, question: "What changed?" } }),
+      });
+    },
+  }) });
+  h.state.key = apiKey;
+  assert.equal(await runCli(["research", "answer", "NVDA", "What changed?", "--wait"], h.deps), 0);
+  assert.match(h.out.join(""), /No supported research answer was available\./);
+  assert.doesNotMatch(h.out.join(""), /https?:\/\/|result:/);
+  const evidenceCommand = h.out.join("").split("Inspect sources: ")[1]?.trim();
+  assert.equal(evidenceCommand, "tidelight research get " + jobId + " --json");
+  h.out.length = 0;
+  assert.equal(await runCli(["research", "get", jobId], h.deps), 0);
+  assert.match(h.out.join(""), /^No supported research answer was available\./);
+  assert.doesNotMatch(h.out.join(""), /https?:\/\/|result:/);
+  h.out.length = 0;
+  assert.equal(await runCli(evidenceCommand.split(" ").slice(1), h.deps), 0);
+  assert.deepEqual(JSON.parse(h.out.join("")), { ...noAnswer, result: { ...noAnswer.result, question: "What changed?" } });
+  assert.deepEqual(calls, [
+    ["POST", "/v1/research/answers"],
+    ["GET", "/v1/research/jobs/" + jobId],
+    ["GET", "/v1/research/jobs/" + jobId],
+    ["GET", "/v1/research/jobs/" + jobId],
+  ]);
+});
+
+test("partial and unavailable rendering is explicit without modifying a legacy ticker-only snapshot", async () => {
+  const jobId = "10000000-0000-4000-8000-000000000001";
+  for (const [answer, expected, excluded] of [
+    [{ status: "partial", sections: [{ text: "First company fact." }] }, ["First company fact.", "This answer covers only part of your question."], []],
+    [{ status: "partial", sections: [{ text: "First company fact." }], limitation: "No forecast was provided." }, ["First company fact.", "No forecast was provided."], ["covers only part"]],
+    [{ status: "unavailable", sections: [{ text: "Old content" }], limitation: "Could not verify the source." }, ["Could not verify the source."], ["Old content"]],
+    [{ status: "answered", sections: [null, { text: "\u001b\u0000" }] }, ["No supported research answer was available."], ["result:"]],
+  ]) {
+    const h = harness({ createClient: () => ({ getResearchJob: async () => ({ job_id: jobId, status: "complete", result: { answer } }) }) });
+    h.state.key = apiKey;
+    assert.equal(await runCli(["research", "get", jobId], h.deps), 0);
+    expected.forEach(text => assert.ok(h.out.join("").includes(text)));
+    excluded.forEach(text => assert.ok(!h.out.join("").includes(text)));
+  }
+  const h = harness();
+  h.state.key = apiKey;
+  assert.equal(await runCli(["research", "get", jobId], h.deps), 0);
+  assert.ok(h.out.join("").includes('result: {"summary":"source-backed"}'));
+});
+
 test("only validated matching research IDs appear in copyable evidence commands", async () => {
   const id = "10000000-0000-4000-8000-000000000001";
   for (const wrong of [null, id + "; echo nope", id + "\n", "10000000-0000-4000-8000-000000000002"]) {

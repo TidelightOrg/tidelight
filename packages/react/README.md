@@ -89,8 +89,10 @@ This example requires the 0.1.4 build and a server with free-form research enabl
 
 Inside a `TidelightProvider`, use an authenticated server adapter for browser clients. Never put a developer API key in the browser.
 
+Use `ResearchAnswerPanel` only for a completed job. It keeps limitations visible and shows a clear message when there is no usable answer. Pass an optional `onViewResearch` callback to open your own authorized evidence panel for that job. The component does not fetch or submit anything.
+
 ```tsx
-import { useResearchJob, useSubmitResearchAnswer } from "@tidelight/react";
+import { ResearchAnswerPanel, useResearchJob, useSubmitResearchAnswer } from "@tidelight/react";
 
 function Research() {
   const { submit, job, isLoading, error } = useSubmitResearchAnswer();
@@ -102,9 +104,8 @@ function Research() {
       Ask
     </button>
     {(error ?? latest.error) && <p role="alert">{(error ?? latest.error)?.message}</p>}
-    {answer?.sections.map((section, i) => <p key={i}>{section.text}</p>)}
-    {answer?.limitation && <p>{answer.limitation}</p>}
-    {answer && answer.sections.length > 0 && completed ? <button disabled={isLoading}
+    {completed && <ResearchAnswerPanel answer={answer} />}
+    {answer && answer.status !== "unavailable" && answer.sections.length > 0 && completed ? <button disabled={isLoading}
       onClick={() => void submit("NVDA", "What could change that assessment?", { contextJobId: completed.job_id }).catch(() => {})}>
       Follow up
     </button> : null}

@@ -175,3 +175,22 @@ export function TokenizedEquityGrid({ instruments, isLoading = false, error, onR
     <h3>{item.symbol}</h3><p>{item.issuer_name}</p><footer><span>{item.instrument_type.replaceAll("_", " ")}</span><span>{item.source}</span></footer>
   </article>)}</div>;
 }
+
+export function ResearchAnswerPanel({ answer, onViewResearch }: {
+  answer: unknown;
+  onViewResearch?: () => void;
+}) {
+  const record = answer && typeof answer === "object" ? answer as Record<string, unknown> : null;
+  const status = record?.status;
+  const canShowAnswer = status === "answered" || status === "partial";
+  const parts = canShowAnswer && Array.isArray(record?.sections)
+    ? record.sections.flatMap(section => typeof section?.text === "string" && section.text.trim() ? [section.text.trim()] : []) : [];
+  const limitation = (canShowAnswer || status === "unavailable") && typeof record?.limitation === "string" ? record.limitation.trim() : "";
+  const note = limitation || (parts.length === 0 ? "No supported research answer was available."
+    : status === "partial" ? "This answer covers only part of your question." : "");
+  return <section aria-label="Research answer" className="tidelight-react-state tidelight-react-answer">
+    {parts.map((part, index) => <p key={index}>{part}</p>)}
+    {note && <p role={parts.length === 0 ? "status" : undefined}>{note}</p>}
+    {onViewResearch && <button type="button" onClick={onViewResearch}>View research</button>}
+  </section>;
+}

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor, act } from "@testing-library/react";
-import { TidelightProvider, TokenizedEquityGrid, useResearchJob, useStartCompanyResearch, useSubmitResearchAnswer, useTokenizedEquities } from "../dist/index.js";
+import { ResearchAnswerPanel, TidelightProvider, TokenizedEquityGrid, useResearchJob, useStartCompanyResearch, useSubmitResearchAnswer, useTokenizedEquities } from "../dist/index.js";
 
 const instrument = {
   symbol: "RNVDAUSDT", instrument_type: "tokenized_equity_spot", underlying_ticker: "NVDA",
@@ -342,4 +342,37 @@ test("a delayed cancel cannot invoke the server for a superseded job or replace 
   await act(async () => result.current.cancel());
   assert.deepEqual(calls, ["AMD"]);
   assert.equal(result.current.job.status, "cancelled");
+});
+
+test("completed research panel keeps evidence behind an explicit action", t => {
+  t.after(cleanup);
+  let views = 0;
+  const partial = { status: "partial", sections: [{ text: "Revenue increased.", sourceUrls: ["https://fixture.invalid/filing"] }],
+    limitation: "The company did not provide a forecast." };
+  const view = render(React.createElement(ResearchAnswerPanel, { answer: partial, onViewResearch: () => { views++; } }));
+  const region = screen.getByRole("region", { name: "Research answer" });
+  assert.match(region.textContent, /^Revenue increased\.The company did not provide a forecast\./);
+  assert.doesNotMatch(view.container.innerHTML, /fixture\.invalid/);
+  assert.equal(views, 0);
+  fireEvent.click(screen.getByRole("button", { name: "View research" }));
+  assert.equal(views, 1);
+  view.rerender(React.createElement(ResearchAnswerPanel, {
+    answer: { status: "unavailable", sections: [{ text: "Old content" }], limitation: "Could not verify the source." },
+  }));
+  assert.equal(screen.getByRole("status").textContent, "Could not verify the source.");
+  assert.doesNotMatch(view.container.textContent, /Old content/);
+  assert.equal(screen.queryByRole("button"), null);
+  assert.equal(views, 1);
+});
+
+test("completed research panel distinguishes absent answers and partial coverage", t => {
+  t.after(cleanup);
+  const view = render(React.createElement(ResearchAnswerPanel, { answer: undefined }));
+  assert.equal(screen.getByRole("status").textContent, "No supported research answer was available.");
+  view.rerender(React.createElement(ResearchAnswerPanel, { answer: { status: "partial", sections: [{ text: "<em>A fact</em>" }] } }));
+  assert.equal(screen.getByText("<em>A fact</em>").textContent, "<em>A fact</em>");
+  assert.equal(screen.getByText("This answer covers only part of your question.").textContent, "This answer covers only part of your question.");
+  assert.equal(view.container.querySelector("em"), null);
+  view.rerender(React.createElement(ResearchAnswerPanel, { answer: { status: "answered", sections: ["not a section", null] } }));
+  assert.equal(screen.getByRole("status").textContent, "No supported research answer was available.");
 });
