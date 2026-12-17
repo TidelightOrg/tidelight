@@ -129,3 +129,8 @@ export const getIssuerEarningsEvidence = async (...args) => {
   return globalThis.flowTest.earningsEvidence ?? { sources: globalThis.flowTest.officialFiling ? [globalThis.flowTest.officialFiling] : [], release: null, latestNoticeAt: null };
 };
 export const getSecCompanyIdentity = async () => null;
+
+export const getBitgetCatalogObservation = async () => {
+  globalThis.flowTest.catalogReads = (globalThis.flowTest.catalogReads ?? 0) + 1;
+  return globalThis.flowTest.fixtureCatalog ?? null;
+};

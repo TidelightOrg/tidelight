@@ -26,7 +26,8 @@ function continuationFrom(value: unknown, ticker: string, question: string | nul
     const item = section as Record<string, unknown>;
     return item.ticker === ticker && typeof item.text === "string" ? [item.text.slice(0, 650)] : [];
   }).slice(0, 2);
-  return { question: question?.slice(0, 500) || `What changed after ${ticker}’s latest earnings?`, answer };
+  return { question: question?.slice(0, 500) || `What changed after ${ticker}’s latest earnings?`, answer,
+    ...(Object.hasOwn(result, "researchThreadScope") ? { researchThreadScope: result.researchThreadScope } : {}) };
 }
 
 async function processResearchJob(admin: ReturnType<typeof createAdminClient>) {

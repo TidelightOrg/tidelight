@@ -5,13 +5,16 @@ import { getServerAuthState } from "@/lib/supabase/auth-user";
 import { configuredAiProviders, type ProviderAttempt } from "@/lib/ai-fallback";
 import { explicitTradeResearch, makeResearchAnswer, takeResearchEvidence } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
-import { filingAnswer, filingAnswerLimitation, type FilingIssuer } from "@/lib/research-answer-filing";
+import { filingAnswer, filingAnswerLimitation, isContextualManagementOutlook, type FilingIssuer } from "@/lib/research-answer-filing";
 import { getIssuerEarningsEvidence, type IssuerEarningsEvidence } from "@/lib/research-answer-sec";
 import type { ProviderRoutingDecision } from "@/lib/provider-health";
+import { getBitgetCatalogObservation } from "@/lib/bitget-instrument-catalog";
+import { bitgetTokenIssuerEvidence, explainLinkedIssuerOutlook, resolveResearchThread, restoreResearchThreadScope, UNKNOWN_TOKEN_ISSUER, UNRESOLVED_RESEARCH_CONTEXT } from "@/lib/research-market-scope";
+import { GUEST_RESEARCH_SCOPE_PREFIX, openGuestResearchScope, sealGuestResearchScope } from "@/lib/guest-research-scope";
 import { buildEvidenceGraph } from "@/lib/evidence-graph";
 import { getBitgetAsset, getBitgetCandles, getBitgetStockPerp, getIssuerName, STOCK_PERP_UNIVERSE } from "@/lib/bitget-market";
 import { buildSignals, prepareBacktestCandles } from "@/lib/backtest";
-import { buildFlowInstrumentDefinitions, extractFlowTickers, stripResearchProviderNames, gateFlowTrade, isTokenizedMarketQuestion, limitFlowSources, sourceOnlyAssessment, tokenizedMarketReview, type FlowAssessment, type FlowSource } from "@/lib/agent-flow-policy";
+import { buildFlowInstrumentDefinitions, extractResearchTickers, gateFlowTrade, limitFlowSources, sourceOnlyAssessment, tokenizedMarketReview, type FlowAssessment, type FlowSource } from "@/lib/agent-flow-policy";
 import { buildIssuerNewsQueries, gatherIssuerEvidence, issuerEvidenceLookbackDays, type FlowEvidence } from "@/lib/agent-flow-sources";
 import { agentKeyIssuerResearch } from "@/lib/agentkey-flow-sources";
 import { buildMacroNewsQueries, classifyMacroQuestion, gatherMacroEvidence, macroResearchLookbackDays, type MacroEvidence, type MacroTopic } from "@/lib/macro-research-sources";
@@ -26,7 +29,7 @@ export const maxDuration = 120;
 
 type Stage = { id: string; agent: string; status: "running" | "complete" | "blocked"; title: string; detail: string; at: string; asset?: string };
 type ResearchFact = { id: string; label: string; value: number; unit: string; periodEnd: string; fiscalPeriod?: string; filedAt: string; form: string; sourceUrl: string };
-type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; filingIssuer: FilingIssuer | null; earningsEvidence: IssuerEarningsEvidence | null; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
+type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; filingIssuer: FilingIssuer | null; tokenIssuer: FlowEvidence | null; earningsEvidence: IssuerEarningsEvidence | null; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
 function secFactExcerpt(fact: ResearchFact) {
   return `${fact.label}: ${fact.value} ${fact.unit}; period ended ${fact.periodEnd}; filed ${fact.filedAt} (${fact.form}).`;
 }
@@ -138,7 +141,7 @@ export async function POST(request: Request) {
     } catch { return NextResponse.json({ error: "Open public research from Tidelight." }, { status: 403 }); }
   }
   const supabase = createAdminClient();
-  let body: { question?: unknown; judgeMode?: unknown; contextRunId?: unknown; followUpQuestion?: unknown; workspaceContext?: unknown; researchMonitorId?: unknown; researchMonitorRevision?: unknown };
+  let body: { question?: unknown; judgeMode?: unknown; contextRunId?: unknown; followUpQuestion?: unknown; followUpScope?: unknown; workspaceContext?: unknown; researchMonitorId?: unknown; researchMonitorRevision?: unknown };
   if (Number(request.headers.get("content-length") ?? 0) > 6_000) return NextResponse.json({ error: "Keep the research request under 6 KB." }, { status: 413 });
   try {
     const bytes = await readBoundedBody(request, 6_000);
@@ -151,15 +154,25 @@ export async function POST(request: Request) {
   if (question.length < 5 || question.length > 500) return NextResponse.json({ error: "Ask a market question in 5 to 500 characters." }, { status: 400 });
   if (guest && body.judgeMode !== true) return NextResponse.json({ error: "Sign in to run research, or use the public Judge Mode research desk to start guest research." }, { status: 401 });
   if (guest && (body.contextRunId !== undefined || body.researchMonitorId !== undefined || body.researchMonitorRevision !== undefined || body.workspaceContext !== undefined)) return NextResponse.json({ error: "Guest research cannot access saved account context." }, { status: 403 });
-  const guestFollowUp = guest && typeof body.followUpQuestion === "string" ? body.followUpQuestion.trim().replace(/\s+/g, " ") : "";
-  if (body.followUpQuestion !== undefined && (!guest || guestFollowUp.length < 5 || guestFollowUp.length > 500)) return NextResponse.json({ error: "Follow-up context must be a previous public question." }, { status: 400 });
+  const legacyGuestToken = typeof body.followUpQuestion === "string" && body.followUpQuestion.startsWith(GUEST_RESEARCH_SCOPE_PREFIX);
+  const guestFollowUp = guest && typeof body.followUpQuestion === "string" && !legacyGuestToken ? body.followUpQuestion.trim().replace(/\s+/g, " ") : "";
+  if (body.followUpQuestion !== undefined && !legacyGuestToken && (!guest || guestFollowUp.length < 5 || guestFollowUp.length > 500)) return NextResponse.json({ error: "Follow-up context must be a previous public question." }, { status: 400 });
+  const guestSecret = guest ? process.env.CRON_SECRET : undefined;
+  const suppliedGuestScope = body.followUpScope ?? (legacyGuestToken ? body.followUpQuestion : undefined);
+  const guestThread = guestSecret && suppliedGuestScope !== undefined
+    ? openGuestResearchScope(suppliedGuestScope, guestSecret, Date.now(), STOCK_PERP_UNIVERSE) : null;
+  if ((legacyGuestToken || body.followUpScope !== undefined) && (!guestThread || body.followUpScope !== undefined && body.followUpQuestion !== undefined)) {
+    return NextResponse.json({ error: "That guest research context expired or is invalid. Start with a fresh question." }, { status: 400 });
+  }
   const workspaceContext = typeof body.workspaceContext === "string" && body.workspaceContext.length <= 240 && /^\/(?!\/)[a-zA-Z0-9/_?=&.%+-]*$/.test(body.workspaceContext) ? body.workspaceContext : null;
   const contextRunId = typeof body.contextRunId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.contextRunId) ? body.contextRunId : null;
   let priorContext: { question: string; assets: Array<{ ticker: string; summary: string; stance: string; confidence: number; risks: string[] }> } | null = null;
+  let storedPriorSummary: unknown = null;
   if (contextRunId && user) {
     const { data: priorRun } = await supabase.from("research_runs").select("question, summary, status").eq("id", contextRunId).eq("user_id", user.id).eq("status", "complete").maybeSingle();
     if (!priorRun) return NextResponse.json({ error: "That saved research context is unavailable." }, { status: 404 });
     const summary = priorRun.summary && typeof priorRun.summary === "object" ? priorRun.summary as Record<string, unknown> : {};
+    storedPriorSummary = summary;
     const priorAssets = Array.isArray(summary.assets) ? summary.assets : [];
     priorContext = { question: priorRun.question, assets: priorAssets.flatMap((asset) => {
       if (!asset || typeof asset !== "object" || Array.isArray(asset)) return [];
@@ -181,27 +194,30 @@ export async function POST(request: Request) {
     if (question !== expectedQuestion) return NextResponse.json({ error: "The saved thesis question changed. Reopen the monitor review to use the selected revision." }, { status: 409 });
     monitor = { id: owned.id, ticker: owned.ticker, thesis_revision: revision.revision };
   }
-  const currentTickers = extractFlowTickers(`${stripResearchProviderNames(question)} ${workspaceContext ?? ""}`, STOCK_PERP_UNIVERSE);
+  const currentTickers = extractResearchTickers(`${question} ${workspaceContext ?? ""}`, STOCK_PERP_UNIVERSE);
   const currentMacroTopic = currentTickers.length ? null : classifyMacroQuestion(question);
   const previousQuestion = priorContext?.question ?? guestFollowUp;
-  const previousTickers = extractFlowTickers(stripResearchProviderNames(previousQuestion), STOCK_PERP_UNIVERSE);
-  const scopedPriorTickers = priorContext?.assets.map(asset => asset.ticker).filter(ticker => STOCK_PERP_UNIVERSE.some(symbol => symbol === `${ticker}USDT`)) ?? previousTickers;
+  const previousTickers = extractResearchTickers(previousQuestion, STOCK_PERP_UNIVERSE);
+  const scopedPriorTickers = priorContext?.assets.map(asset => asset.ticker).filter(ticker => STOCK_PERP_UNIVERSE.some(symbol => symbol === `${ticker}USDT`)) ?? guestThread?.tickers ?? previousTickers;
   const tickers = currentTickers.length || currentMacroTopic ? currentTickers : scopedPriorTickers;
   const macroTopic: MacroTopic | null = tickers.length ? null : currentMacroTopic ?? classifyMacroQuestion(previousQuestion);
   const previousMacro = scopedPriorTickers.length ? null : classifyMacroQuestion(previousQuestion);
-  const continuing = Boolean(previousQuestion && (currentMacroTopic
+  const continuing = Boolean((previousQuestion || guestThread) && (currentMacroTopic
     ? currentMacroTopic === previousMacro
     : currentTickers.length ? currentTickers.some(ticker => scopedPriorTickers.includes(ticker)) : true));
-  const researchContext = continuing ? priorContext ?? { question: guestFollowUp } : null;
-  const sourceQuestion = researchContext && !currentMacroTopic && !/\b(?:Q[1-4]|FY\s*\d+|20\d{2})\b/i.test(question) ? `${question} (following: ${previousQuestion.slice(0, 500)})` : question;
+  const priorThread = continuing ? guestThread ?? restoreResearchThreadScope(storedPriorSummary, previousQuestion, scopedPriorTickers, STOCK_PERP_UNIVERSE) : null;
+  const threadDecision = tickers.length ? resolveResearchThread({ question, tickers, contracts: STOCK_PERP_UNIVERSE,
+    prior: priorThread, issuerOutlook: isContextualManagementOutlook(question) }) : null;
+  const researchContext = continuing && !threadDecision?.fresh && threadDecision?.market.kind !== "unresolved_context"
+    ? priorContext ?? (guestFollowUp ? { question: guestFollowUp } : null) : null;
+  const sourceQuestion = researchContext && previousQuestion && !currentMacroTopic && !/\b(?:Q[1-4]|FY\s*\d+|20\d{2})\b/i.test(question) ? `${question} (following: ${previousQuestion.slice(0, 500)})` : question;
   const tradeRequested = explicitTradeResearch(question);
   if (monitor && (!tickers.includes(monitor.ticker) || macroTopic)) return NextResponse.json({ error: `Name ${monitor.ticker} in the company research question for this monitor.` }, { status: 422 });
   if (!tickers.length && !macroTopic) return NextResponse.json({ error: "Name a supported US stock, or ask about a dated FOMC, CPI, or employment release." }, { status: 422 });
   if (guest) {
-    const secret = process.env.CRON_SECRET;
-    if (!secret) return NextResponse.json({ error: "Public research is temporarily unavailable." }, { status: 503 });
+    if (!guestSecret) return NextResponse.json({ error: "Public research is temporarily unavailable." }, { status: 503 });
     const ip = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
-    const fingerprint = createHmac("sha256", secret).update(`guest-research:${ip}`).digest("hex");
+    const fingerprint = createHmac("sha256", guestSecret).update(`guest-research:${ip}`).digest("hex");
     const { data: allowed, error } = await supabase.rpc("reserve_guest_research", { p_fingerprint: fingerprint });
     if (error) return NextResponse.json({ error: "Public research capacity could not be checked. Retry shortly." }, { status: 503 });
     if (allowed !== true) return NextResponse.json({ error: "Public research has reached its hourly or daily limit for this connection. Sign in for your private research workspace." }, { status: 429 });
@@ -295,7 +311,14 @@ export async function POST(request: Request) {
           push("result", result);
           return;
         }
-        const tokenizedMarketQuestion = isTokenizedMarketQuestion(question, tickers);
+        if (!threadDecision) throw new Error("missing-research-thread");
+        const marketScope = threadDecision.market;
+        const unsafeContext = marketScope.kind === "unresolved_context";
+        const allowAnalysis = !unsafeContext && !threadDecision.datedOutlook;
+        const tokenizedMarketQuestion = marketScope.kind === "tokenized";
+        const linkedOutlook = marketScope.kind === "token_issuer_outlook" ? marketScope : null;
+        const tokenEvidence = linkedOutlook?.ticker ? settleWithin(getBitgetCatalogObservation(), 6_000)
+          .then(catalog => bitgetTokenIssuerEvidence(catalog, linkedOutlook.ticker, Date.now())).catch(() => null) : Promise.resolve(null);
         stage("Coordinator", "complete", "Question framed", `${tokenizedMarketQuestion ? "Researching issuer evidence and the explicitly requested tokenized market." : "Researching issuer and stock-perpetual context only."} A question-focused discovery pass and complementary bounded news searches per issuer, followed by corroboration and risk gates.${workspaceContext ? ` Opened from ${workspaceContext}.` : ""}`);
         stage("Market scout", "running", "Mapping current market and coverage", tokenizedMarketQuestion ? "Checking issuer evidence, the requested tokenized instrument, and market context. Headlines remain discovery references until reviewed." : "Checking issuer coverage and relevant stock-perpetual context. Headlines remain discovery references until reviewed.");
         const oversizedIssuerLinks = new Map<string, number>();
@@ -306,7 +329,8 @@ export async function POST(request: Request) {
             tokenizedMarketQuestion ? settleWithin(getBitgetAsset(`R${ticker}USDT`), 18_000) : Promise.resolve(null),
             settleWithin(getBitgetCandles(symbol, "4H", 100, "USDT-FUTURES"), 18_000),
             settleWithin(gatherIssuerEvidence(ticker, getIssuerName(ticker), sourceQuestion, () => oversizedIssuerLinks.set(ticker, (oversizedIssuerLinks.get(ticker) ?? 0) + 1)), 18_000),
-            settleWithin(agentKeyIssuerResearch(ticker, getIssuerName(ticker), undefined, sourceQuestion), 12_000),
+            linkedOutlook || !allowAnalysis ? Promise.resolve({ state: "unavailable" as const, reason: null, sources: [], context: "", tools: [] })
+              : settleWithin(agentKeyIssuerResearch(ticker, getIssuerName(ticker), undefined, sourceQuestion), 12_000),
             settleWithin(getSecCompanyResearch(ticker, null, { asOf: researchAsOf, includeAnalystTargets: false }), 18_000),
           ]);
           const market = perp.status === "fulfilled" ? perp.value : null;
@@ -341,8 +365,10 @@ export async function POST(request: Request) {
           stage("SEC filings", sec.status === "fulfilled" && capturedFacts.length ? "complete" : "blocked", sec.status === "fulfilled" ? `${ticker}: ${capturedFacts.length} filed facts` : `${ticker}: SEC facts unavailable`, capturedFacts.length ? `${capturedFacts.length} dated reported values from SEC company facts are available.` : "No eligible SEC facts were retrieved; missing financials are not inferred.", ticker);
           const secIdentity = secResearch ?? await settleWithin(getSecCompanyIdentity(ticker), 2_500).catch(() => null);
           const earningsEvidence = secIdentity ? await getIssuerEarningsEvidence(secIdentity.cik, researchAsOf, sourceQuestion) : null;
-          const official = new Set(earningsEvidence?.sources.map(source => source.url) ?? []);
-          const evidenceCandidates = [...(earningsEvidence?.sources ?? []), ...feedEvidence.filter(source => source?.via === "Issuer primary source"), ...liveEvidence, ...feedEvidence];
+          const tokenIssuer = linkedOutlook?.ticker === ticker ? await tokenEvidence : null;
+          const officialSources = [...(earningsEvidence?.sources ?? []), ...(tokenIssuer ? [tokenIssuer] : [])];
+          const official = new Set(officialSources.map(source => source.url));
+          const evidenceCandidates = [...officialSources, ...feedEvidence.filter(source => source?.via === "Issuer primary source"), ...liveEvidence, ...feedEvidence];
           const distinctCandidates = new Map<string, FlowEvidence>();
           for (const source of evidenceCandidates) {
             if (typeof source?.url === "string" && !distinctCandidates.has(source.url)) distinctCandidates.set(source.url, source);
@@ -373,7 +399,7 @@ export async function POST(request: Request) {
                 : `AgentKey research was ${liveAgentKey.state}${liveAgentKey.reason ? ` (${liveAgentKey.reason})` : ""}; ${hasPublicEvidence ? "public-feed results are shown below." : "public feeds returned no recent, attributable links."}`}${omittedLongUrls ? ` Omitted ${omittedLongUrls} source link${omittedLongUrls === 1 ? "" : "s"} outside the database-safe 2,000-byte / 4,096-character URL limit.` : ""}`,
             ticker,
           );
-          return { ticker, issuer: market?.name ?? spotAsset?.name ?? getIssuerName(ticker), secStatus: sec.status === "fulfilled" ? "available" as const : "unavailable" as const, financialFacts: capturedFacts, filingIssuer: secIdentity ? { cik: secIdentity.cik, ticker, companyName: secIdentity.companyName } : null, earningsEvidence, agentKeyContext: liveAgentKey.context, agentKeyTools, perp: market, spot: spotAsset,
+          return { ticker, issuer: market?.name ?? spotAsset?.name ?? getIssuerName(ticker), secStatus: sec.status === "fulfilled" ? "available" as const : "unavailable" as const, financialFacts: capturedFacts, filingIssuer: secIdentity ? { cik: secIdentity.cik, ticker, companyName: secIdentity.companyName } : null, tokenIssuer, earningsEvidence, agentKeyContext: liveAgentKey.context, agentKeyTools, perp: market, spot: spotAsset,
             candles: market && candles.status === "fulfilled" ? candles.value : [], sources: evidence, visibleSources };
         }));
         const lookbackDays = issuerEvidenceLookbackDays(sourceQuestion);
@@ -389,7 +415,7 @@ export async function POST(request: Request) {
         stage("Research analyst", "running", "Cross-checking the evidence", "Reviewing primary issuer excerpts alongside headline coverage for corroboration, disagreement, timing, and exact source links. Excerpts remain partial and are not treated as complete filings.");
         let model: Awaited<ReturnType<typeof synthesizeResearch>> | null = null;
         let synthesisProvider: string | null = null;
-        if (configuredAiProviders().length && snapshots.some(snap => snap.visibleSources.length)) {
+        if (allowAnalysis && !linkedOutlook && configuredAiProviders().length && snapshots.some(snap => snap.visibleSources.length)) {
           try {
             model = await synthesizeResearch({
               question, marketScope: tokenizedMarketQuestion ? "tokenized" : "issuer", priorContext: researchContext,
@@ -408,14 +434,17 @@ export async function POST(request: Request) {
           }
         } else stage("Research analyst", "blocked", "Could not verify a full answer", "Checking what the available filings can support.");
         const assessments = model?.assessments ?? {};
-        const fallbackRows = !tokenizedMarketQuestion && !tradeRequested ? snapshots.flatMap(snap => {
-          if (assessments[snap.ticker]) return [];
+        const fallbackRows = allowAnalysis && !tokenizedMarketQuestion && !tradeRequested ? snapshots.flatMap(snap => {
+          if (assessments[snap.ticker] || linkedOutlook && !snap.tokenIssuer) return [];
           const fallback = filingAnswer(question, snap.financialFacts, Date.parse(researchAsOf), snap.visibleSources.filter(source => source.via === "Official source"), snap.earningsEvidence ?? undefined, snap.filingIssuer);
-          return fallback ? [{ ticker: snap.ticker, ...fallback, status: fallback.status ?? "partial" as const }] : [];
+          return fallback ? [{ ticker: snap.ticker, ...(snap.tokenIssuer ? explainLinkedIssuerOutlook(fallback, snap.ticker, snap.tokenIssuer) : fallback), status: fallback.status ?? "partial" as const }] : [];
         }) : [];
         const answer = makeResearchAnswer([...(model?.rows ?? []), ...fallbackRows], snapshots.length,
-          !tokenizedMarketQuestion && !tradeRequested ? filingAnswerLimitation(question) : undefined);
+          unsafeContext ? UNRESOLVED_RESEARCH_CONTEXT : linkedOutlook && !snapshots.some(snap => snap.tokenIssuer) ? UNKNOWN_TOKEN_ISSUER :
+            (!tokenizedMarketQuestion || threadDecision.datedOutlook) && !tradeRequested ? filingAnswerLimitation(question) : undefined);
+        const researchThreadScope = threadDecision.thread;
         const now = Date.now();
+        const guestThreadScope = guestSecret ? sealGuestResearchScope(researchThreadScope, guestSecret, now) : null;
         const assets = snapshots.map(snap => {
           const assessment = assessments[snap.ticker] ?? sourceOnlyRead(snap, tokenizedMarketQuestion);
           let completed: MarketSnapshot["candles"] = [];
@@ -444,9 +473,9 @@ export async function POST(request: Request) {
         });
         const evidenceGraph = buildEvidenceGraph({ question, asOf: new Date(now).toISOString(), synthesisMode: synthesisProvider ? "model" : "source_only", assets: assets.map(asset => ({ ...asset, synthesisMode: assessments[asset.ticker] ? "model" : "source_only", sources: researchSourcesFor(snapshots.find(snapshot => snapshot.ticker === asset.ticker)!), financialFacts: snapshots.find(snapshot => snapshot.ticker === asset.ticker)?.financialFacts ?? [] })) });
         stage("Coordinator", answer.status === "unavailable" ? "blocked" : "complete", answer.status === "answered" ? "Answer ready" : answer.status === "partial" ? "Partial answer ready" : "No answer verified", "Supporting sources remain available with the response.");
-        const result = { ...(user ? { researchRunId: runId } : { guestSessionResult: true, guestThreadQuestion: continuing ? guestFollowUp : question }), question, answer, synthesis: synthesisProvider ? { mode: "model" as const, provider: synthesisProvider } : { mode: "source_only" as const, provider: null }, evidenceGraph, ...(providerAttempts.length || providerRouting ? { operationalDiagnostics: { providerAttempts, ...(providerRouting ? { providerRouting } : {}) } } : {}), researchCoverage: { mode: "deep", lookbackDays, queriesPerTicker: buildIssuerNewsQueries(tickers[0], getIssuerName(tickers[0]), question).length * 2, collectedItems: snapshots.reduce((count, snap) => count + snap.sources.length, 0), publishers: [...new Set(snapshots.flatMap(snap => snap.sources.map(source => source.publisher)))].length, sourceDomains: [...new Set(snapshots.flatMap(snap => snap.sources.map(source => new URL(source.url).hostname)))].length, collectedAt: new Date().toISOString(), limitations: ["Primary issuer excerpts are bounded and partial; open the cited source for the complete release.", "Public-feed coverage is bounded and cannot represent the entire internet.", "SEC facts filed on the research date are excluded because filing times are unavailable.", "Source links exceeding 2,000 UTF-8 bytes or 4,096 characters are omitted from saved research."] }, assets: user ? assets : assets.map(asset => ({ ...asset, tradeable: false, handoff: null, gateReasons: [...asset.gateReasons, "Guest research is read-only; sign in to review this decision in a paper workflow."] })), tradeable: user ? assets.some(asset => asset.tradeable) : false, trace, ...(user && contextRunId ? { contextRunId } : {}) };
+        const result = { ...(user ? { researchRunId: runId } : { guestSessionResult: true, guestThreadQuestion: guestThreadScope ?? question, ...(guestThreadScope ? { guestThreadScope } : {}) }), question, answer, synthesis: synthesisProvider ? { mode: "model" as const, provider: synthesisProvider } : { mode: "source_only" as const, provider: null }, evidenceGraph, ...(providerAttempts.length || providerRouting ? { operationalDiagnostics: { providerAttempts, ...(providerRouting ? { providerRouting } : {}) } } : {}), researchCoverage: { mode: "deep", lookbackDays, queriesPerTicker: buildIssuerNewsQueries(tickers[0], getIssuerName(tickers[0]), question).length * 2, collectedItems: snapshots.reduce((count, snap) => count + snap.sources.length, 0), publishers: [...new Set(snapshots.flatMap(snap => snap.sources.map(source => source.publisher)))].length, sourceDomains: [...new Set(snapshots.flatMap(snap => snap.sources.map(source => new URL(source.url).hostname)))].length, collectedAt: new Date().toISOString(), limitations: ["Primary issuer excerpts are bounded and partial; open the cited source for the complete release.", "Public-feed coverage is bounded and cannot represent the entire internet.", "SEC facts filed on the research date are excluded because filing times are unavailable.", "Source links exceeding 2,000 UTF-8 bytes or 4,096 characters are omitted from saved research."] }, assets: user ? assets : assets.map(asset => ({ ...asset, tradeable: false, handoff: null, gateReasons: [...asset.gateReasons, "Guest research is read-only; sign in to review this decision in a paper workflow."] })), tradeable: user ? assets.some(asset => asset.tradeable) : false, trace, ...(user && contextRunId ? { contextRunId } : {}) };
         await recordProviderHealth(providerAttempts, requestId);
-        if (user) { const { error: saveError } = await supabase.from("research_runs").update({ status: "complete", completed_at: new Date().toISOString(), summary: result }).eq("id", runId).eq("user_id", user.id); if (saveError) { stage("Coordinator", "blocked", "Private trace could not be saved", "No trade handoff was offered because the research record was not committed."); throw new Error(`research-save-failed:${saveError.code}`); } }
+        if (user) { const { error: saveError } = await supabase.from("research_runs").update({ status: "complete", completed_at: new Date().toISOString(), summary: { ...result, researchThreadScope } }).eq("id", runId).eq("user_id", user.id); if (saveError) { stage("Coordinator", "blocked", "Private trace could not be saved", "No trade handoff was offered because the research record was not committed."); throw new Error(`research-save-failed:${saveError.code}`); } }
         let monitorObservationSaved = false;
         if (monitor && user) {
           const { error: observationError } = await supabase.from("research_monitor_observations").insert({ monitor_id: monitor.id, user_id: user.id, research_run_id: runId, thesis_revision: monitor.thesis_revision });

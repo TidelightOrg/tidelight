@@ -92,6 +92,14 @@ export function stripResearchProviderNames(question: string): string {
   return question.replace(/\b(?:Google\s+News|Yahoo(?:\s+Finance)?)\b/gi, " ");
 }
 
+export function extractResearchTickers(question: string, supportedContracts: readonly string[], max = 3): string[] {
+  const subject = stripResearchProviderNames(question).replace(
+    /(\$|\b(?:ticker|symbol)\s*[:=]?\s*|\br[\s-]+)?\b(app|arm|hood|ma|pep)\b/gi,
+    (literal, marker: string | undefined, symbol: string) => marker || symbol === symbol.toUpperCase() ? literal : " ",
+  );
+  return extractFlowTickers(subject, supportedContracts, max);
+}
+
 export function gateFlowTrade(input: FlowGateInput) {
   const reasons: string[] = [];
   const recent = input.sources.filter(source => source.publishedAt &&

@@ -1,3 +1,4 @@
+import { stripResearchThreadScope } from "@/lib/research-market-scope";
 import { apiError, authorizeDeveloperRequest, finishUsage, RESEARCH_SCOPE } from "@/lib/tic/credentials";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export async function GET(request: Request, context: { params: Promise<{ jobId: 
     status: result.job.status,
     attempts: result.job.attempt_count,
     max_attempts: result.job.max_attempts,
-    result: result.job.status === "complete" ? result.job.result : null,
+    result: result.job.status === "complete" ? stripResearchThreadScope(result.job.result) : null,
     error: result.job.status === "failed" ? { code: result.job.error_code ?? "research_failed", message: "The research job could not be completed." } : null,
     created_at: result.job.created_at,
     started_at: result.job.started_at,

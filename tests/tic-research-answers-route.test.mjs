@@ -5,12 +5,6 @@ import { registerHooks } from "node:module";
 const callbacks = { credential: { keyHash: "fake-hash" }, row: {}, calls: [], usage: [] };
 const mocks = {
   "@/lib/bitget-market": `export const STOCK_PERP_UNIVERSE = ["NVDAUSDT", "AAPLUSDT", "ARMUSDT"];`,
-  "@/lib/agent-flow-policy": `
-    export const stripResearchProviderNames = question => question;
-    export const extractFlowTickers = question => [
-      ...(/NVDA|NVIDIA/i.test(question) ? ["NVDA"] : []), ...(/AAPL|APPLE/i.test(question) ? ["AAPL"] : []), ...(/ARM/.test(question) ? ["ARM"] : []),
-    ];
-  `,
   "@/lib/tic/credentials": `
     export const RESEARCH_SCOPE = "research:run";
     export const resolveDeveloperCredential = async () => globalThis.__researchAnswerTest.credential;
@@ -28,6 +22,7 @@ const mocks = {
 globalThis.__researchAnswerTest = callbacks;
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === "@/lib/agent-flow-policy") return { shortCircuit: true, url: new URL("../lib/agent-flow-policy.ts", import.meta.url).href };
     return Object.hasOwn(mocks, specifier)
       ? { shortCircuit: true, url: "data:text/javascript," + encodeURIComponent(mocks[specifier]) }
       : nextResolve(specifier, context);
@@ -93,4 +88,18 @@ test("quotas, duplicate status, project context errors, and usage come from tran
     assert.equal((await POST(request(body))).status, code);
     assert.deepEqual(callbacks.usage.at(-1), ["r1", code]);
   }
+});
+
+test("uses the same explicit ticker handling as the Room without reserving another company’s work", async () => {
+  callbacks.calls.length = 0;
+  callbacks.row = { job_id: id, request_id: "r1", job_status: "queued" };
+  for (const question of ["Does its automotive arm drive demand?", "Is Nvidia expanding its app?"]) {
+    const accepted = await POST(request({ ticker: "NVDA", question, context_job_id: id }));
+    assert.equal(accepted.status, 202);
+    assert.equal(callbacks.calls.at(-1)[1].p_question, question);
+  }
+  for (const question of ["Does ARM compete?", "Does $arm compete?", "Tell me about ticker: arm too."]) {
+    assert.equal((await POST(request({ ticker: "NVDA", question, context_job_id: id }))).status, 400);
+  }
+  assert.equal(callbacks.calls.length, 2);
 });

@@ -1,4 +1,4 @@
-import { extractFlowTickers, stripResearchProviderNames } from "@/lib/agent-flow-policy";
+import { extractResearchTickers } from "@/lib/agent-flow-policy";
 import { STOCK_PERP_UNIVERSE } from "@/lib/bitget-market";
 import { apiError, resolveDeveloperCredential, finishUsage, RESEARCH_SCOPE } from "@/lib/tic/credentials";
 import { normalizeResearchTicker } from "@/lib/tic/research-snapshot";
@@ -55,8 +55,7 @@ export async function POST(request: Request) {
     const code = char.codePointAt(0)!;
     return code < 32 || (code >= 0xd800 && code <= 0xdfff);
   })) return apiError(400, "invalid_request", "Send a question in 5 to 500 characters.", crypto.randomUUID());
-  const issuerText = stripResearchProviderNames(question).replace(/\b(?:app|arm|hood|ma|pep)\b/gi, (term) => term === term.toUpperCase() ? term : " ");
-  const issuers = extractFlowTickers(issuerText, STOCK_PERP_UNIVERSE, STOCK_PERP_UNIVERSE.length);
+  const issuers = extractResearchTickers(question, STOCK_PERP_UNIVERSE, STOCK_PERP_UNIVERSE.length);
   if (issuers.some(issuer => issuer !== ticker)) return apiError(400, "invalid_request", "Ask about the selected company only. Use a separate job for another issuer.", crypto.randomUUID());
   const contextJobId = typeof body.context_job_id === "string" && CONTEXT_ID.test(body.context_job_id) ? body.context_job_id.toLowerCase() : null;
   if (body.context_job_id !== undefined && !contextJobId) return apiError(400, "invalid_request", "Use a valid previous research job ID.", crypto.randomUUID());
