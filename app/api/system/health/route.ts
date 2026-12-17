@@ -15,9 +15,11 @@ function combineMarketStates(spotState: string, stockPerpetualState: string) {
 export async function GET() {
   const runId = randomUUID();
   const started = performance.now();
+  const spotRefresh = { usedFallback: false };
+  const stockPerpetualRefresh = { usedFallback: false };
   const [marketResult, stockPerpetualResult] = await Promise.allSettled([
-    getBitgetMarketUniverse(),
-    getBitgetStockPerpTickerSnapshot(),
+    getBitgetMarketUniverse(spotRefresh),
+    getBitgetStockPerpTickerSnapshot(stockPerpetualRefresh),
   ]);
   const evaluatedAtMs = Date.now();
   const market = marketResult.status === "fulfilled" ? marketResult.value : null;
@@ -33,10 +35,10 @@ export async function GET() {
     ? "unavailable"
     : (ageMs ?? 0) > market.staleAfterMs || quoteFreshness.state === "stale"
       ? "stale"
-      : quoteFreshness.state === "partial"
-        ? "degraded"
-        : quoteFreshness.state === "unverified"
-          ? "unverified"
+      : quoteFreshness.state === "unverified"
+        ? "unverified"
+        : quoteFreshness.state === "partial" || spotRefresh.usedFallback
+          ? "degraded"
           : "available";
 
   const stockPerpetualQuoteFreshness = stockPerpetuals ? summarizeInstrumentFreshness(
@@ -51,7 +53,7 @@ export async function GET() {
       ? "stale"
       : stockPerpetualQuoteFreshness.state === "unverified"
         ? "unverified"
-        : stockPerpetualQuoteFreshness.state === "partial" || availablePerpetuals < stockPerpetuals.expected
+        : stockPerpetualQuoteFreshness.state === "partial" || availablePerpetuals < stockPerpetuals.expected || stockPerpetualRefresh.usedFallback
           ? "degraded"
           : "available";
 
