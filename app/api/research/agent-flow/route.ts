@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getServerAuthState } from "@/lib/supabase/auth-user";
 import { configuredAiProviders, type ProviderAttempt } from "@/lib/ai-fallback";
-import { explicitTradeResearch, makeResearchAnswer, takeResearchEvidence } from "@/lib/research-answer";
+import { explicitTradeResearch, makeResearchAnswer, restorePublicSynthesisEvidence, takeResearchEvidence } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
 import { filingAnswer, filingAnswerLimitation, isContextualManagementOutlook, type FilingIssuer } from "@/lib/research-answer-filing";
 import { getIssuerEarningsEvidence, type IssuerEarningsEvidence } from "@/lib/research-answer-sec";
@@ -403,7 +403,8 @@ export async function POST(request: Request) {
             ticker,
           );
           return { ticker, issuer: market?.name ?? spotAsset?.name ?? getIssuerName(ticker), secStatus: sec.status === "fulfilled" ? "available" as const : "unavailable" as const, financialFacts: capturedFacts, filingIssuer: secIdentity ? { cik: secIdentity.cik, ticker, companyName: secIdentity.companyName } : null, tokenIssuer, earningsEvidence, agentKeyContext: liveAgentKey.context, agentKeyTools, perp: market, spot: spotAsset,
-            candles: market && candles.status === "fulfilled" ? candles.value : [], sources: evidence, visibleSources };
+            candles: market && candles.status === "fulfilled" ? candles.value : [], sources: evidence, visibleSources,
+            synthesisSources: restorePublicSynthesisEvidence(visibleSources, feedEvidence) };
         }));
         const lookbackDays = issuerEvidenceLookbackDays(sourceQuestion);
         for (const snap of snapshots) stage("Evidence scout", snap.sources.length ? "complete" : "blocked", `${snap.ticker}: ${snap.sources.length} source headlines`, snap.sources.length ? `Collected dated headlines from the last ${lookbackDays} days across ${new Set(snap.sources.map(source => source.publisher)).size} publishers; ${new Set(snap.sources.map(source => new URL(source.url).hostname)).size} source domains, original links attached below.` : `No attributable public coverage was reached within the ${lookbackDays}-day search window.`, snap.ticker);
@@ -423,7 +424,7 @@ export async function POST(request: Request) {
             model = await synthesizeResearch({
               question, marketScope: tokenizedMarketQuestion ? "tokenized" : "issuer", priorContext: researchContext,
               instrumentDefinitions: buildFlowInstrumentDefinitions(snapshots, tokenizedMarketQuestion),
-              assets: snapshots.map(snap => ({ ticker: snap.ticker, issuer: snap.issuer, sources: snap.visibleSources })),
+              assets: snapshots.map(snap => ({ ticker: snap.ticker, issuer: snap.issuer, sources: snap.synthesisSources })),
             }, {
               budgetMs: 45_000, deadlineAt: analysisDeadline, healthAware: true,
               onProviderRouting: decision => { providerRouting = decision; },
