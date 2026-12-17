@@ -1,8 +1,13 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useExperience } from "@/app/ui/theme-provider";
-import { useLanguage } from "@/app/ui/language-provider";
+import { localizeAfterHydration, useLanguage } from "@/app/ui/language-provider";
 import styles from "./guide.module.css";
+
+export function GuideSurface({ children }: { children: ReactNode }) {
+  return <div className={`content-wrap inner-page ${styles.page}`} {...localizeAfterHydration}>{children}</div>;
+}
 
 function PassageLens() {
   return <svg aria-hidden="true" viewBox="0 0 320 136" fill="none">
