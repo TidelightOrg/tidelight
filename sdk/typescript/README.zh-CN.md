@@ -70,3 +70,23 @@ npm test
 - [OpenAPI 契约](https://github.com/TidelightOrg/tidelight/blob/main/docs/tic-openapi.yaml)
 - [更新日志](./CHANGELOG.md)
 - [安全策略](https://github.com/TidelightOrg/tidelight/security/policy)
+
+## 多交易场所的工具标识（0.1.4 源码，0.1.3 不包含）
+
+将已核对、且您有权处理的 `tidelight.market-instrument/v1` 描述符数组传给 `@tidelight/sdk/instruments`。该子路径可在浏览器中使用，不需要密钥，也不会发送网络请求。它不扩展 `listTokenizedEquities()`，不提供新的行情源，也不授予价格展示或交易权限。
+
+在 SDK 源码目录运行 `npm ci && npm run build && node examples/instruments.mjs`。示例使用两个虚构的交易场所。即使原生代码相同，工具 ID 和来源也分别保留。
+
+```ts
+import { indexMarketInstruments } from "@tidelight/sdk/instruments";
+
+const catalog = indexMarketInstruments(descriptors);
+const exact = catalog.get({
+  providerId: "example", venueId: "north", venueProductId: "SPOT", nativeInstrumentId: "XYZ/USD",
+});
+const related = catalog.forUnderlying("example:issuer-42");
+```
+
+- `get` 返回冻结的引用或 `null`。场所或产品未知时请显式传入 `null`，它并非通配符。`marketInstrumentId` 对四个字段分别编码。提供方和场所不区分大小写，但产品区分大小写，原生代码须完全一致。
+- `forUnderlying` 仅使用带命名空间的资产 ID，排除缺失或未经验证的映射。标的相同不代表产品相同，也不代表可交易或报价可比。
+- 索引仅检查读取的标识、展示字段和来源元数据。ID 重复或格式错误会抛出 `TypeError`，请先核对各个快照。它不验证完整描述符或来源真伪，也不推断时效性。通过 `evidence` 分别查看观察时间、提供方时间和生效时间；未知时间保留为 `null`。不复制提供方原始记录或价格。

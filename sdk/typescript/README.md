@@ -116,3 +116,23 @@ if (completed.status === "complete") {
   }
 }
 ```
+
+## Multi-venue identity (0.1.4 source, not in 0.1.3)
+
+Use `@tidelight/sdk/instruments` on an already reconciled array of `tidelight.market-instrument/v1` descriptors that you have permission to process. This browser-safe subpath needs no key and makes no network requests. It does **not** extend `listTokenizedEquities()`, add a venue feed, or grant permission to display prices or trade.
+
+From the SDK source directory, run `npm ci && npm run build && node examples/instruments.mjs`. The example uses two synthetic venues with the same native symbol. Each keeps its own ID and source.
+
+```ts
+import { indexMarketInstruments } from "@tidelight/sdk/instruments";
+
+const catalog = indexMarketInstruments(descriptors);
+const exact = catalog.get({
+  providerId: "example", venueId: "north", venueProductId: "SPOT", nativeInstrumentId: "XYZ/USD",
+});
+const related = catalog.forUnderlying("example:issuer-42");
+```
+
+- `get` returns a frozen reference or `null`. Use explicit `null` for unknown venue or product, never as a wildcard. `marketInstrumentId` encodes all four fields. Provider and venue ignore case; product case and the exact native symbol matter.
+- `forUnderlying` uses only an explicit namespaced asset ID. It excludes missing or unverified mappings. A shared underlying does not imply identical products, eligibility, or comparable quotes.
+- The index checks the identity, displayed fields and source metadata it reads. Duplicate IDs or malformed inputs throw `TypeError`; reconcile snapshots first. It does not certify the full descriptor, authenticate sources, or infer freshness. Use `evidence` to inspect observation, provider and effective times separately. Unknown clocks stay `null`. No raw provider records or prices are copied.
