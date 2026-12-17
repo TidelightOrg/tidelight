@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { parseEarningsRelease, renderEarningsRelease } from "../lib/research-earnings-release.ts";
+
+const accepted = "2026-11-02T21:30:23.000Z";
+const url = "https://www.sec.gov/Archives/edgar/data/320193/000032019326000024/quarterly.htm";
+const parse = html => parseEarningsRelease({ html, url, accepted, asOf: Date.parse(accepted) });
+const head = "<h1>Example Device Company Reports Results</h1>";
+const explicitCompanyReport = "<p>The company today announced results for its fiscal 2026 fourth quarter ended September 26, 2026. The company posted quarterly revenue of $114.5 billion, up 12 percent year over year.</p>";
+const yoyLead = "<p>Example Software announced the following results for the quarter ended September 30, 2026, as compared to the corresponding period of last fiscal year:</p>";
+const yoyRows = "<p>&#x2022; Revenue was $92.3 billion and increased 19% (up 21% in constant currency)</p><p>Operating income was $45.9 billion and increased 21%.</p>";
+const companyDate = "<p>Example Search announced financial results for the quarter ended September 30, 2026.</p>";
+const twoYearTable = "<p>The following table summarizes our consolidated financial results for the quarters ended September 30, 2025 and 2026 (in millions, except for per share information and percentages).</p><table><tr><td>Quarter Ended September 30,</td></tr><tr><td>2025</td><td>2026</td></tr><tr><td>Revenues</td><td>$ 102,346</td><td>$ 127,577</td></tr><tr><td>Change in revenues year over year</td><td>16 %</td><td>25 %</td></tr><tr><td>Change in constant currency revenues year over year</td><td>15 %</td><td>24 %</td></tr></table>";
+
+test("a dated quarter release recognizes explicit quarterly revenue and percent spelled out", () => {
+  const release = parse(head + explicitCompanyReport + "<p>For the full fiscal year we reported revenue of $479 billion.</p>");
+  assert.equal(release.periodEnd, "2026-09-26");
+  assert.deepEqual(release.fiscal, { quarter: 4, year: 2026 });
+  assert.equal(release.revenue.value, 114_500_000_000);
+  assert.deepEqual(release.revenue.yoy, { value: 12, direction: "up" });
+  assert.equal(release.revenue.qoq, undefined);
+  const answer = renderEarningsRelease(release, false, true, new Set([url]));
+  assert.match(answer.text, /\$114\.5B.*12%.*year earlier/);
+  assert.match(answer.text, /does not establish which risks/);
+});
+
+test("an explicitly year-over-year bullet keeps reported company growth apart from constant currency and segment figures", () => {
+  const release = parse(yoyLead+yoyRows+"<p>Cloud revenue was $63.9 billion and increased 30%</p>");
+  assert.deepEqual(release.revenue, { value: 92_300_000_000, yoy: { value: 19, direction: "up" } });
+  assert.equal(parse(yoyLead + "<p>Cloud revenue was $63.9 billion and increased 30%</p>"), null);
+  assert.equal(parse(yoyLead.replace("corresponding period of last fiscal year", "immediately preceding fiscal quarter")+yoyRows), null);
+  assert.equal(parse(yoyLead+yoyRows.replace("Revenue was", "Constant currency revenue was")), null);
+  for (const adjusted of ["19% in constant currency", "19% (in constant currency)"]) {
+    assert.equal(parse(yoyLead+yoyRows.replace("19% (up 21% in constant currency)", adjusted)), null);
+  }
+});
+
+test("explicit consolidated two-year tables use the current year and reported basis", () => {
+  const report = parse(companyDate+twoYearTable);
+  assert.equal(report.periodEnd, "2026-09-30");
+  assert.deepEqual(report.revenue, { value: 127_577_000_000, yoy: { value: 25, direction: "up" } });
+  for (const broken of [
+    twoYearTable.replace("Revenues</td>", "Cloud Revenues</td>"),
+    twoYearTable.replace("2025 and 2026", "2026 and 2025"),
+    twoYearTable.replace("<td>2025</td><td>2026</td>", "<td>2026</td><td>2025</td>"),
+    twoYearTable.replace("September 30, 2025 and 2026", "June 30, 2025 and 2026"),
+    twoYearTable.replace("<td>25 %</td>", "<td>5 %</td>"),
+    twoYearTable.replace("Change in revenues year over year", "Change in constant currency revenues year over year"),
+  ]) assert.equal(parse(companyDate+broken), null);
+});
+
+test("a generic report must bind the quarterly claim to the dated release; segment and prior-year quotations are not totals", () => {
+  assert.equal(parse(head + explicitCompanyReport.replace("posted quarterly", "posted services and hardware quarterly")), null);
+  assert.equal(parse(head + explicitCompanyReport.replace("quarterly revenue", "full fiscal year revenue")), null);
+  assert.equal(parse(head + explicitCompanyReport.replace("year over year.", "year over year on an adjusted basis.")), null);
+  assert.equal(parse(head + explicitCompanyReport.replace(" The company posted", " A year ago, the company posted")), null);
+  assert.equal(parseEarningsRelease({ html: explicitCompanyReport, url, accepted, asOf: Date.parse(accepted) - 1 }), null);
+});

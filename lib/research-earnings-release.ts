@@ -16,8 +16,9 @@ const ordinals = ["first", "second", "third", "fourth"];
 const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const longDate = "(" + months.join("|") + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})";
 const moneyPattern = "\\$\\s*([\\d,]+(?:\\.\\d+)?)\\s*(billion|million)";
-const percentPattern = "(\\d{1,4}(?:\\.\\d+)?)%";
+const percentPattern = "(\\d{1,4}(?:\\.\\d+)?)(?:%|\\s+percent\\b)";
 const fiscalPattern = /\b(first|second|third|fourth) quarter(?: of)?(?: fiscal(?: year)?)?\s+(20\d{2})\b/i;
+const reverseFiscalPattern = /\bfiscal(?: year)?\s+(20\d{2})\s+(first|second|third|fourth) quarter\b/i;
 
 export function publicFilingText(html: string) {
   return html.replace(/<(script|style|ix:header|ix:hidden|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
@@ -49,7 +50,9 @@ function parsePeriod(text: string, allowStatements: boolean): ReportingPeriod | 
   const periodEnd = toDate(dates[1], dates[2], dates[3]);
   if (!periodEnd) return null;
   const period = fiscalPattern.exec(first);
-  const fiscal = period ? { quarter: ordinals.indexOf(period[1].toLowerCase()) + 1, year: Number(period[2]) } : null;
+  const reverse = reverseFiscalPattern.exec(first);
+  const fiscal = period ? { quarter: ordinals.indexOf(period[1].toLowerCase()) + 1, year: Number(period[2]) }
+    : reverse ? { quarter: ordinals.indexOf(reverse[2].toLowerCase()) + 1, year: Number(reverse[1]) } : null;
   return { periodEnd, fiscal };
 }
 
@@ -75,6 +78,57 @@ function proseComparisons(text: string) {
   return { qoq: qoq ? directional(qoq[2], qoq[1]) : undefined, yoy: yoy ? directional(yoy[2], yoy[1]) : undefined };
 }
 
+const adjustedRevenueQualifier = /\b(?:in constant currency|on (?:an? )?(?:adjusted|normalized|non-GAAP) basis|excluding (?:the |all )?(?:effects?|impact) of)\b/i;
+
+function adjustedOnlyRevenue(tail: string) {
+  const plain = tail.replace(/\([^)]*\)/g, " ");
+  if (adjustedRevenueQualifier.test(plain)) return true;
+  return [...tail.matchAll(/\(([^)]{0,130})\)/g)].some(match =>
+    adjustedRevenueQualifier.test(match[1]) && !/\d+(?:\.\d+)?\s*(?:%|percent\b)/i.test(match[1]));
+}
+
+function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount | null {
+  const datedQuarter = "\\bquarter ended\\s+" + longDate;
+  const standalone = new RegExp(datedQuarter
+    + "\\s*[.!]\\s+(?:The Company|The Group|We)\\s+(?:posted|reported|recorded) quarterly revenue (?:of|was)\\s+"
+    + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,140})", "i").exec(cut);
+  if (standalone && toDate(standalone[1], standalone[2], standalone[3]) === period.periodEnd) {
+    const value = parseUsd(standalone[4], standalone[5]);
+    if (Number.isFinite(value) && !adjustedOnlyRevenue(standalone[6])) return { value, ...proseComparisons(standalone[6]) };
+  }
+  const sameQuarterPriorYear = new RegExp(datedQuarter
+    + ",?\\s+as compared to (?:the )?corresponding period (?:of|in) (?:the )?(?:last|prior|previous) fiscal year"
+    + "\\s*:[\\s•·]*Revenue was\\s+" + moneyPattern
+    + "\\s+and (increased|decreased)\\s+" + percentPattern + "((?:[^.!?•·]|\\.(?=\\d)){0,110})", "i").exec(cut);
+  if (!sameQuarterPriorYear || toDate(sameQuarterPriorYear[1], sameQuarterPriorYear[2], sameQuarterPriorYear[3]) !== period.periodEnd
+      || adjustedOnlyRevenue(sameQuarterPriorYear[8])) return null;
+  const value = parseUsd(sameQuarterPriorYear[4], sameQuarterPriorYear[5]);
+  const yoy = directional(sameQuarterPriorYear[7], sameQuarterPriorYear[6].toLowerCase() === "decreased" ? "down" : "up");
+  return Number.isFinite(value) && yoy ? { value, yoy } : null;
+}
+
+function consolidatedRevenueTable(cut: string, period: ReportingPeriod): SourceAmount | null {
+  const monthsPattern = months.join("|");
+  const amount = "([\\d,]+(?:\\.\\d+)?)";
+  const input = new RegExp("\\btable (?:summarizes|presents) (?:our )?consolidated financial results for the quarters ended\\s+"
+    + "(" + monthsPattern + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})\\s+and\\s+(20\\d{2})"
+    + "\\s*\\(in millions(?:, [^)]{1,120})?\\)\\.?\\s+Quarter Ended\\s+"
+    + "(" + monthsPattern + ")\\s+(\\d{1,2}),?\\s+(20\\d{2})\\s+(20\\d{2})\\s+"
+    + "(?:Total )?Revenues?\\s+\\$\\s*" + amount + "\\s+\\$\\s*" + amount
+    + "\\s+Change in revenues year over year\\s+[+-]?\\d{1,4}(?:\\.\\d+)?%\\s+([+-]?\\d{1,4}(?:\\.\\d+)?)%", "i").exec(cut);
+  if (!input) return null;
+  const [, month, day, previous, latest, columnMonth, columnDay, previousColumn, latestColumn, previousAmount, currentAmount, reportedDelta] = input;
+  const tableDate = toDate(month, day, latest);
+  if (tableDate !== period.periodEnd || toDate(columnMonth, columnDay, latestColumn) !== tableDate
+      || Number(latest) - Number(previous) !== 1 || latest !== latestColumn || previous !== previousColumn) return null;
+  const value = parseUsd(currentAmount, "million");
+  const prior = parseUsd(previousAmount, "million");
+  const delta = Number(reportedDelta);
+  if (!Number.isFinite(value) || !Number.isFinite(prior) || Math.abs(delta - 100 * (value - prior) / prior) > 1) return null;
+  const yoy = change(delta);
+  return yoy ? { value, yoy } : null;
+}
+
 function readRevenue(text: string, period: ReportingPeriod): SourceAmount | null {
   const cut = text.slice(0, 8500);
   const release = new RegExp("\\brevenue for the (?:first|second|third|fourth) quarter ended " + longDate + ",?\\s+(?:was|of)\\s+" + moneyPattern + "((?:[^.?!]|\\.(?=\\d)){0,175})", "i").exec(cut);
@@ -82,6 +136,8 @@ function readRevenue(text: string, period: ReportingPeriod): SourceAmount | null
     const value = parseUsd(release[4], release[5]);
     if (Number.isFinite(value)) return { value, ...proseComparisons(release[6]) };
   }
+  const corroborated = datedCompanyRevenue(cut, period) ?? consolidatedRevenueTable(cut, period);
+  if (corroborated) return corroborated;
   const table = /\bGAAP Quarterly Financial Results\s+Q([1-4])\s*'\s*(\d{2})\s+Q([1-4])\s*'\s*(\d{2})\s+Y\/Y\s+Q([1-4])\s*'\s*(\d{2})\s+Q\/Q\s+Revenue\s+\(\s*\$([MB])\s*\)\s+\$\s*([\d,]+(?:\.\d+)?)\s+\$\s*([\d,]+(?:\.\d+)?)\s+(Up|Down|Flat)\s*(?:(\d{1,4}(?:\.\d+)?)%\s*)?\$\s*([\d,]+(?:\.\d+)?)\s+(Up|Down|Flat)\s*(?:(\d{1,4}(?:\.\d+)?)%)?/i.exec(cut);
   if (!table || !period.fiscal || Number(table[1]) !== period.fiscal.quarter || 2000 + Number(table[2]) !== period.fiscal.year
       || table[1] !== table[3] || Number(table[2]) - Number(table[4]) !== 1) return null;
