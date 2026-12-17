@@ -1,12 +1,10 @@
 # Market briefing roadmap · 10 December 2026
 
-**Research status checked 11 December 2026.** This is a source-led research workstream that runs in parallel with Tidelight's status, mobile, and other product work.
+**Initial assessment: 11 December 2026. Issuance sources rechecked: 17 December 2026.** This is a source-led research workstream that runs in parallel with Tidelight's status, mobile, and other product work.
 
 ## Source and scope
 
-- [Original Schedule Market Briefings chat](https://chatgpt.com/c/6b1a8e0b-bbe8-83e9-8fd6-aafb83159b5f) is the source of record.
-- [Initial edition snapshot](https://chatgpt.com/share/6b1afc7b-bbe8-83e9-9aa2-dabdd45caa37?ogimg=plain) is the shareable snapshot. The original chat requires an authenticated account and was not readable from this workspace. The visible snapshot describes a weekly Monday briefing on tokenized US equities and stock perpetual developments and asks for the first run. It does not expose the briefing's specific listing batches or detailed claims.
-- The user's 11 December instruction scopes the implementation tracks below. Do not fill gaps in the private chat from memory, tickers, or search snippets.
+The 10 and 14 December editions of the weekly market briefing set the research priorities. Provider notices and technical specifications, not a chat link, are the evidence for market claims. See [issuance and settlement evidence](ondo-issuance-redemption-readiness.md) for the distinction between Cboe's exploratory agreement and Wintermute's role on Alpaca's network.
 
 Each briefing item is a hypothesis until its primary source, product identity, effective time, and read-only data are checked. Record source URL and publication time, provider observation time, venue-effective time (or explicitly unknown), instrument/underlying identity, licensing/authentication scope, and any conflicting evidence. Dates, listings, product equivalences, caps, and eligibility must not become code defaults or user-facing facts on the strength of the briefing alone.
 
@@ -28,11 +26,11 @@ The observed Bitget Reality [`/api/v3/reality/market/states`](https://www.bitget
 
 Discover instruments through Bitget's documented [market-instruments API](https://www.bitget.com/docs/catalog/market-market-data/market-instruments), cross-check source listing batches, and preserve provider product types and native IDs. Map an underlying only from a venue-supplied identifier or documented mapping. Keep verified sector taxonomy and leveraged/inverse risks source-bound. Stale, empty, rate-limited, and partial responses must remain visible and fail closed.
 
-The public read-only NVDA records checked on 11 December were distinct. `GET https://api.bitget.com/api/v3/market/instruments?category=USDT-FUTURES&symbol=NVDAUSDT` returned `instrumentType=stock`, `symbolType=stock`, `baseCoin=NVDA`, ISIN `US67066G1040`, `isRwa=YES`, `type=perpetual`, and `maxLeverage=100`; `GET https://api.bitget.com/api/v3/market/instruments?category=SPOT&symbol=RNVDAUSDT` returned `isReality=yes`, `baseCoin=rNVDA`, and the same ISIN; `GET https://api.bitget.com/api/v3/reality/market/stock-info?symbol=RNVDAUSDT` explicitly returned `code=NVDA`. These are individual observed records, not evidence of a complete catalog or listing count. The bulk feed exceeded the research tool's response limit, so no count is inferred. The original chat's two listing-batch names were not visible in the shared snapshot. Preserve the observed leverage field as source metadata; it is not a user limit or eligibility rule.
+The public read-only NVDA records checked on 11 December were distinct. `GET https://api.bitget.com/api/v3/market/instruments?category=USDT-FUTURES&symbol=NVDAUSDT` returned `instrumentType=stock`, `symbolType=stock`, `baseCoin=NVDA`, ISIN `US67066G1040`, `isRwa=YES`, `type=perpetual`, and `maxLeverage=100`; `GET https://api.bitget.com/api/v3/market/instruments?category=SPOT&symbol=RNVDAUSDT` returned `isReality=yes`, `baseCoin=rNVDA`, and the same ISIN; `GET https://api.bitget.com/api/v3/reality/market/stock-info?symbol=RNVDAUSDT` explicitly returned `code=NVDA`. These are individual observed records, not evidence of a complete catalog or listing count. The bulk feed exceeded the research tool's response limit, so no count is inferred. Preserve the observed leverage field as source metadata; it is not a user limit or eligibility rule.
 
 ### P1 · Reference and multi-venue data
 
-Verify DIA/reference routes, tokenized-asset pairs, timestamps, and data rights before joining quotes. Label observation time separately from provider time, show stale/off-hours states, and compare venues only when the instruments and quote currencies match. Flag discrepancies with their source and age; do not imply fungibility or issuer backing from a matching ticker.
+Keep the [DIA equity oracle](dia-equity-oracle.md) separate from the ETF with ticker DIA. Verify reference routes, tokenized-asset pairs, timestamps, and data rights before joining quotes. Label observation time separately from provider time, show stale/off-hours states, and compare venues only when the instruments and quote currencies match. Flag discrepancies with their source and age; do not imply fungibility or issuer backing from a matching ticker.
 
 Kraken's [xStocks overview](https://www.kraken.com/xstocks) and [public REST market-data documentation](https://docs.kraken.com/api/docs/rest-api/get-ticker-information) describe a separate tokenized product. An actual public `AssetPairs` read returned `AAPLx/USD` as `tokenized_asset`, online; a `Ticker` read returned bid/ask/last but no provider timestamp. Local receipt time cannot establish quote age. Kraken's [Global Terms](https://www.kraken.com/legal/global-terms) limit Our Content to the user's own benefit and require prior permission for other uses through `marketdata@kraken.com`; no Tidelight display route is enabled until the permitted scope is confirmed. xStocks session descriptions also differ across official pages; do not apply an unverified 24/5 or 24/7 schedule.
 
@@ -47,7 +45,7 @@ Keep a read-only desk off until authorized chain, expiry, quote, and volume resp
 ### P2/P3 · Liquidity, issuance, and custody research
 
 - Cross-venue liquidity: calculate spread, depth, and slippage only from comparable, sufficiently fresh books with verified product identity and display rights. Do not place trades.
-- Ondo issuance/redemption: research official product and legal terms; an MoU is not an exchange, issuance, redemption, or custody integration.
+- Ondo issuance/redemption: [separate product discovery, current status, capacity and settlement](ondo-issuance-redemption-readiness.md#what-a-read-only-integration-would-need). No partnership announcement activates these capabilities for Tidelight.
 - Custody: document provider and operational feasibility only. Do not connect accounts, move assets, or change custody.
 
 ## Release and production gates
@@ -59,6 +57,6 @@ Keep a read-only desk off until authorized chain, expiry, quote, and volume resp
 5. After deployment, verify the exact production build head in a computer browser at desktop and mobile sizes, interacting with the relevant screens and loading, empty, stale, error, and dark-mode states. Record exact URL, commit, steps, and observed outcomes. HTTP 200, fetched CSS/HTML, or Vercel READY alone is not browser acceptance.
 6. Continue status, mobile, and unrelated active PRs independently; this roadmap does not gate them.
 
-## Repository and PR snapshot
+## Historical repository and PR snapshot · 11 December 2026
 
 The work began from `main` commit `90014e4` (PR #728, status-history pagination and mobile menu, already merged). On refresh, current `main` had advanced to `11c0092`, which includes PR #729 (Stock+ API readiness audit; options capability remains disabled), PR #730 (source-provenanced corporate-action research; no live order changes), and PR #735 (Ondo issuance readiness research; no issuance/redemption integration). Open workstream PRs at that refresh were [#731, this roadmap](https://github.com/TidelightOrg/tidelight/pull/731), [#732, shared instrument schema](https://github.com/TidelightOrg/tidelight/pull/732), [#733, venue sessions](https://github.com/TidelightOrg/tidelight/pull/733), [#734, market quote quality](https://github.com/TidelightOrg/tidelight/pull/734), and [#736, portfolio attribution](https://github.com/TidelightOrg/tidelight/pull/736). The Bitget catalog work was still in progress without an open PR at that check. Recheck PRs and deployment state before using this snapshot for a later briefing.
