@@ -87,17 +87,16 @@ function comparisonClauses(text: string) {
 }
 
 function proseComparisons(text: string) {
-  const qoq = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:from (?:the )?(?:prior|previous) quarter|sequentially|quarter[- ](?:over|on)[- ]quarter)\\b", "i");
-  const yoy = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:from a year ago|from (?:the )?same quarter (?:a year earlier|last year)|year[- ](?:over|on)[- ]year)\\b", "i");
+  const basis = "(?:from|over|versus|relative to|compared (?:with|to)) " + "(?:the )?";
+  const qoq = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:" + basis
+    + "(?:prior|previous|preceding|last) quarter|sequentially|quarter[- ](?:over|on)[- ]quarter)\\b", "gi");
+  const yoy = new RegExp("\\b(up|down)\\s+" + percentPattern + "\\s+(?:" + basis
+    + "(?:a year (?:ago|earlier)|same quarter (?:a year earlier|last year))|year[- ](?:over|on)[- ]year)\\b", "gi");
   const reported = comparisonClauses(text).filter(clause => !adjustedRevenueQualifier.test(clause));
   const find = (pattern: RegExp) => {
-    const values = reported.flatMap(clause => {
-      const match = pattern.exec(clause);
-      const comparison = match ? directional(match[2], match[1]) : undefined;
-      return comparison ? [comparison] : [];
-    });
+    const values = reported.flatMap(clause => [...clause.matchAll(pattern)].map(match => directional(match[2], match[1])));
     const first = values[0];
-    return first && values.every(item => item.value === first.value && item.direction === first.direction) ? first : undefined;
+    return first && values.every(item => item?.value === first.value && item.direction === first.direction) ? first : undefined;
   };
   return { qoq: find(qoq), yoy: find(yoy) };
 }
@@ -129,10 +128,13 @@ function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount
   ).replace(/\band\s+(?=\d+(?:\.\d+)?\s*(?:%|percent\b))/gi, "and " + direction + " ");
   const comparisonText = direction + " " + sameQuarterPriorYear[7] + "%" + tail;
   const explicit = proseComparisons(comparisonText);
-  const [firstComparison] = comparisonClauses(comparisonText);
-  const hasAlternateBasis = /\b(?:sequential|quarter[- ](?:over|on)[- ]quarter|year[- ](?:over|on)[- ]year|annual|from (?:the )?(?:previous|prior|last) quarter)\w*\b/i.test(firstComparison);
-  const yoy = explicit.yoy ?? (explicit.qoq || hasAlternateBasis || adjustedRevenueQualifier.test(firstComparison)
-    ? undefined : directional(sameQuarterPriorYear[7], direction));
+  const reported = comparisonClauses(comparisonText).map(clause => clause.trim())
+    .filter(clause => clause !== "" && !adjustedRevenueQualifier.test(clause));
+  // The release's heading supplies a comparison basis only for a bare change, not a
+  // qualifier we cannot read or two competing claims the extractor cannot reconcile.
+  const isBare = new RegExp("^" + direction + "\\s+" + percentPattern + "$", "i");
+  const yoy = explicit.yoy ?? (reported.length === 1 && isBare.test(reported[0])
+    ? directional(sameQuarterPriorYear[7], direction) : undefined);
   return Number.isFinite(value) ? { value, ...(explicit.qoq ? { qoq: explicit.qoq } : {}), ...(yoy ? { yoy } : {}) } : null;
 }
 

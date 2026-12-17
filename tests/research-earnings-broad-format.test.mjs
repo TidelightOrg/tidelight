@@ -139,3 +139,17 @@ test("an explicit sequential basis takes precedence over the lead's default year
   const fallback = parse(yoyLead + "<p>Revenue was $92.3 billion and increased 19%</p><p>Devices declined 6% sequentially.</p>");
   assert.deepEqual(fallback.revenue, { value: 92_300_000_000, yoy: { value: 19, direction: "up" } });
 });
+
+
+test("period headings never coerce a qualified or conflicting comparison into year-over-year growth", () => {
+  const revenue = yoyLead + "<p>Revenue was $92.3 billion and increased ";
+  for (const phrase of ["over the prior quarter", "versus the preceding quarter", "compared with the previous quarter"]) {
+    const r = parse(revenue + "19% " + phrase + ".</p>");
+    assert.deepEqual(r.revenue, { value: 92_300_000_000, qoq: { value: 19, direction: "up" } });
+  }
+  for (const phrase of ["19% against a comparable period", "19% from a year ago and 10% year over year", "19% compared with a year earlier, up 10% year over year"]) {
+    assert.deepEqual(parse(revenue + phrase + ".</p>").revenue, { value: 92_300_000_000 });
+  }
+  assert.deepEqual(parse(revenue + "19% (up 21% in constant currency).</p>").revenue,
+    { value: 92_300_000_000, yoy: { value: 19, direction: "up" } });
+});
