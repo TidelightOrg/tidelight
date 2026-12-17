@@ -185,6 +185,21 @@ class ResearchAnswerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, f"quota_exceeded.*--job {self.job_id}"):
             run_example(["NVDA", "What changed?"], "tl_test_example", open_url=open_url)
 
+    def test_invalid_upstream_shapes_keep_recovery_safe(self):
+        for payload in ({"error": None}, [], {"error": 1}):
+            def open_url(request, timeout):
+                if request.method == "POST":
+                    return FakeResponse({"job_id": self.job_id})
+                raise HTTPError(request.full_url, 503, "Unavailable", {}, BytesIO(json.dumps(payload).encode()))
+
+            with self.subTest(payload=payload), self.assertRaisesRegex(RuntimeError, f"503: request_failed.*--job {self.job_id}"):
+                run_example(["NVDA", "What changed?"], "tl_test_example", open_url=open_url)
+
+        output = format_answer({"job_id": self.job_id, "status": "complete",
+                                "result": {"answer": {"status": "answered", "sections": 1}}})
+        self.assertTrue(output.startswith("No supported research answer was available."))
+        self.assertIn(f"--job {self.job_id}", output)
+
     def test_status_and_job_identity_are_checked_before_printing(self):
         output = format_answer({"job_id": self.job_id, "status": "failed", "result": None})
         self.assertTrue(output.startswith("Research failed."))
