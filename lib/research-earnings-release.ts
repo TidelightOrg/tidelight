@@ -129,12 +129,24 @@ function amountIsAdjusted(tail: string) {
 }
 
 function revenueTail(tail: string) {
-  const labels = "(?:(?:adjusted |diluted |basic )?earnings per share|[A-Z]{0,5}EPS|(?:adjusted |net |gross |operating )?(?:income|profit|margin|loss)|"
+  const labels = "(?:(?:(?:adjusted|diluted|basic|net) )*(?:earnings(?: per share)?|EPS)|(?:adjusted |net |gross |operating )?(?:income|profit|margin|loss)|"
     + "(?:operating |free )?cash flow|adjusted EBITDA|EBITDA|(?:operating |capital )?(?:expenses|expenditures)|"
     + "(?:data center|cloud|services|gaming|hardware|licen[cs]ing|advertising|software|subscription) revenue)";
   const transition = new RegExp("(?:[,;]\\s*|\\b(?:and|but|alongside|while|with|whereas)\\s+)"
-    + "(?:(?:the (?:company|group)|our|its)\\s+)?" + labels + "\\b(?=\\s*(?:[(:$]|\\b(?:of|at|was|were|is|reached|increased|decreased|rose|fell)\\b))", "i").exec(tail);
-  return transition?.index === undefined ? tail : tail.slice(0, transition.index);
+    + "(?:(?:the (?:company|group)(?:['’]s)?|our|its)\\s+)?" + labels + "\\b(?=\\s*(?:[(:$]|\\b(?:of|at|was|were|is|reached|increased|decreased|rose|fell|up|down)\\b))", "i").exec(tail);
+  const nextAmount = /(?:[$€£]\s*|\b(?:USD|EUR|GBP)\s+)\d|\b\d+(?:\.\d+)?\s+(?:cents?|pence|dollars?)\s+per (?:diluted |basic )?share\b/i.exec(tail);
+  let end = Math.min(transition?.index ?? tail.length, nextAmount?.index ?? tail.length);
+  for (const boundary of tail.matchAll(/,\s+|\b(?:and|but|alongside|while|with|whereas)\s+/gi)) {
+    if (boundary.index >= end) break;
+    if (/^with\b/i.test(boundary[0]) && /\bcompared\s+$/i.test(tail.slice(0, boundary.index))) continue;
+    const rest = tail.slice(boundary.index + boundary[0].length).trimStart();
+    if (/^(?:up|down|increased|decreased|flat|from|over|versus|relative to|compared)\b/i.test(rest)
+      || /^\d+(?:\.\d+)?\s*(?:%|percent\b)/i.test(rest)
+      || adjustedRevenueQualifier.exec(rest)?.index === 0) continue;
+    end = boundary.index;
+    break;
+  }
+  return tail.slice(0, end);
 }
 
 function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount | null {

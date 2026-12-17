@@ -227,3 +227,17 @@ test("consolidated table units and same-sentence titles cannot launder an adjust
   }
   assert.deepEqual(parse(companyDate + twoYearTable).revenue, { value: 127_577_000_000, yoy: { value: 25, direction: "up" } });
 });
+
+
+test("a second money amount or another changed metric cannot complete a revenue comparison", () => {
+  for (const other of ["and diluted EPS of $3.10", "and basic EPS of $2.10", "and net earnings of $1.8 billion",
+    "while the company’s gross profit was $18 billion", "while operating revenue on a separate product was €18 billion", "and diluted EPS rose 17% year over year",
+    "and diluted EPS", "with subscription revenue", "and available seats", "while unrelated results"]) {
+    const tail = other.includes("year over year") ? " " + other : " " + other + ", up 17% year over year";
+    const report = parse(head + explicitCompanyReport.replace(", up 12 percent year over year", tail));
+    assert.equal(report.revenue.value, 114_500_000_000, tail);
+    assert.equal(report.revenue.yoy, undefined, tail);
+  }
+  const cited = parse(head + explicitCompanyReport.replace(", up 12 percent year over year", ", up 12 percent year over year and EPS rose to USD 3.10"));
+  assert.equal(cited.revenue.yoy.value, 12);
+});
