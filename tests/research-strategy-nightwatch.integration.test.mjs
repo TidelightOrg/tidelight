@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { researchAnswerParity } from "./fixtures/research-answer-parity.mjs";
+import { researchAnswerParity, researchOutlookParity } from "./fixtures/research-answer-parity.mjs";
 import { verifyFuturesPaperMarketEvidence } from "../lib/futures-paper-market-evidence.ts";
 
 const researchId = "d475bd46-5035-4ae5-9f19-e2959a4f0734";
@@ -665,4 +665,35 @@ test("the model-off Research Room keeps its answer and unsupported-question limi
   }
   assert.deepEqual(clean.map(reply => reply.answer), expected);
   assert.equal(fixture.aiCalls, callsBefore);
+});
+
+test("model-off Research Room answers a same-company guidance follow-up directly and admits when guidance is unavailable", async t => {
+  const fixture = globalThis.flowTest;
+  const prior = { modelOff: fixture.modelOff, earningsEvidence: fixture.earningsEvidence, fixtureCik: fixture.fixtureCik };
+  t.after(() => Object.assign(fixture, prior));
+  const { asOf, publishedAt, url, followUp, evidence, expected, unavailable } = researchOutlookParity;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  fixture.modelOff = true;
+  fixture.fixtureCik = "0001045810";
+  fixture.earningsEvidence = evidence;
+  const before = fixture.aiCalls;
+  const run = async () => {
+    const response = await researchRoute.POST(new Request("https://tidelight.app/api/research/agent-flow", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: followUp, contextRunId: researchId }),
+    }));
+    assert.equal(response.status, 200);
+    return (await response.text()).split("\n\n").filter(frame => frame.startsWith("event: result")).map(frame => JSON.parse(frame.split("\ndata: ")[1])).at(-1);
+  };
+  const reply = await run();
+  assert.deepEqual(reply.answer, expected);
+  assert.equal(reply.contextRunId, researchId);
+  assert.equal(reply.tradeable, false);
+  assert.ok(reply.assets[0].sources.some(source => source.url === url && source.publishedAt === publishedAt));
+  fixture.fixtureCik = "0000002488";
+  assert.deepEqual((await run()).answer, unavailable);
+  fixture.fixtureCik = "0001045810";
+  fixture.earningsEvidence = { ...evidence, release: { ...evidence.release, outlook: undefined } };
+  assert.deepEqual((await run()).answer, unavailable);
+  assert.equal(fixture.aiCalls, before);
 });

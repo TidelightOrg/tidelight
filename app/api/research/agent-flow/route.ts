@@ -5,7 +5,7 @@ import { getServerAuthState } from "@/lib/supabase/auth-user";
 import { configuredAiProviders, type ProviderAttempt } from "@/lib/ai-fallback";
 import { explicitTradeResearch, makeResearchAnswer, takeResearchEvidence } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
-import { filingAnswer } from "@/lib/research-answer-filing";
+import { filingAnswer, filingAnswerLimitation, type FilingIssuer } from "@/lib/research-answer-filing";
 import { getIssuerEarningsEvidence, type IssuerEarningsEvidence } from "@/lib/research-answer-sec";
 import type { ProviderRoutingDecision } from "@/lib/provider-health";
 import { buildEvidenceGraph } from "@/lib/evidence-graph";
@@ -26,7 +26,7 @@ export const maxDuration = 120;
 
 type Stage = { id: string; agent: string; status: "running" | "complete" | "blocked"; title: string; detail: string; at: string; asset?: string };
 type ResearchFact = { id: string; label: string; value: number; unit: string; periodEnd: string; fiscalPeriod?: string; filedAt: string; form: string; sourceUrl: string };
-type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; earningsEvidence: IssuerEarningsEvidence | null; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
+type MarketSnapshot = { ticker: string; issuer: string; sources: FlowEvidence[]; visibleSources: FlowEvidence[]; agentKeyContext: string; agentKeyTools: Array<{ name: string; provider: string; costCredits: number }>; secStatus: "available" | "unavailable"; financialFacts: ResearchFact[]; filingIssuer: FilingIssuer | null; earningsEvidence: IssuerEarningsEvidence | null; perp: Awaited<ReturnType<typeof getBitgetStockPerp>>; spot: Awaited<ReturnType<typeof getBitgetAsset>>; candles: Awaited<ReturnType<typeof getBitgetCandles>> };
 function secFactExcerpt(fact: ResearchFact) {
   return `${fact.label}: ${fact.value} ${fact.unit}; period ended ${fact.periodEnd}; filed ${fact.filedAt} (${fact.form}).`;
 }
@@ -373,7 +373,7 @@ export async function POST(request: Request) {
                 : `AgentKey research was ${liveAgentKey.state}${liveAgentKey.reason ? ` (${liveAgentKey.reason})` : ""}; ${hasPublicEvidence ? "public-feed results are shown below." : "public feeds returned no recent, attributable links."}`}${omittedLongUrls ? ` Omitted ${omittedLongUrls} source link${omittedLongUrls === 1 ? "" : "s"} outside the database-safe 2,000-byte / 4,096-character URL limit.` : ""}`,
             ticker,
           );
-          return { ticker, issuer: market?.name ?? spotAsset?.name ?? getIssuerName(ticker), secStatus: sec.status === "fulfilled" ? "available" as const : "unavailable" as const, financialFacts: capturedFacts, earningsEvidence, agentKeyContext: liveAgentKey.context, agentKeyTools, perp: market, spot: spotAsset,
+          return { ticker, issuer: market?.name ?? spotAsset?.name ?? getIssuerName(ticker), secStatus: sec.status === "fulfilled" ? "available" as const : "unavailable" as const, financialFacts: capturedFacts, filingIssuer: secIdentity ? { cik: secIdentity.cik, ticker, companyName: secIdentity.companyName } : null, earningsEvidence, agentKeyContext: liveAgentKey.context, agentKeyTools, perp: market, spot: spotAsset,
             candles: market && candles.status === "fulfilled" ? candles.value : [], sources: evidence, visibleSources };
         }));
         const lookbackDays = issuerEvidenceLookbackDays(sourceQuestion);
@@ -410,10 +410,11 @@ export async function POST(request: Request) {
         const assessments = model?.assessments ?? {};
         const fallbackRows = !tokenizedMarketQuestion && !tradeRequested ? snapshots.flatMap(snap => {
           if (assessments[snap.ticker]) return [];
-          const fallback = filingAnswer(question, snap.financialFacts, Date.parse(researchAsOf), snap.visibleSources.filter(source => source.via === "Official source"), snap.earningsEvidence ?? undefined);
-          return fallback ? [{ ticker: snap.ticker, ...fallback, status: "partial" as const }] : [];
+          const fallback = filingAnswer(question, snap.financialFacts, Date.parse(researchAsOf), snap.visibleSources.filter(source => source.via === "Official source"), snap.earningsEvidence ?? undefined, snap.filingIssuer);
+          return fallback ? [{ ticker: snap.ticker, ...fallback, status: fallback.status ?? "partial" as const }] : [];
         }) : [];
-        const answer = makeResearchAnswer([...(model?.rows ?? []), ...fallbackRows], snapshots.length);
+        const answer = makeResearchAnswer([...(model?.rows ?? []), ...fallbackRows], snapshots.length,
+          !tokenizedMarketQuestion && !tradeRequested ? filingAnswerLimitation(question) : undefined);
         const now = Date.now();
         const assets = snapshots.map(snap => {
           const assessment = assessments[snap.ticker] ?? sourceOnlyRead(snap, tokenizedMarketQuestion);

@@ -43,9 +43,9 @@ export function takeResearchEvidence<T extends { url: string }>(
   return selected;
 }
 
-export function makeResearchAnswer(rows: readonly AnswerRow[], expected: number): ResearchAnswer {
+export function makeResearchAnswer(rows: readonly AnswerRow[], expected: number, unavailableLimitation = NO_RESEARCH_ANSWER): ResearchAnswer {
   const verified = rows.filter(row => row.text.trim() && row.sourceUrls.some(url => researchEvidenceUrlKey(url) !== null));
-  if (!verified.length) return { status: "unavailable", sections: [], limitation: NO_RESEARCH_ANSWER };
+  if (!verified.length) return { status: "unavailable", sections: [], limitation: unavailableLimitation };
   const partial = verified.length < expected || verified.some(row => row.status === "partial");
   return {
     status: partial ? "partial" : "answered",

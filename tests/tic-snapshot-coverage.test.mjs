@@ -1,10 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { researchAnswerParity } from "./fixtures/research-answer-parity.mjs";
+import { researchAnswerParity, researchOutlookParity } from "./fixtures/research-answer-parity.mjs";
 import { readFile } from "node:fs/promises";
 import YAML from "yaml";
-import { filingAnswer } from "../lib/research-answer-filing.ts";
 import { makeResearchAnswer } from "../lib/research-answer.ts";
 
 const mockedModules = {
@@ -13,14 +12,13 @@ const mockedModules = {
   "@/lib/agent-flow-sources": "export async function gatherIssuerEvidenceWithCoverage() { return globalThis.snapshotMocks?.feeds ?? { items: [], succeeded: 0, failed: 0 }; }",
   "@/lib/agentkey-flow-sources": "export function agentKeyIssuerEvidence() { throw Error('custom research must not invoke AgentKey'); }",
   "@/lib/research-answer-server": "export const synthesizeResearch = (...args) => globalThis.snapshotMocks.synthesize(...args);",
-  "@/lib/research-answer-filing": "export const filingAnswer = (...args) => globalThis.snapshotMocks.filingAnswer(...args);",
   "@/lib/research-answer-sec": "export const getIssuerEarningsEvidence = (...args) => globalThis.snapshotMocks.filingEvidence(...args);",
   "@/lib/sec-fundamentals": "export const getSecCompanyResearch = (...args) => globalThis.snapshotMocks.sec(...args); export const getSecCompanyIdentity = async () => null;",
   "@/lib/agent-flow-policy": "export const buildFlowInstrumentDefinitions = () => []; export const isTokenizedMarketQuestion = () => false;",
   "@/lib/instrument-identity": "export function canonicalKindForMarketAsset() {}",
 };
 const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
-  if (specifier === "@/lib/research-answer") return { url: new URL("../lib/research-answer.ts", import.meta.url).href, shortCircuit: true };
+  if (["@/lib/research-answer", "@/lib/research-answer-filing"].includes(specifier)) return { url: new URL(`../lib/${specifier.split("/").at(-1)}.ts`, import.meta.url).href, shortCircuit: true };
   if (Object.hasOwn(mockedModules, specifier)) return { url: `data:text/javascript,${encodeURIComponent(mockedModules[specifier])}`, shortCircuit: true };
   return nextResolve(specifier, context);
 } });
@@ -88,7 +86,7 @@ test("the model-off API job result preserves the SEC acceptance timestamp, direc
         release: { periodEnd: "2026-10-25", fiscal: null, publishedAt, url, revenue: { value: 11e9, qoq: { direction: "up", value: 12 }, yoy: { direction: "up", value: 20 } } },
       };
     },
-    filingAnswer, synthesize: () => assert.fail("model must stay off"),
+    synthesize: () => assert.fail("model must stay off"),
   };
   const result = await runCompanySnapshot("NVDA", { question });
   assert.equal(result.generated_at, asOf);
@@ -134,7 +132,7 @@ test("developer answers survive a Bitget outage without promoting market context
     sec: async () => ({ cik: "0001045810", financials: { quarterly: [] } }),
     filingEvidence: async () => ({ sources: [source], latestNoticeAt: publishedAt,
       release: { periodEnd: "2026-10-25", fiscal: null, publishedAt, url, revenue: { value: 11e9 } } }),
-    filingAnswer, synthesize: () => assert.fail("model must stay off"),
+    synthesize: () => assert.fail("model must stay off"),
   };
   const clean = await Promise.all(questions.map(question => runCompanySnapshot("NVDA", { question })));
   globalThis.snapshotMocks.market = async () => { throw new Error("synthetic Spot transport outage"); };
@@ -148,4 +146,36 @@ test("developer answers survive a Bitget outage without promoting market context
     assert.ok(reply.limitations.includes("Bitget spot data was unavailable for this research snapshot."));
     assert.ok(reply.limitations.includes("Bitget stock-perpetual data was unavailable for this research snapshot."));
   }
+});
+
+test("the developer API answers a plain model-off guidance follow-up or states what it cannot verify", async t => {
+  const { asOf, url, publishedAt, previousQuestion, followUp, evidence, expected, unavailable } = researchOutlookParity;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(asOf) });
+  const previous = process.env.TIC_RESEARCH_ANSWER_SYNTHESIS;
+  delete process.env.TIC_RESEARCH_ANSWER_SYNTHESIS;
+  t.after(() => {
+    if (previous !== undefined) process.env.TIC_RESEARCH_ANSWER_SYNTHESIS = previous;
+    delete globalThis.snapshotMocks;
+  });
+  const request = { question: followUp, priorContext: { question: previousQuestion, answer: ["Prior verified answer."] } };
+  globalThis.snapshotMocks = {
+    sec: async () => ({ cik: "0001045810", financials: { quarterly: [] } }),
+    filingEvidence: async (cik, freeze, lookup) => {
+      assert.equal(cik, "0001045810");
+      assert.equal(freeze, asOf);
+      assert.equal(lookup, `${followUp} (following: ${previousQuestion})`);
+      return evidence;
+    },
+    synthesize: () => assert.fail("model must stay off"),
+  };
+  const reply = await runCompanySnapshot("NVDA", request);
+  assert.deepEqual(reply.answer, expected);
+  assert.deepEqual(reply.market, { tokenized_equity_spot: [], stock_perpetual: null });
+  assert.ok(reply.evidence.items.some(item => item.url === url && item.published_at === publishedAt));
+  globalThis.snapshotMocks.sec = async () => ({ cik: "0000002488", financials: { quarterly: [] } });
+  globalThis.snapshotMocks.filingEvidence = async () => evidence;
+  assert.deepEqual((await runCompanySnapshot("NVDA", request)).answer, unavailable);
+  globalThis.snapshotMocks.sec = async () => ({ cik: "0001045810", financials: { quarterly: [] } });
+  globalThis.snapshotMocks.filingEvidence = async () => ({ ...evidence, release: { ...evidence.release, outlook: undefined } });
+  assert.deepEqual((await runCompanySnapshot("NVDA", request)).answer, unavailable);
 });

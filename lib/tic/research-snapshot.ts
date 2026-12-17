@@ -6,8 +6,8 @@ import { canonicalKindForMarketAsset } from "@/lib/instrument-identity";
 import { buildFlowInstrumentDefinitions, isTokenizedMarketQuestion } from "@/lib/agent-flow-policy";
 import { makeResearchAnswer, takeResearchEvidence, type ResearchAnswer } from "@/lib/research-answer";
 import { synthesizeResearch } from "@/lib/research-answer-server";
-import { filingAnswer } from "@/lib/research-answer-filing";
-import { getIssuerEarningsEvidence, type IssuerEarningsEvidence } from "@/lib/research-answer-sec";
+import { filingAnswer, filingAnswerLimitation } from "@/lib/research-answer-filing";
+import { getIssuerEarningsEvidence } from "@/lib/research-answer-sec";
 import { getSecCompanyIdentity, getSecCompanyResearch } from "@/lib/sec-fundamentals";
 
 const supportedTickers = new Set<string>(STOCK_PERP_UNIVERSE.map(symbol => symbol.slice(0, -4)));
@@ -119,7 +119,7 @@ function projectCompanySnapshot(input: CompanySnapshotInput, sources: readonly F
 async function latestFilingEvidence(ticker: string, asOf: string, question: string) {
   const company = await getSecCompanyResearch(ticker, null, { asOf, includeAnalystTargets: false }).catch(() => null);
   const identity = company ?? await within(getSecCompanyIdentity(ticker), 2_500, null);
-  if (!identity) return { facts: [], officialSources: [], earningsEvidence: null };
+  if (!identity) return { facts: [], officialSources: [], earningsEvidence: null, filingIssuer: null };
   const sourceUrl = `https://data.sec.gov/api/xbrl/companyfacts/CIK${identity.cik}.json`;
   const facts = (company?.financials.quarterly ?? []).slice(0, 3).flatMap(period => period.revenue !== null && period.filedByMetric.revenue ? [{
     id: `${period.form}:${period.periodEnd}:revenue`, label: "Revenue", value: period.revenue, unit: "USD",
@@ -131,7 +131,7 @@ async function latestFilingEvidence(ticker: string, asOf: string, question: stri
   }] : [];
   const earningsEvidence = await getIssuerEarningsEvidence(identity.cik, asOf, question);
   officialSources.unshift(...earningsEvidence.sources);
-  return { facts, officialSources, earningsEvidence };
+  return { facts, officialSources, earningsEvidence, filingIssuer: { cik: identity.cik, ticker, companyName: identity.companyName } };
 }
 
 async function within<T>(task: Promise<T>, ms: number, fallback: T) {
@@ -151,12 +151,12 @@ export async function runCompanySnapshot(ticker: string, request?: { question: s
   const tokenized = isTokenizedMarketQuestion(question, [ticker]) || Boolean(request?.priorContext
     && !/\b(?:common stock|stock price|share price|ordinary shares?|shares? only)\b/i.test(question)
     && isTokenizedMarketQuestion(request.priorContext.question, [ticker]));
-  const [market, perpetualRead, feeds, agentEvidence, { facts, officialSources, earningsEvidence }] = await Promise.all([
+  const [market, perpetualRead, feeds, agentEvidence, { facts, officialSources, earningsEvidence, filingIssuer }] = await Promise.all([
     within(getBitgetMarketUniverse(), 18_000, null),
     within(getBitgetStockPerp(`${ticker}USDT`).then(asset => ({ asset })), 18_000, null),
     gatherIssuerEvidenceWithCoverage(ticker, issuer, sourceQuestion),
     request ? Promise.resolve([]) : agentKeyIssuerEvidence(ticker, issuer),
-    within(latestFilingEvidence(ticker, asOf, sourceQuestion), 18_000, { facts: [], officialSources: [], earningsEvidence: null as IssuerEarningsEvidence | null }),
+    within(latestFilingEvidence(ticker, asOf, sourceQuestion), 18_000, { facts: [], officialSources: [], earningsEvidence: null, filingIssuer: null }),
   ]);
   const assets = market?.assets ?? [];
   const perpetual = perpetualRead?.asset ?? null;
@@ -172,8 +172,8 @@ export async function runCompanySnapshot(ticker: string, request?: { question: s
       assets: [{ ticker, issuer, sources }],
     }, { budgetMs: 10_000, deadlineAt: generatedAt + 32_000 }).catch(() => null)
     : null;
-  const fallback = !model && !tokenized ? filingAnswer(question, facts, generatedAt, official, earningsEvidence ?? undefined) : null;
-  const answer = makeResearchAnswer(model?.rows ?? (fallback ? [{ ticker, ...fallback, status: "partial" as const }] : []), 1);
+  const fallback = !model && !tokenized ? filingAnswer(question, facts, generatedAt, official, earningsEvidence ?? undefined, filingIssuer) : null;
+  const answer = makeResearchAnswer(model?.rows ?? (fallback ? [{ ticker, ...fallback, status: fallback.status ?? "partial" as const }] : []), 1, !tokenized ? filingAnswerLimitation(question) : undefined);
   const limitations = [
     ...base.limitations,
     ...(market === null ? ["Bitget spot data was unavailable for this research snapshot."] : []),
