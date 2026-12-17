@@ -329,3 +329,38 @@ test("a late result from an earlier request cannot overwrite the module's newest
   assert.equal(after.status, "available");
   assert.equal(after.providerTimestamp, newer.providerTimestamp);
 });
+
+test("requests started in the same millisecond still preserve newer request order", async () => {
+  resetBitgetInstrumentCatalogCache();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const first = getBitgetInstrumentCatalog({
+    fetcher: async url => { await gate; return mockFetch(baseTime, "normal", rows => rows.map(row => row.symbol === "NVDAUSDT" ? { ...row, status: "offline" } : row))(url); },
+    now: () => baseTime, forceRefresh: true,
+  });
+  const newer = await getBitgetInstrumentCatalog({ fetcher: mockFetch(baseTime), now: () => baseTime, forceRefresh: true });
+  release();
+  await first;
+  const after = await getBitgetInstrumentCatalog({ fetcher: () => { throw new Error("should use newer cache"); }, now: () => baseTime + 1 });
+  assert.equal(after.status, "available");
+  assert.equal(after, newer);
+  assert.equal(after.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "NVDAUSDT").instrument.venueStatus, "online");
+});
+
+test("padded native IDs do not join from either the instrument or Reality reference", async () => {
+  resetBitgetInstrumentCatalogCache();
+  const referencePadded = url => String(url).includes("/reality/market/stock-info")
+    ? responseFor(url, baseTime, { data: [{ symbol: " RNVDAUSDT ", code: "FALSE" }] }) : responseFor(url, baseTime);
+  const fromPadded = await getBitgetInstrumentCatalog({ fetcher: referencePadded, now: () => baseTime, forceRefresh: true });
+  assert.equal(fromPadded.instruments.find(({ instrument }) => instrument.nativeInstrumentId === "RNVDAUSDT").instrument.underlying, null);
+  resetBitgetInstrumentCatalogCache();
+  const instrumentPadded = async url => {
+    const response = responseFor(url, baseTime);
+    if (!String(url).includes("category=SPOT")) return response;
+    const body = await response.json();
+    body.data[0].symbol = " RNVDAUSDT";
+    return Response.json(body);
+  };
+  const padded = await getBitgetInstrumentCatalog({ fetcher: instrumentPadded, now: () => baseTime, forceRefresh: true });
+  assert(!padded.instruments.some(({ instrument }) => instrument.nativeInstrumentId === "RNVDAUSDT"));
+});
