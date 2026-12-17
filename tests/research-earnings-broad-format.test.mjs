@@ -172,3 +172,19 @@ test("reported growth survives separate leading adjustment clauses without borro
     assert.doesNotMatch(rendered.text, /up 14% from a year earlier/);
   }
 });
+
+
+test("one leading adjustment scopes coordinated year and quarter comparisons within a note", () => {
+  const cases = [
+    [" (on an adjusted basis, up 3% sequentially and up 14% year over year)", undefined],
+    [" (in constant currency, up 14% year over year and up 3% sequentially)", undefined],
+    [" (in constant currency, up 14% year over year; up 3% sequentially), up 5% year over year", 5],
+    [", up 5% year over year (on a non-GAAP basis, up 3% sequentially and up 14% year over year)", 5],
+  ];
+  for (const [text, yoy] of cases) {
+    const report = parse(head + explicitCompanyReport.replace(", up 12 percent year over year", text));
+    assert.equal(report.revenue.value, 114_500_000_000, text);
+    assert.equal(report.revenue.yoy?.value, yoy, text);
+    assert.equal(report.revenue.qoq, undefined, text);
+  }
+});

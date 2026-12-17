@@ -83,16 +83,23 @@ const nextComparison = new RegExp("(?:,\\s*|\\b(?:and|or|but)\\s+)(?=(?:" + adju
   + "[\\s,;:\\-]+)?(?:up|down|increased|decreased|flat)\\b)", "i");
 
 function comparisonClauses(text: string) {
-  return text.replace(/\(([^)]{0,150})\)/g, (_full, inner: string) =>
-    adjustedRevenueQualifier.test(inner) && !percentageToken.test(inner) ? " " + inner + " " : "; " + inner + "; ",
-  ).split(";").flatMap(group => {
+  return text.replace(/\(([^)]{0,150})\)/g, (_full, inner: string) => {
+    const adjustment = adjustedRevenueQualifier.exec(inner), rate = percentageToken.exec(inner);
+    if (adjustment && !rate) return " " + inner + " ";
+    if (adjustment && rate && adjustment.index < rate.index) return "; " + inner.replaceAll(";", ",") + "; ";
+    return "; " + inner + "; ";
+  }).split(";").flatMap(group => {
     const clauses: string[] = [];
-    let qualifier = "";
+    let leadingAdjustment = "";
     for (const part of group.split(nextComparison)) {
-      if (adjustedRevenueQualifier.test(part) && !percentageToken.test(part)) qualifier += part + " ";
-      else { clauses.push(qualifier + part); qualifier = ""; }
+      const adjustment = adjustedRevenueQualifier.exec(part), rate = percentageToken.exec(part);
+      if (adjustment && (!rate || adjustment.index < rate.index)) leadingAdjustment = adjustment[0] + " ";
+      if (adjustment && !rate) {
+        clauses.push(part);
+      } else {
+        clauses.push(leadingAdjustment && !adjustment ? leadingAdjustment + part : part);
+      }
     }
-    if (qualifier) clauses.push(qualifier);
     return clauses;
   });
 }
