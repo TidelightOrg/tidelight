@@ -33,6 +33,15 @@ The [example](../../scripts/demo-instrument-mcp.mjs) pairs an in-memory MCP clie
 
 Three synthetic listings share `XYZ/USD`. Exact lookup finds North’s spot product with a source and observation time. The provider time stays `null`. Only the two spot listings have an explicit mapping to `example:issuer-42`; South’s swap does not. Asking for North’s swap returns `null` instead of substituting South’s. No quotes, eligibility decisions or orders are involved.
 
+To check the installed **0.1.4 source builds** against shared fixtures, run:
+
+```sh
+npm run test:package-consumers
+python scripts/check-python-package.py sdk/python
+```
+
+The probes need no Tidelight key and make no Tidelight API calls. They check exact venue/product IDs and their two source clocks: `observedAt` records collection; `providerTimestamp` stays null when the publisher gives no time. The REST listing's `generated_at` describes the assembled page, not an exchange quote time. A permission hold is distinct from an empty page: SDKs keep `provider_terms_unconfirmed` without retrying, and the in-memory MCP consumer receives an error with the same code. The [market fixtures](../../tests/fixtures/tic-market-consumer.json) are synthetic, not market quotes.
+
 ## MCP container
 
 The deployable stdio MCP bridge is also distributed as a multi-architecture OCI image from GHCR. The image is built from the same canonical MCP source as the npm package and runs as the unprivileged `node` user. Its build includes provenance and an SBOM; the API key is supplied at container runtime.

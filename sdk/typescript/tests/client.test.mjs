@@ -17,6 +17,39 @@ test("filters market instruments by normalized underlying ticker", async () => {
   await assert.rejects(client.listTokenizedEquities({ underlyingTicker: "AAPL?" }), TypeError);
 });
 
+test("market data withheld for provider terms is not retried", async () => {
+  let calls = 0;
+  const client = new TidelightClient({
+    apiKey: key,
+    maxRetries: 3,
+    fetch: async () => {
+      calls++;
+      return Response.json({ error: {
+        code: "provider_terms_unconfirmed",
+        message: "Redistribution permission for the upstream market data has not been confirmed.",
+        request_id: "terms-gate",
+      } }, { status: 503 });
+    },
+  });
+  await assert.rejects(client.listTokenizedEquities(), error => error instanceof TidelightApiError
+    && error.status === 503 && error.code === "provider_terms_unconfirmed" && error.requestId === "terms-gate");
+  assert.equal(calls, 1);
+});
+
+test("transient market outages remain retryable", async () => {
+  let calls = 0;
+  const page = { data: [], next_cursor: null, generated_at: 1, request_id: "fixture-empty" };
+  const client = new TidelightClient({
+    apiKey: key,
+    maxRetries: 1,
+    fetch: async () => ++calls === 1
+      ? Response.json({ error: { code: "provider_unavailable" } }, { status: 503, headers: { "Retry-After": "0" } })
+      : Response.json(page),
+  });
+  assert.deepEqual(await client.listTokenizedEquities(), page);
+  assert.equal(calls, 2);
+});
+
 test("starts, polls, and cancels an asynchronous research job", async () => {
   const calls = [];
   const client = new TidelightClient({ apiKey: key, fetch: async (url, init) => {

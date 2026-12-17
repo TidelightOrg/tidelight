@@ -37,7 +37,9 @@ INSTALLED_PROBE = """
 import io
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
+from urllib.error import HTTPError
 
 sys.path.insert(0, sys.argv[1])
 import tidelight
@@ -48,7 +50,43 @@ assert Path(tidelight.__file__).resolve().is_relative_to(Path(sys.argv[1]).resol
 assert callable(Client.research_with_agentkey)
 identity = MarketInstrumentIdentity("Example", "North", "SPOT", "XYZ/USD")
 assert market_instrument_id(identity) == "example:north:SPOT:XYZ%2FUSD"
-assert MarketInstrumentIndex([]).get(identity) is None
+fixture = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+descriptors = [{**fixture["common"], **entry} for entry in fixture["identities"][:3]]
+index = MarketInstrumentIndex(descriptors)
+assert len(index) == 3
+for descriptor in descriptors:
+    ref = index.get(MarketInstrumentIdentity.from_descriptor(descriptor))
+    assert ref.id == descriptor["id"]
+    for actual, source in zip(ref.evidence, descriptor["evidence"], strict=True):
+        assert (actual.observed_at, actual.provider_timestamp, actual.effective_at) == (
+            source["observedAt"], source["providerTimestamp"], source["effectiveAt"],
+        )
+    assert ref.evidence[0].provider_timestamp is None
+assert index.get(MarketInstrumentIdentity("Example", "North", "SWAP", "XYZ/USD")) is None
+market = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
+for case, status in (("list", 200), ("empty", 200), ("withheld", 503)):
+    body = market[case]
+    seen = []
+
+    def market_response(request, **kwargs):
+        seen.append(request.full_url)
+        assert request.get_method() == "GET"
+        payload = io.BytesIO(json.dumps(body).encode())
+        if status == 503:
+            raise HTTPError(request.full_url, status, "Unavailable", {}, payload)
+        return payload
+
+    client = Client("tl_test_" + "x" * 43, base_url="http://127.0.0.1:19999/v1", opener=market_response,
+                    max_retries=2, sleeper=lambda _: None)
+    try:
+        assert asdict(client.list_tokenized_equities(limit=2, underlying_ticker="xyz")) == body
+        assert status == 200
+    except ApiError as error:
+        assert status == 503
+        assert (error.status, error.code, str(error), error.request_id) == (
+            status, body["error"]["code"], body["error"]["message"], body["error"]["request_id"],
+        )
+    assert seen == ["http://127.0.0.1:19999/v1/market/instruments?kind=rtoken&limit=2&underlying_ticker=XYZ"]
 context = "10000000-0000-4000-8000-000000000001"
 job = "10000000-0000-4000-8000-000000000002"
 question = "Which risks could change the outlook?"
@@ -81,7 +119,7 @@ queued = client.submit_research_answer("NVDA", question, key, context_job_id=con
 assert queued["job_id"] == job
 assert client.get_research_job(queued["job_id"]).answer == answer
 assert calls == ["POST", "GET"]
-print("Installed wheel imports, simulated follow-up and source-linked answer passed.")
+print("Installed wheel imports, market identity and transport, and source-linked follow-up passed.")
 """
 
 
@@ -150,8 +188,11 @@ def main() -> None:
                 fail(f"wheel contains unexpected top-level files: {', '.join(sorted(unexpected))}.")
 
         subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", "--target", str(install), str(wheel)], check=True, stdout=subprocess.DEVNULL)
+        repository = Path(__file__).resolve().parent.parent
         subprocess.run(
-            [sys.executable, "-I", "-S", "-c", INSTALLED_PROBE, str(install)],
+            [sys.executable, "-I", "-S", "-c", INSTALLED_PROBE, str(install),
+             str(source / "tests" / "instrument-cases.json"),
+             str(repository / "tests" / "fixtures" / "tic-market-consumer.json")],
             cwd=root,
             check=True,
         )

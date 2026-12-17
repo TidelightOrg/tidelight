@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stageNpmReleasePackage } from "./prepare-npm-package-release.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const market = JSON.parse(await readFile(path.join(root, "tests/fixtures/tic-market-consumer.json"), "utf8"));
+const instruments = JSON.parse(await readFile(path.join(root, "sdk/python/tests/instrument-cases.json"), "utf8"));
+const listings = instruments.identities.slice(0, 3).map(identity => ({ ...instruments.common, ...identity }));
+const marketCases = JSON.stringify([["list", 200], ["empty", 200], ["withheld", 503]].map(([name, status]) => ({ status, body: market[name] })));
 const temporary = await mkdtemp(path.join(tmpdir(), "tidelight-package-consumer-"));
 const env = { ...process.env, TIDELIGHT_API_KEY: "", npm_config_cache: path.join(temporary, "npm-cache") };
 
@@ -73,6 +77,35 @@ try {
   const sdkOnly = await consumer("sdk", [sdk.file]);
   probe(sdkOnly, `
     import { TidelightClient, TidelightApiError } from "@tidelight/sdk";
+    import { indexMarketInstruments } from "@tidelight/sdk/instruments";
+    const listings = ${JSON.stringify(listings)};
+    const index = indexMarketInstruments(listings);
+    assert.equal(index.size, 3);
+    for (const listing of listings) {
+      const ref = index.get(listing);
+      assert.equal(ref.id, listing.id);
+      assert.deepEqual(ref.evidence, listing.evidence);
+      assert.equal(ref.evidence[0].providerTimestamp, null);
+      assert.notEqual(ref.evidence[1].observedAt, ref.evidence[1].providerTimestamp);
+    }
+    assert.equal(index.get({ ...listings[0], venueProductId: "SWAP" }), null);
+    for (const { status, body } of ${marketCases}) {
+      let count = 0;
+      const client = new TidelightClient({
+        apiKey: "tl_test_" + "x".repeat(43), baseUrl: "http://127.0.0.1:19999/v1", maxRetries: 2,
+        fetch: async (url, init) => {
+          count++;
+          assert.equal(init.method ?? "GET", "GET");
+          assert.equal(String(url), "http://127.0.0.1:19999/v1/market/instruments?kind=rtoken&limit=2&underlying_ticker=XYZ");
+          return Response.json(body, { status });
+        },
+      });
+      const result = client.listTokenizedEquities({ limit: 2, underlyingTicker: "xyz" });
+      if (status === 200) assert.deepEqual(await result, body);
+      else await assert.rejects(result, error => error instanceof TidelightApiError && error.status === status
+        && error.code === body.error.code && error.message === body.error.message && error.requestId === body.error.request_id);
+      assert.equal(count, 1);
+    }
     assert.equal(typeof TidelightClient.prototype.researchWithAgentKey, "function");
     assert.equal(typeof TidelightApiError, "function");
     ${transport}
@@ -91,6 +124,25 @@ try {
     import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
     import { TIC_MCP_SERVER, createTidelightMcpServer } from "@tidelight/mcp";
     assert.equal(TIC_MCP_SERVER.name, "tidelight-intelligence-cloud");
+    for (const { status, body } of ${marketCases}) {
+      const calls = [];
+      const server = createTidelightMcpServer(new Set(["market:read"]), async operation => {
+        calls.push(operation);
+        return Response.json(body, { status });
+      });
+      const client = new Client({ name: "installed-market-consumer", version: "1.0.0" });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      try {
+        await Promise.all([server.connect(a), client.connect(b)]);
+        const result = await client.callTool({ name: "tidelight_search_tokenized_equities", arguments: { underlying_ticker: "xyz", limit: 2 } });
+        assert.deepEqual(calls, [{ operation: "market.list", limit: 2, underlyingTicker: "XYZ" }]);
+        assert.deepEqual(result.structuredContent, body);
+        assert.deepEqual(JSON.parse(result.content[0].text), body);
+        assert.equal(result.isError ?? false, status !== 200);
+      } finally {
+        await Promise.all([server.close(), client.close()]);
+      }
+    }
     const name = "tidelight_submit_research_answer";
     for (const [scope, enabled] of [["market:read", true], ["research:run", false], ["research:run", true]]) {
       const calls = [];
@@ -160,7 +212,7 @@ try {
   assert.deepEqual(json.result.answer, answer);
 
   const versions = [sdk, mcp, react, cli].map(({ manifest }) => manifest.name + "@" + manifest.version);
-  console.log("Verified staged consumer installs: " + versions.join(", ") + ". Research requests were simulated. No package was published.");
+  console.log("Verified staged consumer installs: " + versions.join(", ") + ". Research and market requests were simulated. No package was published.");
 } finally {
   await rm(temporary, { recursive: true, force: true });
 }
