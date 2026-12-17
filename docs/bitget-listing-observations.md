@@ -13,3 +13,11 @@ node --experimental-strip-types scripts/check-bitget-listing-observations.mjs
 ```
 
 The command prints scope-level status totals without raw records. The internal observation view preserves upstream conflicts without changing the public catalog response. A caller may retain and pass the returned observation state to compare later runs. There is no persisted production watcher, public feed, alert, account operation or venue authorization change.
+
+For repeat local comparison, use a private local state file (its directory must already exist):
+
+```sh
+node --experimental-strip-types scripts/check-bitget-listing-observations.mjs --state ./my-market-observations.json
+```
+
+The first usable observation establishes an independent baseline for each product family rather than listing thousands of apparent changes. Subsequent runs emit only newly observed or changed statuses in already-baselined scopes. The report preserves the total `changeCount` and limits the printed event list to 100. Unavailable, stale or replayed scopes do not replace the baseline. The file is bounded, saved atomically and locked against a concurrent run; a process terminated mid-scan can leave a lock file, which should only be removed after confirming no local scan is running. Keep this file private and do not commit it. This remains a manually invoked, read-only check, not a hosted alert.
