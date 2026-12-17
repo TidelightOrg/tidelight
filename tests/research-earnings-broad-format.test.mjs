@@ -147,7 +147,7 @@ test("period headings never coerce a qualified or conflicting comparison into ye
     const r = parse(revenue + "19% " + phrase + ".</p>");
     assert.deepEqual(r.revenue, { value: 92_300_000_000, qoq: { value: 19, direction: "up" } });
   }
-  for (const phrase of ["19% against a comparable period", "19% from a year ago and 10% year over year", "19% compared with a year earlier, up 10% year over year"]) {
+  for (const phrase of ["19% against a comparable period", "19% from a year ago and 10% year over year", "19% compared with a year earlier, up 10% year over year", "19% in constant currency and 15%", "19% on a constant-currency basis and increased 15%"]) {
     assert.deepEqual(parse(revenue + phrase + ".</p>").revenue, { value: 92_300_000_000 });
   }
   assert.deepEqual(parse(revenue + "19% (up 21% in constant currency).</p>").revenue,

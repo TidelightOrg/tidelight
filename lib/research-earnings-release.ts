@@ -128,12 +128,10 @@ function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount
   ).replace(/\band\s+(?=\d+(?:\.\d+)?\s*(?:%|percent\b))/gi, "and " + direction + " ");
   const comparisonText = direction + " " + sameQuarterPriorYear[7] + "%" + tail;
   const explicit = proseComparisons(comparisonText);
-  const reported = comparisonClauses(comparisonText).map(clause => clause.trim())
-    .filter(clause => clause !== "" && !adjustedRevenueQualifier.test(clause));
-  // The release's heading supplies a comparison basis only for a bare change, not a
-  // qualifier we cannot read or two competing claims the extractor cannot reconcile.
+  const clauses = comparisonClauses(comparisonText).map(clause => clause.trim()).filter(Boolean);
+  const reported = clauses.filter(clause => !adjustedRevenueQualifier.test(clause));
   const isBare = new RegExp("^" + direction + "\\s+" + percentPattern + "$", "i");
-  const yoy = explicit.yoy ?? (reported.length === 1 && isBare.test(reported[0])
+  const yoy = explicit.yoy ?? (reported.length === 1 && clauses[0] === reported[0] && isBare.test(reported[0])
     ? directional(sameQuarterPriorYear[7], direction) : undefined);
   return Number.isFinite(value) ? { value, ...(explicit.qoq ? { qoq: explicit.qoq } : {}), ...(yoy ? { yoy } : {}) } : null;
 }
