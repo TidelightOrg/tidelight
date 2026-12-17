@@ -76,13 +76,19 @@ This example requires the 0.1.4 build and a server with free-form research enabl
 After configuring a scoped key, run:
 
 ```sh
-tidelight research answer NVDA "What changed after earnings?" --wait --json
+tidelight research answer NVDA "What changed after earnings?" --wait
 ```
 
-If the job completes with a supported answer, copy its `job_id`:
+The CLI prints the answer before the command for inspecting its sources. After a polling timeout, look for the same command on stderr. Set `FIRST_JOB_ID` to the ID in that command. Read the original job instead of sending a new `research answer` request:
 
 ```sh
-tidelight research answer NVDA "What could change that assessment?"   --context-job "$FIRST_JOB_ID" --wait
+tidelight research get "$FIRST_JOB_ID" --json
 ```
 
-Use `--json` to inspect the full result and sources.
+This reads the existing job without submitting another question. If it is still running, check again later. Once the job completes with a supported answer, use its ID for a new follow-up:
+
+```sh
+tidelight research answer NVDA "What could change that assessment?" --context-job "$FIRST_JOB_ID" --wait
+```
+
+The `--json` response keeps the complete result and source URLs. A new question is a separate submission.

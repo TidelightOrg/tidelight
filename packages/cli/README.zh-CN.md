@@ -66,3 +66,23 @@ tidelight webhooks deliveries --json
 请参阅[更新日志](./CHANGELOG.md)。
 
 在主仓库运行 `npm run test:package-consumers` 可进行干净的使用者环境演练：脚本会在隔离项目中安装打包后的 CLI 及匹配的 SDK，检查已安装的 `--help`，并确认未认证研究命令会在发起网络请求前退出。该检查不会发布软件包。
+
+## 自由提问（0.1.4 候选版本）
+
+以下命令需要 0.1.4 候选版本、已启用自由提问的服务器及有权限的密钥。上文的安装命令不会安装候选版本。
+
+```sh
+tidelight research answer NVDA "What changed after earnings?" --wait
+```
+
+回答之后会显示查看来源的命令。如果轮询超时，请在标准错误输出中找到该命令。将 `FIRST_JOB_ID` 设为已受理的任务 ID：
+
+```sh
+tidelight research get "$FIRST_JOB_ID" --json
+```
+
+该命令只读取现有任务，不会重新提交问题。若任务仍在运行，稍后再查即可。只有同一项目、同一股票代码且已完成的任务才可用作追问的上下文。追问是新请求，需要新的幂等键；重试原问题时才复用原幂等键。
+
+```sh
+tidelight research answer NVDA "What could change that assessment?" --context-job "$FIRST_JOB_ID" --wait
+```
