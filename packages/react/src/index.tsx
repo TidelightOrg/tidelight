@@ -1,4 +1,4 @@
-import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { InstrumentPage, ResearchJob, TidelightClient, TokenizedEquityInstrument } from "@tidelight/sdk";
 
 export type TidelightReactClient = Pick<TidelightClient, "listTokenizedEquities" | "startCompanyResearch" | "getResearchJob" | "cancelResearchJob"> & {
@@ -7,7 +7,7 @@ export type TidelightReactClient = Pick<TidelightClient, "listTokenizedEquities"
 };
 export type TokenizedEquityQuery = { limit?: number; cursor?: string; underlyingTicker?: string };
 export type AsyncValue<T> = { data: T | null; isLoading: boolean; error: Error | null; refresh: () => void };
-type AsyncResult<T> = { key: string; data: T | null; error: Error | null };
+type AsyncResult<T> = { request: object; refreshIndex: number; data: T | null; error: Error | null };
 
 const TidelightContext = createContext<TidelightReactClient | null>(null);
 
@@ -28,95 +28,114 @@ function asError(value: unknown) {
 export function useTokenizedEquities(query: TokenizedEquityQuery = {}): AsyncValue<InstrumentPage> {
   const client = useTidelightClient();
   const { limit, cursor, underlyingTicker } = query;
+  const request = useMemo(() => ({ client, query: { limit, cursor, underlyingTicker } }), [client, limit, cursor, underlyingTicker]);
   const [refreshIndex, setRefreshIndex] = useState(0);
-  const [result, setResult] = useState<AsyncResult<InstrumentPage>>({ key: "", data: null, error: null });
+  const [result, setResult] = useState<AsyncResult<InstrumentPage> | null>(null);
   const refresh = useCallback(() => setRefreshIndex(index => index + 1), []);
-  const requestKey = JSON.stringify([limit ?? 20, cursor ?? null, underlyingTicker?.toUpperCase() ?? null, refreshIndex]);
 
   useEffect(() => {
-    let active = true;
     const controller = new AbortController();
-    client.listTokenizedEquities({ limit, cursor, underlyingTicker, signal: controller.signal }).then(
-      data => { if (active) setResult({ key: requestKey, data, error: null }); },
-      error => { if (active && !controller.signal.aborted) setResult(previous => ({ key: requestKey, data: previous.data, error: asError(error) })); },
-    );
-    return () => { active = false; controller.abort(); };
-  }, [client, limit, cursor, underlyingTicker, requestKey]);
+    const read = async () => {
+      try {
+        const data = await request.client.listTokenizedEquities({ ...request.query, signal: controller.signal });
+        if (!controller.signal.aborted) setResult({ request, refreshIndex, data, error: null });
+      } catch (error) {
+        if (!controller.signal.aborted) setResult(previous => ({
+          request, refreshIndex, data: previous?.request === request ? previous.data : null, error: asError(error),
+        }));
+      }
+    };
+    void read();
+    return () => controller.abort();
+  }, [request, refreshIndex]);
 
-  return { data: result.data, isLoading: result.key !== requestKey, error: result.key === requestKey ? result.error : null, refresh };
+  const current = result?.request === request ? result : null;
+  return { data: current?.data ?? null, isLoading: current?.refreshIndex !== refreshIndex, error: current?.refreshIndex === refreshIndex ? current.error : null, refresh };
 }
 
 export function useResearchJob(jobId: string | null, options: { pollIntervalMs?: number } = {}): AsyncValue<ResearchJob> {
   const client = useTidelightClient();
   const pollIntervalMs = options.pollIntervalMs ?? 0;
+  const request = useMemo(() => ({ client, jobId, pollIntervalMs }), [client, jobId, pollIntervalMs]);
   const [refreshIndex, setRefreshIndex] = useState(0);
-  const [result, setResult] = useState<AsyncResult<ResearchJob>>({ key: "", data: null, error: null });
+  const [result, setResult] = useState<AsyncResult<ResearchJob> | null>(null);
   const refresh = useCallback(() => setRefreshIndex(index => index + 1), []);
   const validPollInterval = Number.isInteger(pollIntervalMs) && pollIntervalMs >= 0 && pollIntervalMs <= 30000;
-  const requestKey = JSON.stringify([jobId, pollIntervalMs, refreshIndex]);
 
   useEffect(() => {
+    const { client, jobId, pollIntervalMs } = request;
     if (!jobId || !validPollInterval) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let active = true;
     const read = async () => {
       try {
         const data = await client.getResearchJob(jobId, { signal: controller.signal });
-        if (!active) return;
-        setResult({ key: requestKey, data, error: null });
+        if (controller.signal.aborted) return;
+        if (data.job_id?.toLowerCase() !== jobId.toLowerCase()) throw new Error("Tidelight returned an unexpected research job.");
+        setResult({ request, refreshIndex, data, error: null });
         if (pollIntervalMs > 0 && !["complete", "failed", "cancelled"].includes(data.status)) timer = setTimeout(read, pollIntervalMs);
       } catch (error) {
-        if (active && !controller.signal.aborted) setResult(previous => ({ key: requestKey, data: previous.data, error: asError(error) }));
+        if (!controller.signal.aborted) setResult(previous => ({
+          request, refreshIndex, data: previous?.request === request ? previous.data : null, error: asError(error),
+        }));
       }
     };
     void read();
-    return () => { active = false; controller.abort(); if (timer) clearTimeout(timer); };
-  }, [client, jobId, pollIntervalMs, validPollInterval, requestKey]);
-  const error = !validPollInterval ? new RangeError("pollIntervalMs must be between 0 and 30000.") : result.key === requestKey ? result.error : null;
-  return { data: jobId && result.key === requestKey ? result.data : null, isLoading: Boolean(jobId && validPollInterval && result.key !== requestKey), error, refresh };
+    return () => { controller.abort(); if (timer) clearTimeout(timer); };
+  }, [request, validPollInterval, refreshIndex]);
+  const current = result?.request === request && result.refreshIndex === refreshIndex ? result : null;
+  const error = !validPollInterval ? new RangeError("pollIntervalMs must be between 0 and 30000.") : current?.error ?? null;
+  return { data: current?.data ?? null, isLoading: Boolean(jobId && validPollInterval && !current), error, refresh };
+}
+
+type AcceptedJob = { job_id: string; status: string; duplicate: boolean; request_id: string };
+type MutationState = { owner: object; job: AcceptedJob | null; isLoading: boolean; error: Error | null };
+
+function useResearchMutation(client: TidelightReactClient) {
+  const owner = useMemo(() => ({ client }), [client]);
+  const [state, setState] = useState<MutationState | null>(null);
+  const current = state?.owner === owner ? state : null;
+  const run = useCallback(async <T,>(operation: () => Promise<T>, toJob: (value: T) => AcceptedJob, job: AcceptedJob | null = null) => {
+    const pending = { owner, job, isLoading: true, error: null };
+    setState(pending);
+    try {
+      const result = await operation();
+      const accepted = toJob(result);
+      setState(previous => previous === pending ? { owner, job: accepted, isLoading: false, error: null } : previous);
+      return result;
+    } catch (value) {
+      const error = asError(value);
+      setState(previous => previous === pending ? { owner, job, isLoading: false, error } : previous);
+      throw error;
+    }
+  }, [owner]);
+  return { job: current?.job ?? null, isLoading: current?.isLoading ?? false, error: current?.error ?? null, run };
 }
 
 export function useStartCompanyResearch() {
   const client = useTidelightClient();
-  const [job, setJob] = useState<{ job_id: string; status: string; duplicate: boolean; request_id: string } | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  const start = useCallback(async (ticker: string, idempotencyKey = globalThis.crypto.randomUUID()) => {
-    setIsLoading(true); setError(null);
-    try { const result = await client.startCompanyResearch(ticker, idempotencyKey); setJob(result); return result; }
-    catch (value) { const failure = asError(value); setError(failure); throw failure; }
-    finally { setIsLoading(false); }
-  }, [client]);
+  const { job, isLoading, error, run } = useResearchMutation(client);
+  const start = useCallback((ticker: string, idempotencyKey = globalThis.crypto.randomUUID()) =>
+    run(() => client.startCompanyResearch(ticker, idempotencyKey), result => result), [client, run]);
   const cancel = useCallback(async () => {
     if (!job) return null;
-    setIsLoading(true); setError(null);
-    try { const result = await client.cancelResearchJob(job.job_id); setJob(current => current ? { ...current, status: result.status } : current); return result; }
-    catch (value) { const failure = asError(value); setError(failure); throw failure; }
-    finally { setIsLoading(false); }
-  }, [client, job]);
+    return run(() => client.cancelResearchJob(job.job_id), result => {
+      if (result.job_id?.toLowerCase() !== job.job_id.toLowerCase()) throw new Error("Tidelight returned an unexpected research job.");
+      return { ...job, status: result.status };
+    }, job);
+  }, [client, job, run]);
   return { job, isLoading, error, start, cancel };
 }
 
 export function useSubmitResearchAnswer() {
   const client = useTidelightClient();
-  const [job, setJob] = useState<{ job_id: string; status: string; duplicate: boolean; request_id: string } | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  const submit = useCallback(async (ticker: string, question: string, options: { idempotencyKey?: string; contextJobId?: string; signal?: AbortSignal } = {}) => {
-    setIsLoading(true); setError(null);
-    try {
+  const { job, isLoading, error, run } = useResearchMutation(client);
+  const submit = useCallback((ticker: string, question: string, options: { idempotencyKey?: string; contextJobId?: string; signal?: AbortSignal } = {}) =>
+    run(() => {
       if (!client.submitResearchAnswer) throw new Error("This client does not support submitting research questions.");
       const { idempotencyKey = globalThis.crypto.randomUUID(), ...request } = options;
-      const result = await client.submitResearchAnswer(ticker, question, idempotencyKey, request);
-      setJob(result);
-      return result;
-    } catch (value) {
-      const failure = asError(value);
-      setError(failure);
-      throw failure;
-    } finally { setIsLoading(false); }
-  }, [client]);
+      return client.submitResearchAnswer(ticker, question, idempotencyKey, request);
+    }, result => result), [client, run]);
   return { job, isLoading, error, submit };
 }
 
