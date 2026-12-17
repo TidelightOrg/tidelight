@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLanguage } from "./language-provider";
 import type { BitgetInstrumentCatalog } from "@/lib/bitget-instrument-catalog";
+import { searchBitgetCatalog } from "@/lib/bitget-catalog-search";
 import "./bitget-instrument-catalog.css";
 
 type Surface = "market-map" | "strategy-lab" | "stocks-perpetual-desk";
@@ -81,15 +82,10 @@ export default function BitgetInstrumentCatalog({ surface }: { surface: Surface 
   }, [load]);
 
   const rows = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const matches = (payload?.instruments ?? []).filter(({ instrument, sourceRecord }) => {
-      if (!includesSurface(instrument.instrumentType, surface)) return false;
-      return !needle || [instrument.nativeInstrumentId, instrument.underlying?.symbol, sourceRecord.fullName, sourceRecord.baseCoin]
-        .filter(Boolean).join(" ").toLowerCase().includes(needle);
-    });
-    if (!desk || sort === "type") return matches;
-    const direction = sort === "ascending" ? 1 : -1;
-    return matches.sort((a, b) => direction * a.instrument.nativeInstrumentId.localeCompare(b.instrument.nativeInstrumentId, "en"));
+    const catalog = payload?.instruments ?? [];
+    const candidates = desk ? catalog.filter(row => includesSurface(row.instrument.instrumentType, surface)) : catalog;
+    const order = desk && (sort === "ascending" || sort === "descending") ? sort : "best_match";
+    return searchBitgetCatalog(candidates, query, order);
   }, [desk, payload, query, sort, surface]);
 
   const heading = surface === "market-map" ? "Discovered Bitget instruments" : surface === "strategy-lab" ? "Catalog context for research" : "Perpetual listing context";
@@ -115,7 +111,7 @@ export default function BitgetInstrumentCatalog({ surface }: { surface: Surface 
       {desk && <label className="contract-sort">
         {zh ? "排序方式" : "Sort contracts"}
         <select value={sort} onChange={event => { setSort(event.target.value); setVisibleCount(8); }}>
-          <option value="type">{zh ? "产品类型，然后按代码" : "Product type, then symbol"}</option>
+          <option value="type">{query.trim() ? (zh ? "最相关" : "Best match") : (zh ? "产品类型，然后按代码" : "Product type, then symbol")}</option>
           <option value="ascending">{zh ? "代码 A–Z" : "Symbol A–Z"}</option>
           <option value="descending">{zh ? "代码 Z–A" : "Symbol Z–A"}</option>
         </select>
