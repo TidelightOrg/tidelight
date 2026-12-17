@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CopyCodeButton } from "./packages/copyable-code";
 import { IntegrationStudio } from "./integration-studio";
 import type { Metadata } from "next";
 import { TidelightSignatureFooter } from "@/app/ui/tidelight-signature-footer";
@@ -22,6 +23,35 @@ const routeCards = [
   { number: "04", label: "INTEGRATION GUIDES", host: "tidelight.app", path: "/developers/integrations", note: "Choose between API, MCP, and packages", href: "https://tidelight.app/developers/integrations" },
 ];
 
+const researchQuestion = { ticker: "NVDA", question: "What changed after earnings?" };
+const researchRequest = String.raw`curl -X POST 'https://api.tidelight.app/v1/research/answers' \
+  -H "Authorization: Bearer $TIDELIGHT_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: nvda-earnings-example-001' \
+  -d '${JSON.stringify(researchQuestion)}'`;
+
+function ResearchAnswerExample() {
+  return <>
+    <h3>Ask about one company</h3>
+    <p>Use a project key with <code>research:run</code> access. A new request returns <code>202</code> and a <code>job_id</code>.</p>
+    <div className="tic-capability-code-label"><code>POST /v1/research/answers</code></div>
+    <pre><code>{JSON.stringify(researchQuestion, null, 2)}</code></pre>
+    <details className="tic-research-request">
+      <summary>View cURL request</summary>
+      <p>Give each new question a new <code>Idempotency-Key</code> header. Reuse the same key only to retry the identical request.</p>
+      <pre><code>{researchRequest}</code></pre>
+      <CopyCodeButton code={researchRequest} />
+    </details>
+    <div className="tic-capability-code-label">CHECK THE JOB</div>
+    <pre><code>{"GET /v1/research/jobs/{job_id}\n\nresult.answer.sections[]\n  text\n  sourceUrls"}</code></pre>
+    <p className="tic-capability-example-limit">Poll until the job finishes. When available, <code>result.answer</code> pairs each section’s text with its sources. <span>An answer may be incomplete or unavailable.</span></p>
+    <div className="tic-capability-example-actions">
+      <Link href="https://dev.tidelight.app/#research-answers">Research answers API ↗</Link>
+      <Link href="https://dev.tidelight.app/#research">Research job guide ↗</Link>
+    </div>
+  </>;
+}
+
 export default function DevelopersPage() {
   return <main className="tic tic-landing tic-premium-landing">
     <PlatformNav active="platform" />
@@ -44,9 +74,8 @@ export default function DevelopersPage() {
 
     <section className="tic-capability-examples" aria-labelledby="tic-capability-examples-title">
       <header className="tic-capability-examples-heading">
-        <p className="tic-eyebrow">THREE CONTRACT-BACKED ENTRY POINTS</p>
-        <h2 id="tic-capability-examples-title">Start with the capability your product needs.</h2>
-        <p>These examples follow the published REST and MCP contracts. They are not sent from this page; use a project credential in the authenticated console.</p>
+        <h2 id="tic-capability-examples-title">API and MCP examples</h2>
+        <p>These examples don’t send requests. Keep your API key on the server.</p>
       </header>
       <div className="tic-capability-examples-grid">
         <article className="tic-capability-example">
@@ -66,17 +95,19 @@ export default function DevelopersPage() {
 
         <article className="tic-capability-example">
           <div className="tic-capability-example-top"><span>02 / COMPANY RESEARCH</span><span className="tic-capability-example-method">REST · POST</span></div>
-          <h3>Queue an async research snapshot.</h3>
-          <p>Start a durable job for a supported US stock, then read its status and completed, source-linked evidence snapshot.</p>
-          <div className="tic-capability-code-label">REQUEST SHAPE</div>
-          <pre><code>{"POST https://api.tidelight.app/v1/research/jobs\nAuthorization: Bearer $TIDELIGHT_API_KEY\nIdempotency-Key: research-example-001\n\n{\"ticker\":\"NVDA\"}\n\nGET /v1/research/jobs/{job_id}"}</code></pre>
-          <div className="tic-capability-code-label">202 ACCEPTED RESPONSE</div>
-          <pre><code>{"job_id: UUID\nstatus: queued | running | retry_wait | complete | failed | cancelled\nduplicate: boolean\nrequest_id: UUID"}</code></pre>
-          <p className="tic-capability-example-limit">Requires the <code>research:run</code> scope and an 8–128 character idempotency key. Each project can start up to 10 jobs per rolling hour. The result can be null until completion; research is not a recommendation or valuation.</p>
-          <div className="tic-capability-example-actions">
-            <Link href="https://tidelight.app/developers/console">Open console → API explorer</Link>
-            <Link href="https://dev.tidelight.app/#research">Research job guide ↗</Link>
-          </div>
+          {process.env.TIC_RESEARCH_ANSWERS_ENABLED === "1" ? <ResearchAnswerExample /> : <>
+            <h3>Queue an async research snapshot.</h3>
+            <p>Start a durable job for a supported US stock, then read its status and completed, source-linked evidence snapshot.</p>
+            <div className="tic-capability-code-label">REQUEST SHAPE</div>
+            <pre><code>{"POST https://api.tidelight.app/v1/research/jobs\nAuthorization: Bearer $TIDELIGHT_API_KEY\nIdempotency-Key: research-example-001\n\n{\"ticker\":\"NVDA\"}\n\nGET /v1/research/jobs/{job_id}"}</code></pre>
+            <div className="tic-capability-code-label">202 ACCEPTED RESPONSE</div>
+            <pre><code>{"job_id: UUID\nstatus: queued | running | retry_wait | complete | failed | cancelled\nduplicate: boolean\nrequest_id: UUID"}</code></pre>
+            <p className="tic-capability-example-limit">Requires the <code>research:run</code> scope and an 8–128 character idempotency key. Each project can start up to 10 jobs per rolling hour. The result can be null until completion; research is not a recommendation or valuation.</p>
+            <div className="tic-capability-example-actions">
+              <Link href="https://tidelight.app/developers/console">Open console → API explorer</Link>
+              <Link href="https://dev.tidelight.app/#research">Research job guide ↗</Link>
+            </div>
+          </>}
         </article>
 
         <article className="tic-capability-example">
@@ -96,7 +127,6 @@ export default function DevelopersPage() {
           </div>
         </article>
       </div>
-      <p className="tic-capability-examples-footnote">The link opens the developer console; sign in if prompted, then choose API explorer. Credentials are project-scoped; this public page never sends a request or stores a key.</p>
     </section>
 
     <section className="tic-cloud-workspace" aria-labelledby="tic-cloud-workspace-title">
