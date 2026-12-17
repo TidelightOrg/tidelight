@@ -176,6 +176,15 @@ export function TokenizedEquityGrid({ instruments, isLoading = false, error, onR
   </article>)}</div>;
 }
 
+function plainResearchText(value: unknown) {
+  if (typeof value !== "string") return "";
+  const text = Array.from(value.replace(/\r\n?/g, "\n").replaceAll("\t", " ")).filter(char => {
+    const code = char.charCodeAt(0);
+    return char === "\n" || (code >= 32 && (code < 127 || code > 159));
+  }).join("").trim();
+  return /[^\s\p{Cf}]/u.test(text) ? text : "";
+}
+
 export function ResearchAnswerPanel({ answer, onViewResearch }: {
   answer: unknown;
   onViewResearch?: () => void;
@@ -184,8 +193,8 @@ export function ResearchAnswerPanel({ answer, onViewResearch }: {
   const status = record?.status;
   const canShowAnswer = status === "answered" || status === "partial";
   const parts = canShowAnswer && Array.isArray(record?.sections)
-    ? record.sections.flatMap(section => typeof section?.text === "string" && section.text.trim() ? [section.text.trim()] : []) : [];
-  const limitation = (canShowAnswer || status === "unavailable") && typeof record?.limitation === "string" ? record.limitation.trim() : "";
+    ? record.sections.map(section => plainResearchText(section?.text)).filter(Boolean) : [];
+  const limitation = canShowAnswer || status === "unavailable" ? plainResearchText(record?.limitation) : "";
   const note = limitation || (parts.length === 0 ? "No supported research answer was available."
     : status === "partial" ? "This answer covers only part of your question." : "");
   return <section aria-label="Research answer" className="tidelight-react-state tidelight-react-answer">

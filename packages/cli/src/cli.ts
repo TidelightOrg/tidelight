@@ -82,10 +82,11 @@ function researchJobId(value: unknown): string | null {
 
 function plainResearchText(value: unknown) {
   if (typeof value !== "string") return "";
-  return Array.from(value).filter(char => {
+  const text = Array.from(value.replace(/\r\n?/g, "\n").replaceAll("\t", " ")).filter(char => {
     const code = char.charCodeAt(0);
     return char === "\n" || (code >= 32 && (code < 127 || code > 159));
   }).join("").trim();
+  return /[^\s\p{Cf}]/u.test(text) ? text : "";
 }
 
 function print(value: unknown, deps: CliDependencies, json: boolean, research: { requestedJobId?: string; expectAnswer?: boolean } = {}) {

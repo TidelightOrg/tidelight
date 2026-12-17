@@ -242,10 +242,10 @@ test("completed research without synthesis shows an unavailable notice and keeps
 test("partial and unavailable rendering is explicit without modifying a legacy ticker-only snapshot", async () => {
   const jobId = "10000000-0000-4000-8000-000000000001";
   for (const [answer, expected, excluded] of [
-    [{ status: "partial", sections: [{ text: "First company fact." }] }, ["First company fact.", "This answer covers only part of your question."], []],
+    [{ status: "partial", sections: [{ text: "Revenue\twas\tup.\r\nCosts fell." }], limitation: "\u200b\u2060" }, ["Revenue was up.\nCosts fell.", "This answer covers only part of your question."], []],
     [{ status: "partial", sections: [{ text: "First company fact." }], limitation: "No forecast was provided." }, ["First company fact.", "No forecast was provided."], ["covers only part"]],
     [{ status: "unavailable", sections: [{ text: "Old content" }], limitation: "Could not verify the source." }, ["Could not verify the source."], ["Old content"]],
-    [{ status: "answered", sections: [null, { text: "\u001b\u0000" }] }, ["No supported research answer was available."], ["result:"]],
+    [{ status: "answered", sections: [null, { text: "\u001b\u0000\u200b\u2060" }], limitation: "\u200b" }, ["No supported research answer was available."], ["result:"]],
   ]) {
     const h = harness({ createClient: () => ({ getResearchJob: async () => ({ job_id: jobId, status: "complete", result: { answer } }) }) });
     h.state.key = apiKey;

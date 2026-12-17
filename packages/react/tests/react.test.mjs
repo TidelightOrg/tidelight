@@ -369,10 +369,11 @@ test("completed research panel distinguishes absent answers and partial coverage
   t.after(cleanup);
   const view = render(React.createElement(ResearchAnswerPanel, { answer: undefined }));
   assert.equal(screen.getByRole("status").textContent, "No supported research answer was available.");
-  view.rerender(React.createElement(ResearchAnswerPanel, { answer: { status: "partial", sections: [{ text: "<em>A fact</em>" }] } }));
+  view.rerender(React.createElement(ResearchAnswerPanel, { answer: { status: "partial", sections: [{ text: "<em>A fact</em>" }, { text: "Revenue\twas\tup.\r\nCosts fell." }], limitation: "\u200b\u2060" } }));
   assert.equal(screen.getByText("<em>A fact</em>").textContent, "<em>A fact</em>");
   assert.equal(screen.getByText("This answer covers only part of your question.").textContent, "This answer covers only part of your question.");
   assert.equal(view.container.querySelector("em"), null);
-  view.rerender(React.createElement(ResearchAnswerPanel, { answer: { status: "answered", sections: ["not a section", null] } }));
+  assert.ok(view.container.textContent.includes("Revenue was up.\nCosts fell."));
+  view.rerender(React.createElement(ResearchAnswerPanel, { answer: { status: "answered", sections: ["not a section", null, { text: "\u001b\u0000\u200b\u2060" }], limitation: "\u200b" } }));
   assert.equal(screen.getByRole("status").textContent, "No supported research answer was available.");
 });
