@@ -7,7 +7,7 @@ globalThis.fetch = async (input) => {
   const url = new URL(input);
   received.push(url.pathname + url.search);
   let data;
-  if (url.pathname.endsWith("/market/instruments")) data = [{ symbol: "RNVDAUSDT", category: "SPOT", baseCoin: "rNVDA", quoteCoin: "USDT", status: "online", isReality: "YES" }];
+  if (url.pathname.endsWith("/market/instruments")) data = [{ symbol: "RNVDAUSDT", category: "SPOT", baseCoin: "rNVDA", quoteCoin: "USDT", status: "online", isReality: "YES", instrumentType: "stock" }];
   else if (url.pathname.endsWith("/market/tickers")) data = [{ symbol: "RNVDAUSDT", category: "SPOT", lastPrice: "145.5", ts: "1800000000000" }];
   else if (url.pathname.endsWith("/market/candles")) data = [["1799990000000", "1", "2", "0.5", "1.5", "100", "150"]];
   else if (url.pathname.endsWith("/reality/market/stock-info")) data = [{ symbol: "RNVDAUSDT", code: "NVDA", name: "NVIDIA Corporation", tradingPeriod: ["regular"], weekendTradable: "NO" }];
@@ -30,6 +30,8 @@ test("market observations preserve provider and Tidelight receipt timestamps wit
   assert.equal(asset.symbol, "RNVDAUSDT");
   assert.equal(asset.quoteCoin, "USDT");
   assert.equal(asset.instrumentStatus, "online");
+  assert.equal(asset.kind, "rtoken");
+  assert.equal(asset.marketSessionStatus, "available");
   assert.equal(asset.providerTimestamp, 1_800_000_000_000);
   assert.equal(asset.receivedAt, market.receivedAt);
   assert.equal(asset.marketSession.schedule[0].timeZone, "America/New_York");
