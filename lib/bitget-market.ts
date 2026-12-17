@@ -1,3 +1,4 @@
+import { selectRealityMarketState } from "./bitget-reality-timetable.ts";
 import { getBitgetSpotListings, isBitgetRealityEquitySpot } from "./bitget-spot-listing-cache.ts";
 
 export type BitgetEnvelope<T> = { code: string; msg?: string; requestTime?: number; data: T };
@@ -120,12 +121,6 @@ export type BitgetHistoricalMarkCandle = { timestamp: number; open: number; high
 export type BitgetHistoricalFundingMarkCapture = { marks: BitgetFundingMark[]; candles: BitgetHistoricalMarkCandle[]; providerTimestamp: number; receivedAt: number };
 export type BitgetStockPerpPositionTier = { symbol: string; level: string; startUnit: string; endUnit: string; leverage: string; keepMarginRate: string };
 export type BitgetStockPerpPositionTierCapture = { tiers: BitgetStockPerpPositionTier[]; providerTimestamp: number; receivedAt: number };
-
-type RealityMarketState = {
-  market: string;
-  daylightType?: string;
-  stateList?: Array<{ state: string; timeZone: string; startTime: string; endTime: string }>;
-};
 
 let bitgetFundingPageQueue = Promise.resolve();
 let lastBitgetFundingPageStartedAt = 0;
@@ -412,12 +407,17 @@ function getAssetName(stock: RealityStockInfo | undefined, underlyingTicker: str
   return stock?.name || baseCoin;
 }
 
+function weekendFlag(value: unknown) {
+  const flag = typeof value === "string" ? value.toLowerCase() : "";
+  return flag === "yes" ? true : flag === "no" ? false : null;
+}
+
 export async function getBitgetMarketUniverse() {
   const [instrumentsResult, tickersResult, stockInfoResult, sessionsResult] = await Promise.allSettled([
     getBitgetSpotListings(),
     fetchBitget<BitgetTicker[]>("/market/tickers?category=SPOT", 12),
     fetchBitget<RealityStockInfo[]>("/reality/market/stock-info", 3600, 4500),
-    fetchBitget<RealityMarketState>("/reality/market/states", 60, 5000),
+    fetchBitget<unknown>("/reality/market/states", 60, 5000),
   ]);
   if (instrumentsResult.status === "rejected") throw instrumentsResult.reason;
   if (tickersResult.status === "rejected") throw tickersResult.reason;
@@ -426,7 +426,7 @@ export async function getBitgetMarketUniverse() {
   const instruments = instrumentsResult.value;
   const tickers = tickersResult.value.data;
   const stocks = stockInfoResult.status === "fulfilled" ? stockInfoResult.value.data : [];
-  const session = sessionsResult.status === "fulfilled" && sessionsResult.value.data.market === "US" ? sessionsResult.value.data : null;
+  const session = sessionsResult.status === "fulfilled" ? selectRealityMarketState(sessionsResult.value.data) : null;
   const stockByPair = new Map(stocks.map((stock) => [stock.symbol.toUpperCase(), stock]));
   const tickerByPair = new Map(tickers.map((ticker) => [ticker.symbol.toUpperCase(), ticker]));
   const assets = instruments
@@ -450,10 +450,10 @@ export async function getBitgetMarketUniverse() {
         kind: reality ? "rtoken" : rwa ? "rwa" : "crypto",
         isReality: reality,
         isRwa: rwa,
-        weekendTradable: stock ? stock.weekendTradable?.toLowerCase() === "yes" : null,
+        weekendTradable: weekendFlag(stock?.weekendTradable),
         tradingSessions: sessions,
-        marketSession: reality && session ? { market: session.market, daylightType: session.daylightType ?? null, schedule: session.stateList ?? [] } : null,
-        marketSessionStatus: reality && session?.stateList?.length ? "available" : "unavailable",
+        marketSession: reality && session ? { market: session.market, daylightType: session.daylightType, schedule: session.stateList } : null,
+        marketSessionStatus: reality && session ? "available" : "unavailable",
         receivedAt,
         instrumentStatus: instrument.status ?? null,
         lastPrice,
@@ -479,8 +479,8 @@ export async function getBitgetMarketUniverse() {
     receivedAt,
     timestampTimezone: "UTC",
     assets,
-    session: session ? { market: session.market, daylightType: session.daylightType ?? null, schedule: session.stateList ?? [] } : null,
-    marketSessionStatus: sessionsResult.status === "rejected" ? "unavailable" : session?.stateList?.length ? "available" : "empty",
+    session: session ? { market: session.market, daylightType: session.daylightType, schedule: session.stateList } : null,
+    marketSessionStatus: session ? "available" : sessionsResult.status === "fulfilled" && Array.isArray(sessionsResult.value.data) && !sessionsResult.value.data.length ? "empty" : "unavailable",
     coverage: { total: assets.length, rTokens: liveRealityCount, listedRTokens: listedRealityCount, listedSpotPairs: usdtSpotListings.length, unavailableRTokens: Math.max(0, listedRealityCount - liveRealityCount), rwa: assets.filter((asset) => asset.isRwa).length, crypto: assets.filter((asset) => asset.kind === "crypto").length },
     staleAfterMs: 120_000,
     metadataStatus: stockInfoResult.status === "fulfilled" ? "available" : "partial",
@@ -500,7 +500,7 @@ export async function getBitgetAsset(symbol: string): Promise<MarketAsset | null
       ? fetchBitget<RealityStockInfo[]>(`/reality/market/stock-info?${stockQuery}`, 3600, 4500).catch(() => null)
       : Promise.resolve(null),
     reality
-      ? fetchBitget<RealityMarketState>("/reality/market/states", 60, 5000).catch(() => null)
+      ? fetchBitget<unknown>("/reality/market/states", 60, 5000).catch(() => null)
       : Promise.resolve(null),
   ]);
   const ticker = tickers.data.find((item) => item.symbol.toUpperCase() === symbol);
@@ -511,7 +511,7 @@ export async function getBitgetAsset(symbol: string): Promise<MarketAsset | null
   const lastPrice = numberOrNull(ticker.lastPrice);
   if (lastPrice === null) return null;
   const sessions = Array.isArray(stock?.tradingPeriod) ? stock.tradingPeriod : stock?.tradingPeriod ? [stock.tradingPeriod] : [];
-  const marketSession = states?.data.market === "US" ? states.data : null;
+  const marketSession = selectRealityMarketState(states?.data);
   return {
     symbol: instrument.symbol,
     baseCoin: instrument.baseCoin,
@@ -521,10 +521,10 @@ export async function getBitgetAsset(symbol: string): Promise<MarketAsset | null
     kind: reality ? "rtoken" : rwa ? "rwa" : "crypto",
     isReality: reality,
     isRwa: rwa,
-    weekendTradable: stock ? stock.weekendTradable?.toLowerCase() === "yes" : null,
+    weekendTradable: weekendFlag(stock?.weekendTradable),
     tradingSessions: sessions,
-    marketSession: marketSession ? { market: marketSession.market, daylightType: marketSession.daylightType ?? null, schedule: marketSession.stateList ?? [] } : null,
-    marketSessionStatus: states && marketSession?.stateList?.length ? "available" : "unavailable",
+    marketSession: marketSession ? { market: marketSession.market, daylightType: marketSession.daylightType, schedule: marketSession.stateList } : null,
+    marketSessionStatus: marketSession ? "available" : "unavailable",
     receivedAt: Date.now(),
     instrumentStatus: instrument.status ?? null,
     lastPrice,

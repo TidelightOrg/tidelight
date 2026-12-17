@@ -1,0 +1,81 @@
+{
+  "identities": [
+    {"providerId":"example","venueId":"north","venueProductId":"SPOT","nativeInstrumentId":"XYZ/USD","id":"example:north:SPOT:XYZ%2FUSD"},
+    {"providerId":"EXAMPLE","venueId":" SOUTH ","venueProductId":"SPOT","nativeInstrumentId":"XYZ/USD","id":"example:south:SPOT:XYZ%2FUSD"},
+    {"providerId":"example","venueId":"south","venueProductId":"Spot","nativeInstrumentId":"XYZ/USD","id":"example:south:Spot:XYZ%2FUSD"},
+    {"providerId":"example","venueId":"north","venueProductId":"SPOT","nativeInstrumentId":"XYZ/USD ","id":"example:north:SPOT:XYZ%2FUSD%20"},
+    {"providerId":"\ufeff Example\u00a0","venueId":null,"venueProductId":null,"nativeInstrumentId":"é:📊%/&*'()!~","id":"example:::%C3%A9%3A%F0%9F%93%8A%25%2F%26*'()!~"},
+    {"providerId":"X:Y","venueId":"AbC","venueProductId":" hip3:Sim ","nativeInstrumentId":"Sim:ABC","id":"x%3Ay:abc:hip3%3ASim:Sim%3AABC"},
+    {"providerId":"İ","venueId":"SOUTH","venueProductId":"tokenized_asset","nativeInstrumentId":"α/β","id":"i%CC%87:south:tokenized_asset:%CE%B1%2F%CE%B2"},
+    {"providerId":"ExAmPlE","venueId":"north","venueProductId":"SPOT","nativeInstrumentId":"e\u0301/ñ","id":"example:north:SPOT:e%CC%81%2F%C3%B1"},
+    {"providerId":"EXAMPLE","venueId":"north","venueProductId":"SPOT","nativeInstrumentId":"é/ñ","id":"example:north:SPOT:%C3%A9%2F%C3%B1"}
+  ],
+  "common": {
+    "schemaVersion": "tidelight.market-instrument/v1",
+    "instrumentType": "stock_token",
+    "underlying": {
+      "assetId": "example:issuer-42",
+      "symbol": "XYZ",
+      "assetClass": "equity"
+    },
+    "baseUnit": "XYZ",
+    "priceUnit": "USD",
+    "quoteCurrency": "USD",
+    "settlementCurrency": null,
+    "sector": null,
+    "contract": null,
+    "venueStatus": "online",
+    "riskFlags": [
+      "tokenized",
+      "eligibility_unverified"
+    ],
+    "evidence": [
+      {
+        "kind": "catalog",
+        "sourceUrl": "https://venue.example/listings",
+        "observedAt": "2026-12-14T12:00:00.000Z",
+        "providerTimestamp": null,
+        "effectiveAt": null
+      },
+      {
+        "kind": "reference",
+        "sourceUrl": "https://issuer.example/instruments",
+        "observedAt": "2026-12-15T09:30Z",
+        "providerTimestamp": "2026-12-15T10:29:59.123456789+01:00",
+        "effectiveAt": "2026-12-17T02:30:00-05:00",
+        "publisher": "Example Issuer",
+        "recordId": "sample-1",
+        "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ]
+  },
+  "invalid": [
+    {"providerId":" "},
+    {"venueId":""},
+    {"nativeInstrumentId":7},
+    {"nativeInstrumentId":"\ud800"},
+    {"id":"example:north:SPOT:XYZ/USD"},
+    {"riskFlags":["underlying_unverified "]},
+    {"riskFlags":["tokenized","tokenized"]},
+    {"instrumentType":"unsupported"},
+    {"underlying":{"assetId":"XYZ","symbol":"XYZ","assetClass":"equity"}},
+    {"underlying":{"assetId":"sample:XYZ","symbol":"XYZ","assetClass":"synthetic"}},
+    {"evidence":[]}
+  ],
+  "invalidEvidence": [
+    {"kind":"other"},
+    {"sourceUrl":"http://example.test/source"},
+    {"sourceUrl":"https://[bad-host"},
+    {"sourceUrl":"https://sourc%ZZes.example/"},
+    {"sourceUrl":"https://foo^bar.example/"},
+    {"sourceUrl":"https://a|b.example/"},
+    {"sourceUrl":"https://a\u0000b.example/"},
+    {"sourceUrl":"https://%2f.example/path"},
+    {"sourceUrl":"https://%E3.example/path"},
+    {"sourceUrl":"https://256.0.0.1/path"},
+    {"contentDigest":"a"},
+    {"observedAt":"2026-02-29T12:00Z"},
+    {"providerTimestamp":"2026-12-15T22:00"},
+    {"effectiveAt":"2026-12-18T24:00Z"}
+  ]
+}

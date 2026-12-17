@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { realityTimetable } from "@/lib/bitget-reality-timetable";
 import type { MarketAsset } from "@/lib/bitget-market";
 import { describeInstrumentFreshness } from "@/lib/instrument-identity";
 import { issuerLogoUrl } from "@/lib/issuer-logo";
@@ -13,7 +14,7 @@ type MarketPayload = {
   receivedAt: number;
   timestampTimezone: "UTC";
   assets: MarketAsset[];
-  session: { market: string; daylightType: string | null; schedule: Array<{ state: string; startTime: string; endTime: string }> } | null;
+  session: MarketAsset["marketSession"];
   coverage: { total: number; rTokens: number; listedRTokens?: number; listedSpotPairs?: number; unavailableRTokens?: number; rwa: number; crypto: number };
   staleAfterMs: number;
   marketSessionStatus?: "available" | "empty" | "unavailable";
@@ -29,18 +30,6 @@ function price(value: number | null, maximumDecimals = 6) {
   const digits = Math.max(0, Math.min(20, maximumDecimals));
   const minimumDigits = Math.min(digits, value > 0 && value < 0.01 ? 4 : 2);
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: digits, minimumFractionDigits: minimumDigits }).format(value);
-}
-
-function easternSessionReference(now = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
-  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
-  const weekday = part("weekday");
-  const minutes = Number(part("hour")) * 60 + Number(part("minute"));
-  if (weekday === "Sat" || weekday === "Sun") return "Weekend";
-  if (minutes >= 240 && minutes < 570) return "Pre-market";
-  if (minutes >= 570 && minutes < 960) return "Regular hours";
-  if (minutes >= 960 && minutes < 1200) return "After-hours";
-  return "Overnight";
 }
 
 function freshness(timestamp: number | null, staleAfterMs: number) {
@@ -84,9 +73,7 @@ export default function MarketUniverse() {
     });
   }, [payload, query, filter]);
 
-  const sessionLabel = payload?.session?.schedule.length
-    ? `US sessions · ${payload.session.daylightType === "dst" ? "Daylight saving" : "Standard time"}`
-    : payload?.marketSessionStatus === "unavailable" ? `Hours reference · ${easternSessionReference()}` : payload?.marketSessionStatus === "empty" ? "Session schedule not published" : "US session calendar warming up";
+  const sessionLabel = !payload && !error ? "Reading timetable…" : realityTimetable(payload?.session, error ? "unavailable" : payload?.marketSessionStatus).label;
 
   return <section className="universe-section" aria-labelledby="universe-title">
     <div className="universe-heading">
@@ -97,7 +84,7 @@ export default function MarketUniverse() {
       <div><span>LIVE REALITY rTOKENS</span><b>{payload?.coverage.rTokens ?? "—"}</b><small>{payload ? `${payload.coverage.listedRTokens ?? payload.coverage.rTokens} in Bitget catalog${payload.coverage.unavailableRTokens ? ` · ${payload.coverage.unavailableRTokens} without live quotes` : ""}` : "Bitget classified"}</small></div>
       <div><span>USDT SPOT INSTRUMENTS</span><b>{payload?.coverage.listedSpotPairs ?? payload?.coverage.total ?? "—"}</b><small>Full Bitget spot catalog · Reality + crypto</small></div>
       <div><span>CRYPTO SPOT PAIRS</span><b>{payload?.coverage.crypto ?? "—"}</b><small>USDT quoted</small></div>
-      <div><span>SESSION REFERENCE</span><b className="session-value">{sessionLabel}</b><small>{payload?.marketSessionStatus === "unavailable" ? "Estimated by Eastern Time · live status not returned" : "Bitget Reality market states"}</small></div>
+      <div><span>BITGET TIMETABLE</span><b className="session-value">{sessionLabel}</b><small>Template only · not exchange status</small></div>
     </div>
     <div className="universe-controls">
       <label className="universe-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(6); }} placeholder="Search ticker, token, or company" aria-label="Search market assets" /></label>
@@ -121,7 +108,7 @@ export default function MarketUniverse() {
           <div className="universe-price">${price(asset.lastPrice)} <span className={asset.change24h !== null && asset.change24h < 0 ? "negative" : "positive"}>{asset.change24h === null ? "—" : `${asset.change24h >= 0 ? "+" : ""}${(asset.change24h * 100).toFixed(2)}%`}</span></div>
           <div className="universe-range"><span><small>24H LOW</small><b>${price(asset.low24h)}</b></span><span className="range-line"><i style={{ left: `${asset.high24h && asset.low24h && asset.high24h > asset.low24h ? Math.max(0, Math.min(100, ((asset.lastPrice - asset.low24h) / (asset.high24h - asset.low24h)) * 100)) : 50}%` }} /></span><span><small>24H HIGH</small><b>${price(asset.high24h)}</b></span></div>
           <div className="universe-card-foot"><span className={age.fresh ? "quote-fresh" : "quote-stale"}><i /> {age.label}</span><span>VOL ${price(asset.turnover24h, 0)}</span></div>
-          {asset.kind === "rtoken" ? <div className="universe-token-details"><span>{asset.weekendTradable ? "Weekend tradable" : "Equity-backed token"}</span><span>{asset.tradingSessions.length ? asset.tradingSessions.map((value) => value.replaceAll("_", " ")).join(" · ") : "Session details pending"}</span></div> : null}
+          {asset.kind === "rtoken" ? <div className="universe-token-details"><span>Weekend flag: {asset.weekendTradable === true ? "Yes" : asset.weekendTradable === false ? "No" : "Unknown"}</span><span>{asset.tradingSessions.length ? asset.tradingSessions.map((value) => value.replaceAll("_", " ")).join(" · ") : "Session details pending"}</span></div> : null}
         </article>;
       })}</div>
       {!filteredAssets.length ? <div className="universe-message">No Bitget spot assets match that search. Try another symbol or asset class.</div> : null}

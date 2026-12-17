@@ -104,6 +104,8 @@ test("the Reality summary, instrument detail and compact projection share a type
     { ...instrument, symbol: "RGOLFUSDT", baseCoin: "rGOLF", isRwa: "no", instrumentType: "crypto" },
     { ...instrument, symbol: "RUNKNOWNUSDT", baseCoin: "rUNKNOWN", isRwa: "yes", instrumentType: undefined }];
   const goldMetaRequests = [];
+  let stateRequests = 0;
+  let state = [{ market: "US", daylightType: "standard", stateList: [{ state: "regular", timeZone: "ET", startTime: "09:30", endTime: "16:00" }] }];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const u = new URL(url), now = Date.now();
     if (u.pathname.endsWith("/market/instruments")) {
@@ -125,7 +127,8 @@ test("the Reality summary, instrument detail and compact projection share a type
       return Response.json(envelope(stocks.filter(row => !u.searchParams.has("symbol") || row.symbol === u.searchParams.get("symbol"))
         .map(row => ({ symbol: row.symbol, lastPrice: "128.42", ts: String(now - 1000) })), now));
     }
-    return Response.json(envelope({ market: "US", stateList: [{ state: "market", timeZone: "New_York", startTime: "09:30", endTime: "16:00" }] }, now));
+    stateRequests++;
+    return Response.json(envelope(state, now));
   });
   resetBitgetInstrumentCatalogCache();
   const [catalog, universe] = await Promise.all([getBitgetInstrumentCatalog(), getBitgetMarketUniverse()]);
@@ -138,10 +141,16 @@ test("the Reality summary, instrument detail and compact projection share a type
   assert.equal(universe.coverage.unavailableRTokens, 1);
   assert.equal(universe.coverage.total, 3);
   const gold = universe.assets.find(row => row.symbol === "RGOLFUSDT");
+  const beforeGold = stateRequests;
   const goldDetail = await getBitgetAsset("RGOLFUSDT");
+  assert.equal(stateRequests, beforeGold);
   assert.deepEqual([gold.kind, gold.isReality, goldDetail.kind, goldDetail.isReality], ["crypto", false, "crypto", false]);
   assert.equal(goldMetaRequests.length, 0);
   assert.equal(asset.marketSessionStatus, "available");
+  assert.equal((await getBitgetAsset("RNVDAUSDT")).marketSessionStatus, "available");
+  state = { market: "US", daylightType: "standard", stateList: [{ state: "market", timeZone: "New_York", startTime: "09:30", endTime: "16:00" }] };
+  assert.equal((await getBitgetAsset("RNVDAUSDT")).marketSessionStatus, "unavailable");
+  assert.equal((await getBitgetMarketUniverse()).marketSessionStatus, "unavailable");
   assert.equal(gold.marketSession, null);
   assert.equal(gold.marketSessionStatus, "unavailable");
   assert.equal(universe.assets.find(row => row.symbol === "RUNKNOWNUSDT").kind, "rwa");

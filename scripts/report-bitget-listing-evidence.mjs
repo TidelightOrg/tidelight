@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { buildBitgetListingEvidenceReport } from "../lib/bitget-listing-evidence-report.ts";
 
-const byteLimits = { state: 16 * 1024 ** 2, notice: 1024 ** 2 };
+const byteLimits = { state: 16 * 1024 ** 2, notice: 1024 ** 2, article: 48 * 1024 };
 const args = process.argv.slice(2);
 function utc(value) {
   if (typeof value !== "string" || !/^20\d{2}-\d{2}-\d{2}T\d\d:\d\d:\d\d\.\d{3}Z$/.test(value)) return null;
@@ -32,18 +32,31 @@ async function readLocalJson(path, label) {
     } finally { await fd.close(); }
   } catch { throw new Error(`The ${label} file is not a stable, bounded local JSON file.`); }
 }
-const [receivedAsOf, asOf, receivedState, statePath, ...noticePaths] = args;
-if (receivedAsOf !== "--as-of" || utc(asOf) === null || receivedState !== "--state"
-    || !statePath?.endsWith(".json") || noticePaths.length < 1 || noticePaths.length > 6 || noticePaths.some(path => !path.endsWith(".json"))) {
-  console.error("Usage: node scripts/report-bitget-listing-evidence.mjs --as-of <YYYY-MM-DDTHH:mm:ss.sssZ> --state <catalog-state.json> <notice-scan.json> [another-scan.json …]");
+const [receivedAsOf, asOf, receivedState, statePath, ...inputs] = args;
+const noticePaths = [], articlePaths = [];
+let valid = true;
+for (let index = 0; index < inputs.length; index++) {
+  const token = inputs[index];
+  if (token === "--article-scope") {
+    const path = inputs[++index];
+    if (!path?.endsWith(".json") || path.startsWith("--")) { valid = false; break; }
+    articlePaths.push(path);
+  } else if (!token.endsWith(".json") || token.startsWith("--")) { valid = false; break; }
+  else noticePaths.push(token);
+}
+if (!valid || receivedAsOf !== "--as-of" || utc(asOf) === null || receivedState !== "--state"
+    || !statePath?.endsWith(".json") || noticePaths.length < 1 || noticePaths.length > 6 || articlePaths.length > 12) {
+  console.error("Usage: node scripts/report-bitget-listing-evidence.mjs --as-of <YYYY-MM-DDTHH:mm:ss.sssZ> --state <catalog-state.json> <notice-scan.json> [another-scan.json …] [--article-scope reviewed-article.json …]");
   process.exitCode = 2;
 } else {
   try {
-    const [state, ...scans] = await Promise.all([readLocalJson(statePath, "state"), ...noticePaths.map(path => readLocalJson(path, "notice"))]);
+    const [state, scans, articleScopes] = await Promise.all([readLocalJson(statePath, "state"),
+      Promise.all(noticePaths.map(path => readLocalJson(path, "notice"))), Promise.all(articlePaths.map(path => readLocalJson(path, "article")))]);
     if (state === null) throw new Error("Provide a populated Tidelight catalog state file.");
-    const report = buildBitgetListingEvidenceReport({ scans, state, asOfMs: utc(asOf) });
+    const report = buildBitgetListingEvidenceReport({ scans, state, asOfMs: utc(asOf), articleScopes });
     console.log(JSON.stringify(report, null, 2));
-    if (report.omitted.invalidNotices || report.omitted.conflictingNoticeIds
+    if (report.omitted.invalidNotices || report.omitted.conflictingNoticeIds || report.articleScopeValidation.invalid
+      || report.articleScopeValidation.conflictingArticleIds || report.articleScopeValidation.unmatched
       || report.coverage.some(scan => scan.status === "partial" || scan.status === "unavailable")) process.exitCode = 1;
   } catch (error) {
     console.error(error instanceof Error ? error.message : "The local report could not be built.");

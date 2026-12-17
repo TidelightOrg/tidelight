@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import {
   createFuturesPaperMarketEvidence,
   verifyFuturesPaperMarketEvidence,
@@ -175,4 +176,115 @@ test("read-only paper-ledger data populates attribution from its matched records
   assert.equal(attribution.status, "fresh");
   assert.equal(attribution.amount, 18);
   assert.equal(attribution.amount, 18, "paper position 2 × (lastPrice 110 − entry 100) − fee 2");
+});
+
+function review(overrides = {}, quote = {}, evaluatedAt = captureTime) {
+  return buildPaperPortfolioAttribution({
+    position: { ...position, ...overrides },
+    fills: [],
+    decisions: [],
+    quote: {
+      symbol: position.symbol,
+      lastPrice: 110,
+      providerTimestamp: captureTime - 9_501,
+      markPrice: 130,
+      funding: 99,
+      ...quote,
+    },
+    evaluatedAt,
+  });
+}
+
+test("the paper change bridge separates signed last-price effect from the one recorded fee", () => {
+  const result = review();
+  assert.equal(result.entryPrice, 100);
+  assert.equal(result.lastPrice, 110);
+  assert.equal(result.ageSeconds, 9);
+  assert.equal(result.gross, 20);
+  assert.equal(result.entryExposure, 200);
+  assert.equal(result.latestExposure, 220);
+  assert.equal(result.entryFee, 2);
+  assert.equal(result.amount, 18);
+  assert.equal(result.fill, null);
+  assert.equal(result.decision, null);
+
+  const short = review({ direction: "short", quantity: 2, entry_fill: 100, entry_fee: 2 });
+  assert.equal(short.gross, -20);
+  assert.equal(short.entryExposure, 200);
+  assert.equal(short.latestExposure, 220);
+  assert.equal(short.amount, -22);
+  assert.equal(review({ direction: "short" }, { lastPrice: 90 }).amount, 18);
+  assert.equal(review({}, { lastPrice: 100 }).amount, -2);
+  assert.equal(review({ entry_fee: 0 }).amount, 20);
+  assert.equal(review({ entry_fee: "0.00" }).amount, 20);
+});
+
+test("an unknown fee is not silently zero and does not erase a known price effect", () => {
+  for (const entry_fee of [null, "", " ", "0xff", undefined, NaN, -1, Infinity]) {
+    const result = review({ entry_fee });
+    assert.equal(result.status, "missing_fee");
+    assert.equal(result.entryFee, null);
+    assert.equal(result.gross, 20);
+    assert.equal(result.amount, null);
+  }
+});
+
+test("only a fresh provider trade for this position at or after entry can explain price change", () => {
+  const newest = review({}, { providerTimestamp: captureTime - 60_000 });
+  assert.equal(newest.status, "fresh");
+  assert.equal(newest.ageSeconds, 60);
+  const stale = review({}, { providerTimestamp: captureTime - 60_001 });
+  assert.equal(stale.status, "stale");
+  assert.equal(stale.ageSeconds, 60);
+  assert.equal(stale.entryExposure, 200);
+  const predatesEntry = review({ opened_at: new Date(captureTime - 1_000).toISOString() });
+  assert.equal(predatesEntry.status, "before_entry");
+  const mismatch = review({}, { symbol: "AMDUSDT" });
+  assert.equal(mismatch.providerTimestamp, null);
+  assert.equal(mismatch.ageSeconds, null);
+  for (const result of [
+    stale, predatesEntry, mismatch,
+    review({}, {}, null),
+    review({}, { providerTimestamp: null }),
+    review({}, { providerTimestamp: captureTime + 5_001 }),
+    review({}, { providerTimestamp: Number.MAX_VALUE }, Number.MAX_VALUE),
+    review({}, { lastPrice: 0 }),
+    review({}, { lastPrice: null }),
+    review({}, { lastPrice: Infinity }),
+    review({ direction: "other" }),
+    review({ opened_at: "not a timestamp" }),
+    review({ entry_fill: " " }),
+    review({ quantity: 0 }),
+    review({ quantity: Number.MAX_VALUE }),
+  ]) {
+    assert.equal(result.gross, null);
+    assert.equal(result.lastPrice, null);
+    assert.equal(result.latestExposure, null);
+    assert.equal(result.amount, null);
+    assert.equal(result.entryFee, 2);
+  }
+});
+
+test("ambiguous opening fills never pick an AI rationale by array order", () => {
+  const a = { id: "open-1", decision_id: "decision-1", symbol: position.symbol, action: "open_long",
+    direction: position.direction, quantity: 2, fill_price: 100, created_at: position.opened_at };
+  const b = { ...a, id: "open-2", decision_id: "decision-2" };
+  const later = { ...b, created_at: new Date(Date.parse(a.created_at) + 1_000).toISOString() };
+  assert.equal(findPaperPositionOpeningFill(position, [a, b]), null);
+  assert.equal(findPaperPositionOpeningFill(position, [b, a]), null);
+  assert.equal(findPaperPositionOpeningFill(position, [a, { ...a }]), a);
+  assert.equal(findPaperPositionOpeningFill(position, [later, a]), a);
+  assert.equal(findPaperPositionOpeningFill(position, [{ ...a, direction: "invalid" }]), null);
+});
+
+test("the review is limited to signed-in paper positions and does not introduce writes or requests", async () => {
+  const desk = await readFile(new URL("../app/ui/futures-trading-station.tsx", import.meta.url), "utf8");
+  const review = desk.slice(desk.indexOf("function PaperPortfolioIntelligence"), desk.indexOf("const LIVE_TERMS"));
+  assert.match(desk, /signedIn\s*&&\s*!liveMode\s*&&\s*position\s*\?\s*buildPaperPortfolioAttribution/);
+  assert.match(desk, /heldQuote\.market\.providerTimestamp\s*>=\s*Date\.parse\(position\.opened_at\)/);
+  assert.match(review, /<details className="station-paper-records">/);
+  assert.match(review, /Not modeled/);
+  assert.match(review, /marketEvidence\?\.symbol === position\.symbol/);
+  assert.match(review, /not realized P&L or a live account return/);
+  assert.doesNotMatch(review, /fetch\(|useEffect\(|localStorage|sessionStorage|<form|<button|createClient\(/);
 });
