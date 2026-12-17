@@ -98,7 +98,7 @@ export default async function CorporateActionsPage({ searchParams }: { searchPar
         <h1>Corporate actions</h1>
         <p>See what Bitget announced and what the available evidence actually confirms. A date passing does not prove an adjustment went through.</p>
       </div>
-      <p className={styles.checked}>Evidence checked {timestamp(Date.parse(BITGET_ACTION_LEDGER_CHECKED_AT))}</p>
+      <div className={styles.checked}><p>Evidence checked {timestamp(Date.parse(BITGET_ACTION_LEDGER_CHECKED_AT))}</p><Link href="/markets/corporate-actions/replay">Open Replay Lab ↗</Link></div>
     </header>
     <nav className={styles.filters} aria-label="Filter by contract">
       <Link href={archivePath} aria-current={contract === undefined ? "page" : undefined}>All contracts</Link>
