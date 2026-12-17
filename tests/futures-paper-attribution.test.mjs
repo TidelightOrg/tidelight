@@ -7,6 +7,7 @@ import {
 } from "../lib/futures-paper-market-evidence.ts";
 import {
   buildPaperPortfolioAttribution,
+  summarizePaperFillWindow,
   findPaperPositionDecision,
   findPaperPositionOpeningFill,
   paperLastPriceAttributionCopy,
@@ -287,4 +288,83 @@ test("the review is limited to signed-in paper positions and does not introduce 
   assert.match(review, /marketEvidence\?\.symbol === position\.symbol/);
   assert.match(review, /not realized P&L or a live account return/);
   assert.doesNotMatch(review, /fetch\(|useEffect\(|localStorage|sessionStorage|<form|<button|createClient\(/);
+});
+
+const ledgerEntry = {
+  id: "entry", decision_id: "entry-decision", symbol: "NVDAUSDT", action: "open_long",
+  direction: "long", fee: "0.29", realized_pnl: "-0.29", created_at: "2026-12-10T12:16:00.045+00:00",
+};
+const ledgerClose = {
+  ...ledgerEntry, id: "exit", decision_id: "exit-decision", action: "close",
+  fee: 0.31, realized_pnl: 9.69, created_at: "2026-12-11T12:16:00.000Z",
+};
+
+test("a paper fill window adds the two recorded results without charging the fees twice", () => {
+  const fills = Object.freeze([ledgerEntry, ledgerClose]);
+  const result = summarizePaperFillWindow(fills);
+  assert.equal(result.status, "ready");
+  assert.equal(result.net, 940);
+  assert.equal(result.priceEffect, 1000);
+  assert.equal(result.entryFees, 29);
+  assert.equal(result.exitFees, 31);
+  assert.deepEqual(result.contracts, [{ symbol: "NVDAUSDT", count: 2, net: 940, fees: 60 }]);
+  assert.equal(result.rows[0].id, "exit");
+  assert.deepEqual(result, summarizePaperFillWindow([...fills].reverse()));
+  assert.equal(fills[0].id, "entry");
+});
+
+test("paper totals stay within loaded records, without guessing pairings or multiplying by direction", () => {
+  const other = {
+    ...ledgerClose, id: "earlier-exit", decision_id: "earlier-exit-decision", symbol: "AMDUSDT",
+    direction: "short", fee: 0.1, realized_pnl: "-13.10", created_at: "2026-12-09T12:00:00Z",
+  };
+  const result = summarizePaperFillWindow([ledgerEntry, other, ledgerClose]);
+  assert.equal(result.net, -370);
+  assert.equal(result.entryFees, 29);
+  assert.equal(result.exitFees, 41);
+  assert.equal(result.priceEffect, -300);
+  assert.deepEqual(result.contracts.map(row => row.net), [-1310, 940]);
+  assert.equal(result.rows[2].decision, "earlier-exit-decision");
+  assert.equal(summarizePaperFillWindow([other]).priceEffect, -1300);
+  assert.equal(summarizePaperFillWindow([other]).entryFees, 0);
+  const entryOnly = summarizePaperFillWindow([{ ...ledgerEntry, direction: "short", action: "open_short" }]);
+  assert.equal(entryOnly.net, -29);
+  assert.equal(entryOnly.priceEffect, 0);
+  assert.equal(entryOnly.exitFees, 0);
+});
+
+test("empty and ambiguous paper windows never acquire a fabricated amount", () => {
+  assert.deepEqual(summarizePaperFillWindow([]), { status: "empty" });
+  for (const bad of [
+    { fee: "" }, { fee: null }, { fee: -1 }, { fee: 0.009 }, { fee: "0x1" }, { fee: 1e17 },
+    { realized_pnl: NaN }, { realized_pnl: " " }, { realized_pnl: "1.234" }, { realized_pnl: Infinity },
+    { id: "entry" }, { decision_id: "entry-decision" }, { decision_id: "" },
+    { created_at: "2026" }, { created_at: "bad" }, { direction: "unknown" }, { action: "hold" },
+    { symbol: "NVDAUSD" }, { action: "open_long" }, { action: "open_short", realized_pnl: -0.31 },
+  ]) assert.deepEqual(summarizePaperFillWindow([ledgerEntry, { ...ledgerClose, ...bad }]), { status: "invalid" });
+  const limit = Array.from({ length: 30 }, (_, i) => ({ ...ledgerClose, id: "f" + i, decision_id: "d" + i }));
+  assert.equal(summarizePaperFillWindow(limit).net, 29070);
+  assert.deepEqual(summarizePaperFillWindow([...limit, ledgerEntry]), { status: "invalid" });
+  assert.deepEqual(summarizePaperFillWindow(limit.map(row => ({ ...row, realized_pnl: 2e12 }))), { status: "invalid" });
+});
+
+test("fill attribution only reads the signed-in paper workspace's bounded fill list", async () => {
+  const desk = await readFile(new URL("../app/ui/futures-trading-station.tsx", import.meta.url), "utf8");
+  const page = await readFile(new URL("../app/futures/page.tsx", import.meta.url), "utf8");
+  const card = desk.slice(desk.indexOf("function PaperFillReview"), desk.indexOf("function PaperPortfolioIntelligence"));
+  assert.match(desk, /signedIn && !liveMode && \(\(accountTab === "positions" && !position\) \|\| \(accountTab === "assets" && position\)\)/);
+  assert.match(page, /from\("futures_paper_fills"\)\.select\("[^"]*fee,realized_pnl,created_at"\)\.order\("created_at",\{ ascending: false \}\)\.limit\(30\)/);
+  assert.match(card, /summarizePaperFillWindow\(fills\)/);
+  assert.match(card, /Fees count once/);
+  assert.doesNotMatch(card, /<form|<button|createClient|fetch\(|useEffect\(|localStorage|sessionStorage/);
+});
+
+test("source offsets, dates and sub-millisecond order are preserved in paper records", () => {
+  const earlier = { ...ledgerEntry, id: "a", created_at: "2026-12-10T12:00:00.123000Z" };
+  const later = { ...ledgerClose, id: "z", created_at: "2026-12-10T13:00:00.123999+01:00" };
+  const result = summarizePaperFillWindow([earlier, later]);
+  assert.deepEqual(result.rows.map(row => row.timestamp), ["2026-12-10T12:00:00.123999Z", "2026-12-10T12:00:00.123000Z"]);
+  for (const created_at of ["2026-02-30T12:00:00Z", "2026-01-01T24:00:00Z", "2026-01-01T14:00:00"]) {
+    assert.equal(summarizePaperFillWindow([{ ...ledgerEntry, created_at }]).status, "invalid");
+  }
 });
