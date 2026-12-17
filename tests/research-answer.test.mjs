@@ -76,3 +76,18 @@ test("AgentKey evidence cannot displace discovery after its two reserved slots a
   assert.deepEqual(packResearchSources(attachedEvidence, question).map(({ source }) => source),
     attachedEvidence.slice(0, 2));
 });
+
+test("a duplicate AgentKey URL cannot hide a public discovery source", () => {
+  const canonical = { ...next, url: "https://example.org/evidence" };
+  const alias = { ...canonical, url: "https://EXAMPLE.ORG:443/evidence", via: "AgentKey" };
+  const attached = Array.from({ length: 2 }, (_, index) => ({
+    ...next, url: `https://example.org/attached/${index}`, via: "AgentKey",
+  }));
+  for (const sources of [
+    [...attached, alias, canonical, official],
+    [official, canonical, alias, ...attached],
+  ]) {
+    assert.deepEqual(packResearchSources(sources, question).map(({ source }) => source),
+      [official, canonical, ...attached]);
+  }
+});

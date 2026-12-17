@@ -60,7 +60,8 @@ const primary = (source: Source) => source.via === "Issuer primary source" || so
 export function packResearchSources<T extends Source>(sources: readonly T[], question: string) {
   const words = [...new Set(question.toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? [])].filter(word => !stopWords.has(word));
   const distinct = takeResearchEvidence([...sources.filter(source => source.via === "Official source"),
-    ...sources.filter(source => source.via === "Issuer primary source"), ...sources]);
+    ...sources.filter(source => source.via === "Issuer primary source"),
+    ...sources.filter(source => source.via !== "AgentKey"), ...sources]);
   const ranked = distinct.map((source, index) => {
     const combined = (source.title + " " + source.snippet.slice(0, 500)).toLowerCase();
     const score = words.reduce((n, word) => n + Number(combined.includes(word)), 0);
