@@ -201,7 +201,9 @@ export function getIssuerName(ticker: string): string {
   return issuerNames[symbol] ?? symbol;
 }
 
-async function fetchBitget<T>(path: string, revalidate: number, timeoutMs = 9000): Promise<BitgetEnvelope<T>> {
+type BitgetRefreshOutcome = { usedFallback: boolean };
+
+async function fetchBitget<T>(path: string, revalidate: number, timeoutMs = 9000, outcome?: BitgetRefreshOutcome): Promise<BitgetEnvelope<T>> {
   const response = await fetch(`${API}${path}`, {
     headers: { Accept: "application/json" },
     ...(revalidate > 0 ? { next: { revalidate } } : { cache: "no-store" as const }),
@@ -214,14 +216,15 @@ async function fetchBitget<T>(path: string, revalidate: number, timeoutMs = 9000
     try {
       return await fetchBitget<T>(path, 0, timeoutMs);
     } catch {
+      if (outcome) outcome.usedFallback = true;
       return body;
     }
   }
   return body;
 }
 
-async function readSpotTickers(path: string) {
-  const envelope = await fetchBitget<unknown>(path, 12);
+async function readSpotTickers(path: string, outcome?: BitgetRefreshOutcome) {
+  const envelope = await fetchBitget<unknown>(path, 12, undefined, outcome);
   const receivedAt = Date.now();
   return { receivedAt, tickers: selectBitgetSpotTickers(envelope.data, envelope.requestTime, receivedAt) };
 }
@@ -420,10 +423,10 @@ function weekendFlag(value: unknown) {
   return flag === "yes" ? true : flag === "no" ? false : null;
 }
 
-export async function getBitgetMarketUniverse() {
+export async function getBitgetMarketUniverse(outcome?: BitgetRefreshOutcome) {
   const [instrumentsResult, tickersResult, stockInfoResult, sessionsResult] = await Promise.allSettled([
     getBitgetSpotListings(),
-    readSpotTickers("/market/tickers?category=SPOT"),
+    readSpotTickers("/market/tickers?category=SPOT", outcome),
     fetchBitget<RealityStockInfo[]>("/reality/market/stock-info", 3600, 4500),
     fetchBitget<unknown>("/reality/market/states", 60, 5000),
   ]);
@@ -566,8 +569,8 @@ export async function getBitgetStockPerp(symbol: string): Promise<MarketAsset | 
   };
 }
 
-export async function getBitgetStockPerpTickerSnapshot() {
-  const response = await fetchBitget<BitgetTicker[]>("/market/tickers?category=USDT-FUTURES", 12, 4_000);
+export async function getBitgetStockPerpTickerSnapshot(outcome?: BitgetRefreshOutcome) {
+  const response = await fetchBitget<BitgetTicker[]>("/market/tickers?category=USDT-FUTURES", 12, 4_000, outcome);
   const tickerBySymbol = new Map<string, BitgetTicker>();
   for (const ticker of response.data) {
     if (typeof ticker?.symbol === "string") tickerBySymbol.set(ticker.symbol.toUpperCase(), ticker);
