@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { ALPHA_STRATEGIES, BACKTEST_STRATEGY, type StrategyKey } from "@/lib/backtest";
 import { STOCK_PERP_UNIVERSE } from "@/lib/bitget-market";
 import PaperPositionStress from "@/app/ui/paper-position-stress";
@@ -437,6 +438,7 @@ export default function FuturesTradingStation({signedIn,initialSymbol,researchRu
     </section>
     <DiscoveredPerpetualContext key={symbol} symbol={symbol} />
     <BitgetDividendAdjustmentCard symbol={symbol} />
+    <Link className="station-corporate-action-link" href="/markets/corporate-actions">{chinese?"查看公司行动及核实结果":"See corporate actions and what’s verified"} <span aria-hidden="true">↗</span></Link>
     <section className="station-dyor-glass" aria-label={chinese?"交易前独立研究提示":"Do your own research reminder"}>
       <span className="station-dyor-orbit" aria-hidden="true"><i/><i/><b>DYOR</b></span>
       <div className="station-dyor-copy">

@@ -225,11 +225,39 @@ test("duplicates collapse but contradictory or mismatched notices fail closed", 
 test("stale and missing notices stay unavailable, and issuer cash dividends remain a separate event type", () => {
   assert.deepEqual(evaluateBitgetStockPerpNotices([], Date.parse("2026-12-14T14:00:00.000Z")), { status: "no_notice" });
   const stale = dividendNotice();
-  stale.source.retrievedAt = "2026-12-12T00:00:00.000Z";
+  stale.source.retrievedAt = "2026-12-13T13:00:00.000Z";
   const staleResult = evaluateBitgetStockPerpNotices([stale], Date.parse("2026-12-14T14:00:00.000Z"));
   assert.equal(staleResult.status, "available");
   assert.equal(staleResult.notices[0].status, "stale_notice");
   assert.equal(isIssuerShareholderDividend(syntheticCashDividend), true);
   assert.equal(isIssuerShareholderDividend(dividendNotice()), false);
   assert.equal(isIssuerShareholderDividend(marginNotice()), false);
+});
+
+test("a dividend result needs past publication and observed contract category", () => {
+  const at = Date.parse("2026-12-15T01:05:00Z");
+  const premature = reconciledNotice();
+  premature.reconciliation.source.publishedAt = "2026-12-15T01:02:00Z";
+  assert.equal(evaluateBitgetStockPerpNotices([premature], at).notices[0].status, "reconciliation_unverified");
+  const unknownCategory = reconciledNotice();
+  unknownCategory.contract.category = null;
+  assert.equal(evaluateBitgetStockPerpNotices([unknownCategory], at).notices[0].status, "reconciliation_unverified");
+});
+
+test("a dividend announcement cannot use result provenance or a conflicting canonical article", () => {
+  const at = Date.parse("2026-12-15T01:05:00Z");
+  const resultAsAnnouncement = reconciledNotice();
+  resultAsAnnouncement.source.captureStatus = "split_result_record";
+  resultAsAnnouncement.source.contentSha256 = "b".repeat(64);
+  resultAsAnnouncement.source.digestRepresentation = "raw_http_body_sha256";
+  assert.equal(evaluateBitgetStockPerpNotices([resultAsAnnouncement], at).status, "invalid_notice");
+  const mismatchedCanonical = reconciledNotice();
+  mismatchedCanonical.source.canonicalUrl = "https://www.bitget.com/support/articles/12560603902790";
+  assert.equal(evaluateBitgetStockPerpNotices([mismatchedCanonical], at).status, "invalid_notice");
+  const ambiguousTime = reconciledNotice();
+  ambiguousTime.reconciliation.source.retrievedAt = "2026-12-15T01:04:00";
+  assert.equal(evaluateBitgetStockPerpNotices([ambiguousTime], at).notices[0].status, "reconciliation_unverified");
+  const impossibleDay = reconciledNotice();
+  impossibleDay.source.publishedAt = "2026-11-31T23:00:00Z";
+  assert.equal(evaluateBitgetStockPerpNotices([impossibleDay], at).status, "invalid_notice");
 });
