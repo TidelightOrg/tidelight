@@ -6,7 +6,7 @@ Each `instruments[].instrument` is the shared `MarketInstrumentDescriptorV1` (`t
 
 ## Official discovery contracts
 
-- [Bitget Market Data API](https://www.bitget.com/docs/catalog/market/market-data) documents `GET /api/v3/market/instruments`, a required `category`, optional `symbol`, and a limit of 20 requests per second per IP. It documents provider fields including `category`, `symbol`, `baseCoin`, `quoteCoin`, `status`, `type`, `isReality`, `instrumentType`, `marketRegion`, and `isin`. The docs define `isReality=yes/no` for spot instruments and say `symbolType` is deprecated. The documented discovery request has no cursor or pagination parameter.
+- [Bitget Market Data API](https://www.bitget.com/docs/catalog/market/market-data) documents `GET /api/v3/market/instruments`, a required `category`, optional `symbol`, and a limit of 20 requests per second per IP. It documents provider fields including `category`, `symbol`, `baseCoin`, `quoteCoin`, `status`, `type`, `isReality`, `instrumentType`, `marketRegion`, and `isin`. The docs define `isReality=yes/no` for spot instruments while the [instruments reference](https://www.bitget.com/docs/catalog/market-market-data/market-instruments) lists `symbolType` separately. The documented discovery request has no cursor or pagination parameter.
 - [Bitget Reality Market Data API](https://www.bitget.com/docs/catalog/reality/market-data) documents the public Stock Info endpoint. `symbol` is optional and omitting it returns all Reality trading pairs; returned `code` is the underlying stock ticker, separate from the Reality token pair symbol.
 - No sector classification appears in the documented instrument response fields. The catalog therefore returns `sector: null` unless Bitget adds a verified sector field.
 
@@ -67,7 +67,7 @@ The [December 9 announcement](https://www.bitget.com/support/articles/1256060390
 
 Each row above came from an individual read-only `GET /api/v3/market/instruments?category=USDT-FUTURES&symbol=<pair>` request to `api.bitget.com`. Every response returned `code=00000`, `category=USDT-FUTURES`, `type=perpetual`, `marketRegion=US`, `isRwa=YES`, and `status=online`; `quoteCoin=USDT`; `instrumentType` is the specific value shown in the table. The per-row response timestamps and selected raw fields are preserved in the [dated response fixture](../tests/fixtures/bitget-stock-perp-listing-batches-2026-12-11.json). The [focused regression test](../tests/bitget-listing-batches.test.mjs) verifies each article's exact symbol set and provenance, and that these rows remain futures perpetuals. It does not assert a cumulative catalog size or a stable leverage limit.
 
-Bitget's deprecated `symbolType` field says `crypto` for the Dec 9 `HONUSDT`, `QTUMETFUSDT`, `NTSKUSDT`, and `CIBRUSDT` rows, while the same responses say `instrumentType=stock` or `instrumentType=etf`. The adapter uses the documented, non-deprecated `instrumentType` and preserves raw provider data for review.
+Bitget's `symbolType` field says `crypto` for the Dec 9 `HONUSDT`, `QTUMETFUSDT`, `NTSKUSDT`, and `CIBRUSDT` rows, while the same responses say `instrumentType=stock` or `instrumentType=etf`. The adapter uses `instrumentType` and preserves raw provider data for review.
 
 ### Unresolved source conflicts
 
@@ -77,6 +77,23 @@ Bitget's deprecated `symbolType` field says `crypto` for the Dec 9 `HONUSDT`, `Q
 - **Leverage observations:** Dec 9's article says 20x for its four listed contracts, and their Dec 11 API `maxLeverage` values are all `20`. The Dec 8 article has no max-leverage statement; the separate Dec 11 API observations for its ANDD and ANUU rows are `50`, while its other six rows are `20`. These are dated venue observations, not a stable product cap or a cross-batch rule.
 
 Bitget's [June 23 announcement](https://www.bitget.com/support/articles/12560603887279) reports 529 cumulative stock tokens, but that historical cumulative claim is not a current live listing snapshot and is not used to identify either dated futures batch. The catalog continues to discover the current instruments feed at runtime rather than hard-coding a market-wide count.
+
+### Issuer fund focus · December 17, 2026
+
+Market Map, Strategy Lab and the Stocks Perpetual Desk can filter a subset of the catalog by **Fund focus**. The labels summarize an issuer's fund objective, not a Bitget sector, a complete holdings breakdown, an opinion on the contract's reference formula or authorization to trade. They accompany Bitget's own name, native contract ID, source link and status. No static list is used to add a missing instrument.
+
+| Bitget contract | Identifier in the public record | Issuer source | Focus |
+| --- | --- | --- | --- |
+| `AVUVUSDT` | `US0250728773` | [Avantis Investors](https://www.avantisinvestors.com/avantis-investments/en-us/avantis-us-small-cap-value-etf/AVUV/) | US small-cap value |
+| `CIBRUSDT` | `US33734X8469` | [First Trust](https://www.ftportfolios.com/ETF/CIBR) | Cybersecurity |
+| `QTUMETFUSDT` | `US26922A4206` | [Defiance](https://www.defianceetfs.com/qtum/) | Quantum computing and machine learning |
+| `SPMOUSDT` | `US46138E3392` | [Invesco](https://www.invesco.com/us/en/financial-products/etfs/invesco-sp-500-momentum-etf.html) | US equity momentum |
+| `SPYMUSDT` | `US78464A8541` | [State Street](https://www.ssga.com/us/en/institutional/etfs/state-street-spdr-portfolio-sp-500-etf-spym) | US large-cap equities |
+| `VXUSUSDT` | `US9219097683` | [Vanguard fact sheet](https://institutional.vanguard.com/assets/corp/fund_communications/pdf_publish/us-products/fact-sheet/F3369.pdf) | International equities outside the US |
+
+The six public rows were rechecked through the [Tidelight catalog](https://tidelight.app/api/market/instrument-catalog). For QTUM and VXUS, the issuer's published CUSIP matches the nine-character national identifier inside Bitget's US ISIN. The other four issuers publish the ISIN. Defiance's ticker is QTUM, but Bitget's ETF contract uses the **QTUMETF** base, not the unrelated **QTUM** crypto contract.
+
+The client-only lookup checks native product ID, ISIN, US ETF classification, RWA flag, settlement and units against the descriptor, source record and original provider fields. It rejects duplicate rows and unknown classifications. It surfaces conflicting [December 8](https://www.bitget.com/asia/support/articles/12560603902622) launch descriptions for SPYM (index) and SPMO (issuer), as well as conflicting `symbolType=crypto` fields if still present for the [December 9](https://www.bitget.com/support/articles/12560603902789) QTUMETF and CIBR listings. The launch article attributes SPMO to State Street, but the listed ISIN is Invesco's. No historical fixture or canonical identity is rewritten. The API response, execution, replay and risk gates are unchanged.
 
 ## Feed failure behavior
 
