@@ -21,8 +21,7 @@ _FLAGS = (
     "underlying_unverified", "eligibility_unverified", "session_unverified",
 )
 _KINDS = ("catalog", "quote", "reference", "session", "corporate_action", "options_chain")
-# Match JavaScript trim(), not Python's broader whitespace definition.
-_TRIM = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+_ECMASCRIPT_TRIM = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 _CLOCK = re.compile(
     r"\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?"
     r"(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)", re.ASCII,
@@ -36,7 +35,7 @@ def _record(value: object, *required: str) -> Mapping[str, object]:
 
 
 def _text(value: object) -> str:
-    if not isinstance(value, str) or not value.strip(_TRIM):
+    if not isinstance(value, str) or not value.strip(_ECMASCRIPT_TRIM):
         raise ValueError("Expected a nonempty instrument field.")
     return value
 
@@ -70,9 +69,9 @@ def market_instrument_id(identity: MarketInstrumentIdentity) -> str:
     if not isinstance(identity, MarketInstrumentIdentity):
         raise ValueError("Expected a market instrument identity.")
     parts = (
-        _text(identity.provider_id).strip(_TRIM).lower(),
-        (_nullable(identity.venue_id) or "").strip(_TRIM).lower(),
-        (_nullable(identity.venue_product_id) or "").strip(_TRIM),
+        _text(identity.provider_id).strip(_ECMASCRIPT_TRIM).lower(),
+        (_nullable(identity.venue_id) or "").strip(_ECMASCRIPT_TRIM).lower(),
+        (_nullable(identity.venue_product_id) or "").strip(_ECMASCRIPT_TRIM),
         _text(identity.native_instrument_id),
     )
     try:
@@ -83,7 +82,7 @@ def market_instrument_id(identity: MarketInstrumentIdentity) -> str:
 
 def _asset_id(value: object) -> str:
     key = _text(value)
-    if key != key.strip(_TRIM) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*:[^\r\n\u2028\u2029]+", key):
+    if key != key.strip(_ECMASCRIPT_TRIM) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*:[^\r\n\u2028\u2029]+", key):
         raise ValueError("Expected a namespaced asset ID, not a ticker.")
     return key
 
@@ -93,7 +92,7 @@ def _clock(value: object) -> str:
     if _CLOCK.fullmatch(stamp):
         try:
             date.fromisoformat(stamp[:10])
-            return stamp  # Preserve source precision and original timezone.
+            return stamp
         except ValueError:
             pass
     raise ValueError("Expected a dated source clock with a timezone.")
@@ -107,8 +106,6 @@ def _source_url(value: object) -> str:
         if (address[:8].lower() != "https://" or not host or parsed.username is not None
                 or parsed.password is not None or parsed.port is not None and not 0 <= parsed.port <= 65535):
             raise ValueError
-        # urlsplit separates components, but permits malformed escapes and
-        # forbidden host characters that the browser's URL parser rejects.
         if parsed.netloc.startswith("["):
             if "%" in host or parsed.netloc.partition("]")[2][:1] not in ("", ":"):
                 raise ValueError
