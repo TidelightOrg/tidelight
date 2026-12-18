@@ -12,6 +12,7 @@ import styles from "./replay.module.css";
 
 const displayNumber = new Intl.NumberFormat("en", { maximumFractionDigits: 4 });
 const utc = new Intl.DateTimeFormat("en-GB", { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
+const exactUtc = new Intl.DateTimeFormat("en-GB", { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hourCycle: "h23", timeZone: "UTC" });
 type Workspace = { input: unknown; result: CorporateActionReplayResult; example: boolean };
 
 const reasonCopy: Record<string, string> = {
@@ -198,7 +199,7 @@ export default function ReplayWorkbench() {
               <span className={styles.flag} data-applied={event.outcome === "applied"}>{event.outcome === "applied" ? "Applied to replay" : "Not applied"}</span>
             </div>
             <p>{reasonCopy[event.reason] ?? "This action wasn’t applied."}</p>
-            {event.effectiveAtMs !== null ? <time dateTime={new Date(event.effectiveAtMs).toISOString()}>{utc.format(event.effectiveAtMs)} UTC</time>
+            {event.effectiveAtMs !== null ? <time dateTime={new Date(event.effectiveAtMs).toISOString()}>{exactUtc.format(event.effectiveAtMs)} UTC</time>
               : event.date && <time dateTime={event.date}>{event.date} (date only)</time>}
             {(event.effectiveAtMs !== null || event.date) && " · "}
             <a href={event.source.url} target="_blank" rel="noreferrer">Supplied action source ↗</a>
