@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { filterPersistableTokenPulseSources } from "../lib/token-pulse-sources.ts";
+import { filterPersistableTokenPulseSources, selectTokenPulseDiscovery } from "../lib/token-pulse-sources.ts";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
@@ -12,7 +12,9 @@ test("Overview token pulse stores news and community items using an allowed rese
   assert.match(route, /research_sources"\)\.upsert\(persistableItems\.map\(item => \(\{[\s\S]*?source_type: "web"/);
   assert.doesNotMatch(route, /source_type: item\.channel\.toLowerCase\(\)/);
   assert.match(route, /researchRunId/);
-  assert.ok(route.indexOf("filterPersistableTokenPulseSources(gathered)") < route.indexOf("const unique = new Map"));
+  assert.match(route, /selectTokenPulseDiscovery\(gathered, asOf, item =>/);
+  assert.match(route, /savePulseReplaySource\(supabase, user\.id,/);
+  assert.match(route, /research_runs"\)\.insert\(\{ user_id: userId,/);
   assert.match(route, /omittedOversizedLinks/);
   assert.match(route, /No eligible recent sources remain[\s\S]*?omittedOversizedLinks/);
   assert.match(route, /2,000 UTF-8 bytes or 4,096 characters/);
@@ -28,11 +30,19 @@ test("an oversized Token Pulse source link is omitted while valid evidence remai
   assert.equal(result.omittedOversizedLinks, 1);
 });
 
-test("filters ineligible Token Pulse links before first-wins headline deduplication", async () => {
-  const route = await read("../app/api/research/token-pulse/route.ts");
-  assert.ok(route.indexOf("filterPersistableTokenPulseSources(gathered)") < route.indexOf("for (const item of eligibleCandidates)"));
-  const longBytes = { title: "same", url: `https://example.com/${"é".repeat(1_100)}` };
-  const filtered = filterPersistableTokenPulseSources([longBytes, { title: "same", url: "https://example.com/valid" }]);
-  assert.equal(filtered.omittedOversizedLinks, 1);
-  assert.deepEqual(filtered.items.map(item => item.url), ["https://example.com/valid"]);
+test("filters oversize and otherwise ineligible discovery links before deduplication and source selection", () => {
+  const asOf = Date.parse("2026-12-18T13:00:00Z");
+  const title = "Same reported headline";
+  const recent = new Date(asOf - 1_000).toISOString();
+  const stale = new Date(asOf - 15 * 86_400_000).toISOString();
+  const accepted = { title, publishedAt: recent, url: "https://example.com/valid" };
+  const longBytes = { title, publishedAt: recent, url: `https://example.com/${"é".repeat(1_100)}` };
+  const malformed = { title, publishedAt: recent, url: "https://user@example.com/valid" };
+  const staleDuplicate = { ...accepted, publishedAt: stale };
+  const duplicate = { ...accepted, url: "https://EXAMPLE.com:443/valid" };
+  const distinct = { ...accepted, url: "https://other.example/valid" };
+  const picked = selectTokenPulseDiscovery([longBytes, malformed, staleDuplicate, accepted, duplicate, distinct], asOf, () => true);
+  assert.equal(picked.omittedOversizedLinks, 1);
+  assert.deepEqual(picked.items, [accepted, distinct]);
+  assert.deepEqual(filterPersistableTokenPulseSources(picked.items).items, [accepted, distinct]);
 });
