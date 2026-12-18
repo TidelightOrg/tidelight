@@ -70,8 +70,11 @@ test("baselines products independently and reports only committed post-baseline 
 test("unknown status does not qualify a product baseline", async t => {
   const store = storage(t);
   const a = await scan(store, [row("SPOT", null, 1)], 1);
-  assert.deepEqual(a.report.baselinedNow, []);
-  const b = await scan(store, [row("SPOT", "online", 2)], 2);
+  assert.equal(a.status, "no_evidence");
+  assert.equal(a.sources.SPOT, "invalid_evidence");
+  assert.equal(store.read(), null);
+  const b = await scan(store, [row("SPOT", "online", 1)], 1);
+  assert.equal(b.status, "committed");
   assert.deepEqual(b.report.baselinedNow, ["SPOT"]);
   assert.equal(b.report.changeCount, 0);
 });
