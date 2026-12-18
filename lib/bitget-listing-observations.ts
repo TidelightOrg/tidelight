@@ -113,7 +113,7 @@ export function applyBitgetCatalogObservation(
       clock = proof;
       rows.push(instrument);
     }
-    if (invalid || (clock && (clock.observedAtMs > nowMs || clock.providerMs > nowMs + MAX_FUTURE_SKEW_MS))) {
+    if (invalid || (clock && (clock.observedAtMs > nowMs || clock.providerMs > clock.observedAtMs + MAX_FUTURE_SKEW_MS))) {
       result.sources[category] = "invalid_evidence";
       continue;
     }

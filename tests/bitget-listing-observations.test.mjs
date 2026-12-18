@@ -152,3 +152,18 @@ test("upstream hidden Bitget conflicts and category mismatch quarantine only the
   assert.deepEqual(misdirected.state.clocks.SPOT, fixed.state.clocks.SPOT);
   resetBitgetInstrumentCatalogCache();
 });
+
+test("delayed evaluation cannot expand provider skew or poison the spot watermark", () => {
+  const baseline = apply(null, [record("RNVDAUSDT", "SPOT", "listed", 0)], 0);
+  const affected = apply(baseline.state, [
+    record("RNVDAUSDT", "SPOT", "offline", 1, 7),
+    record("NVDAUSDT", "USDT-FUTURES", "online", 2),
+  ], 12);
+  assert.equal(affected.sources.SPOT, "invalid_evidence");
+  assert.equal(affected.sources["USDT-FUTURES"], "available");
+  assert.deepEqual(affected.state.clocks.SPOT, baseline.state.clocks.SPOT);
+  assert.equal(affected.events.some(event => event.category === "SPOT"), false);
+  const recovery = apply(affected.state, [record("RNVDAUSDT", "SPOT", "online", 3, 8)], 12);
+  assert.equal(recovery.events[0]?.status, "online");
+  assert.equal(recovery.events[0]?.previousStatus, "listed_not_open");
+});
