@@ -7,9 +7,9 @@ from shutil import which
 from urllib.parse import parse_qsl, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-HOST = "tidelight-qq88dtq03-tidelight-latest.vercel.app"
-DEPLOYMENT_ID = "dpl_3S5QqJ3ZRctpp2NihbYtZ6Qec6sk"
-PREVIEW_COMMIT = "f12ee860bd1d41260a3ff5d4bee03f4622196726"
+HOST = "tidelight-l5qwgaduf-tidelight-latest.vercel.app"
+DEPLOYMENT_ID = "dpl_DzLfbMdATSgc7EbmFd2BQLuwfTCK"
+PREVIEW_COMMIT = "a81b829844e4f76d8fb29be9a50852b0bbe7a105"
 PATH = "/markets/corporate-actions"
 URL = f"https://{HOST}{PATH}"
 FILTERED = URL + "?contract=EWYUSDT"
