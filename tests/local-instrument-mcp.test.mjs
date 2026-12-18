@@ -17,6 +17,22 @@ test("MCP demo uses only two local read-only tools and returns named evidence wi
       assert.equal(tool.annotations.readOnlyHint, true);
       assert.equal(tool.annotations.destructiveHint, false);
       assert.equal(tool.annotations.openWorldHint, false);
+      assert.equal(tool.outputSchema.type, "object");
+      assert.deepEqual(tool.outputSchema.required, ["source", "data"]);
+      assert.equal(tool.outputSchema.properties.source.const, "local-fixtures");
+      assert.equal(tool.outputSchema.additionalProperties, false);
+      const data = tool.outputSchema.properties.data;
+      const row = tool.name === "fixture_lookup_instrument"
+        ? data.anyOf.find(variant => variant.type === "object")
+        : data.items;
+      assert.equal(row.additionalProperties, false);
+      assert.ok(row.required.includes("venueProductId"));
+      const clocks = row.properties.evidence.items;
+      assert.ok(clocks.required.includes("observedAt"));
+      assert.ok(clocks.required.includes("providerTimestamp"));
+      assert.ok(clocks.required.includes("effectiveAt"));
+      if (tool.name === "fixture_lookup_instrument") assert.ok(data.anyOf.some(variant => variant.type === "null"));
+      else assert.equal(data.type, "array");
     }
     const result = await lookup(client, identity);
     assert.ok(!result.isError);
