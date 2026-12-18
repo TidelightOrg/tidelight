@@ -74,6 +74,21 @@ function exactProof(instrument: MarketInstrumentDescriptorV1, category: Category
     : null;
 }
 
+export function isBackedBitgetListingEntry(id: string, value: unknown): value is MarketInstrumentRegistryEntry {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Partial<MarketInstrumentRegistryEntry>;
+  const instrument = entry.instrument;
+  if (!isMarketInstrumentDescriptorV1(instrument) || instrument.id !== id || statusFor(instrument) === null) return false;
+  const category = instrument.venueProductId;
+  if (category !== "SPOT" && category !== "USDT-FUTURES") return false;
+  const proof = exactProof(instrument, category);
+  if (!proof || proof.providerMs > proof.observedAtMs + MAX_FUTURE_SKEW_MS) return false;
+  const sourceId = "bitget-catalog:" + category;
+  return entry.observedAt === proof.observedAt && entry.providerTimestamp === proof.providerTimestamp &&
+    entry.sourceId === sourceId && entry.sourceUrl === sourceUrlFor(category) &&
+    entry.snapshotId === sourceId + ":" + proof.providerTimestamp;
+}
+
 export function applyBitgetCatalogObservation(
   previous: BitgetListingObservationState | null,
   catalog: ObservationCatalog,

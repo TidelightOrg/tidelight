@@ -13,12 +13,16 @@ test("official Nasdaq session sources have distinct descriptive labels and prese
     "https://www.nasdaq.com/holiday-trading-hours",
     "https://www.nasdaq.com/docs/2027-trading-calendar",
     "https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-77",
+    "https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-79",
+    "https://listingcenter.nasdaq.com/rulebook/nasdaq/rules/nasdaq-equity-1",
   ]);
   assert.deepEqual(links.map(({ label }) => label), [
     "Nasdaq Trading Schedule",
     "Nasdaq U.S. Holiday & Trading Hours",
     "Nasdaq 2027 Trading Calendar",
     "Nasdaq 23/5 Launch Alert",
+    "Nasdaq Christmas 2026 Equity Hours Alert",
+    "Nasdaq Equity 1 Trading Hours Rule",
   ]);
   assert.equal(new Set(links.map(({ accessibleName }) => accessibleName)).size, links.length);
   assert.ok(links.every(({ accessibleName, label }) => accessibleName === `${label}, opens in a new tab`));
