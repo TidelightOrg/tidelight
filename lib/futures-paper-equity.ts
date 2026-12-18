@@ -14,14 +14,20 @@ type PaperEquityQuote = {
   providerTimestamp: number | null;
 };
 
+export function parsePaperCashBalance(value: unknown): number | null {
+  const balance = typeof value === "number" ? value
+    : typeof value === "string" && /^\d+(?:\.\d{1,2})?$/.test(value) ? Number(value) : NaN;
+  return Number.isFinite(balance) && balance >= 0 ? balance : null;
+}
+
 export function summarizePaperEquity(
-  cash: number,
+  cash: number | null,
   position: PaperEquityPosition | null,
   quote: PaperEquityQuote | null,
   evaluatedAt: number | null,
 ) {
   const reservedMargin = position?.margin ?? 0;
-  const subtotal = cash + reservedMargin;
+  const subtotal = cash === null ? null : cash + reservedMargin;
   if (!position) return { reservedMargin, subtotal, unrealized: 0, equity: subtotal };
 
   const hasFreshMark = quote && quote.symbol === position.symbol && evaluatedAt !== null
@@ -34,5 +40,5 @@ export function summarizePaperEquity(
     return { reservedMargin, subtotal, unrealized: null, equity: null };
   }
 
-  return { reservedMargin, subtotal, unrealized, equity: subtotal + unrealized };
+  return { reservedMargin, subtotal, unrealized, equity: subtotal === null ? null : subtotal + unrealized };
 }

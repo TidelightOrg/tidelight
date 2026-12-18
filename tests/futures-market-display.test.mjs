@@ -27,7 +27,7 @@ function snapshot(symbol, interval, close) {
   };
 }
 
-async function mountDesk(t) {
+async function mountDesk(t, props = {}) {
   const dom = new JSDOM("<div id='app'></div>", { url: "https://example.test/futures" });
   const { window } = dom;
   const { document } = window;
@@ -59,10 +59,11 @@ async function mountDesk(t) {
     "@/lib/execution-feasibility": require("../lib/execution-feasibility.ts"),
     "@/lib/market-quote-freshness": require("../lib/market-quote-freshness.ts"),
     "@/lib/futures-paper-equity": require("../lib/futures-paper-equity.ts"),
+    "@/lib/futures-paper-attribution": require("../lib/futures-paper-attribution.ts"),
     "@/app/ui/futures-workshop-panels": { LeverageControl: empty, OrderGuideSheet: empty, OrderTypeControl, TradingToolsButton: empty },
   };
   const { default: Desk } = await component("futures-trading-station.tsx", name => dependencies[name] ?? (name.startsWith("@/") ? { default: empty } : require(name)), fetch);
-  await act(async () => root.render(React.createElement(Desk, { signedIn: false, cash: 10000, position: null, fills: [], decisions: [] })));
+  await act(async () => root.render(React.createElement(Desk, { signedIn: false, cash: 10000, position: null, fills: [], decisions: [], ...props })));
   const find = selector => document.querySelector(selector);
   const click = label => act(async () => Array.from(document.querySelectorAll("button")).find(button => button.textContent === label).click());
   const change = symbol => act(async () => {
@@ -181,4 +182,36 @@ test("paper limit and trigger drafts belong to one contract, not the chart timef
   assert.equal(requests.length, 4);
   assert.equal(field().value, "156.125");
   assert.ok(requests.every(({ url }) => url.startsWith("/api/futures/candles?")));
+});
+
+test("guest paper balances are not rendered even if the desk is passed a default amount", async t => {
+  const { find } = await mountDesk(t);
+  const collateral = find(".station-account");
+  assert.equal(Boolean(collateral.querySelector(".station-account-grid")), false);
+  assert.equal(collateral.querySelector('a[href="/login"]').textContent, "Sign in to view your paper balance");
+  assert.ok(find(".station-chart-panel"));
+  await act(async () => find('.station-ledger-tabs [role="tab"]:last-child').click());
+  const ledger = find(".station-account-ledger");
+  assert.equal(Boolean(ledger.querySelector(".station-ledger-summary")), false);
+  assert.equal(ledger.querySelector('a[href="/login"]').textContent, "Sign in to view your paper balance");
+  assert.doesNotMatch(ledger.textContent + collateral.textContent, /10,000|Account equity|Available cash/);
+});
+
+test("a missing saved paper balance is unavailable, not zero or starting capital", async t => {
+  const { find } = await mountDesk(t, { signedIn: true, cash: null });
+  const collateral = find(".station-account");
+  assert.equal(Boolean(collateral.querySelector(".station-account-grid")), false);
+  assert.match(collateral.querySelector('[role="status"]').textContent, /saved paper balance/);
+  await act(async () => find('.station-ledger-tabs [role="tab"]:last-child').click());
+  const ledger = find(".station-account-ledger");
+  assert.equal(Boolean(ledger.querySelector(".station-ledger-summary")), false);
+  assert.match(ledger.querySelector('[role="status"]').textContent, /saved paper balance/);
+  assert.doesNotMatch(ledger.textContent + collateral.textContent, /10,000|Account equity|Available cash/);
+});
+
+test("an authenticated synthetic zero balance is shown in both paper summaries", async t => {
+  const { find } = await mountDesk(t, { signedIn: true, cash: 0 });
+  assert.match(find(".station-account-grid").textContent, /Available cash0\.00 USDT/);
+  await act(async () => find('.station-ledger-tabs [role="tab"]:last-child').click());
+  assert.match(find(".station-ledger-summary").textContent, /Available cash0\.00 USDT/);
 });

@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openSyntheticListingCanary } from "./fixtures/bitget-hosted-listing-sqlite-canary.mjs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { openSyntheticListingCanary } from "../scripts/lib/bitget-synthetic-listing-store.mjs";
 import { syntheticInstrument } from "./fixtures/market-instrument-registry.mjs";
 
 const start = Date.parse("2026-12-18T00:00:00.000Z");
@@ -157,4 +159,60 @@ test("filesystem-backed synthetic baseline survives closing all database connect
   } finally {
     second.close();
   }
+});
+
+test("explicit offline CLI proves baseline, follow-up and replay across separate processes", async t => {
+  let root;
+  try {
+    root = await mkdtemp(join(tmpdir(), "tidelight-listing-cli-"));
+  } catch (error) {
+    if (error?.code === "EROFS" && process.env.CI !== "true") return t.skip("read-only local filesystem");
+    throw error;
+  }
+  t.after(() => rm(root, { recursive: true, force: true }));
+  root = await realpath(root);
+  const path = join(root, "demo");
+  const script = fileURLToPath(new URL("../scripts/replay-synthetic-bitget-listing.mjs", import.meta.url));
+  const atPath = (target, ...args) => spawnSync(process.execPath, [script, ...args, target], { encoding: "utf8", timeout: 5_000 });
+  const run = (...args) => atPath(path, ...args);
+  assert.equal(run("seed").status, 2);
+  const first = run("--synthetic", "seed");
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(JSON.parse(first.stdout), {
+    mode: "synthetic-only", action: "seed", status: "committed", revision: "1", baselined: ["SPOT"],
+    changeCount: 0, statusChanges: [], confirmedDelistings: 0,
+  });
+  assert.equal(run("--synthetic", "seed").status, 1);
+  const second = run("--synthetic", "observe");
+  assert.equal(second.status, 0, second.stderr);
+  assert.deepEqual(JSON.parse(second.stdout), {
+    mode: "synthetic-only", action: "observe", status: "committed", revision: "2", baselined: [],
+    changeCount: 1, statusChanges: [["online", "offline_or_maintenance"]], confirmedDelistings: 0,
+  });
+  const third = run("--synthetic", "observe");
+  assert.equal(third.status, 0, third.stderr);
+  assert.equal(JSON.parse(third.stdout).status, "no_evidence");
+  assert.equal(JSON.parse(third.stdout).revision, "2");
+
+  const dbPath = join(path, "synthetic-listing.sqlite");
+  const before = await readFile(dbPath);
+  const linkedRoot = join(root, "linked-parent");
+  await symlink(root, linkedRoot);
+  assert.equal(atPath(join(linkedRoot, "demo"), "--synthetic", "observe").status, 1);
+  for (const suffix of ["-journal", "-wal", "-shm"]) {
+    await writeFile(dbPath + suffix, "synthetic marker", { mode: 0o600 });
+    assert.equal(run("--synthetic", "observe").status, 1);
+    assert.equal((await readFile(dbPath + suffix, "utf8")), "synthetic marker");
+    await unlink(dbPath + suffix);
+  }
+  await chmod(dbPath, 0o644);
+  assert.equal(run("--synthetic", "observe").status, 1);
+  await chmod(dbPath, 0o600);
+  assert.deepEqual(await readFile(dbPath), before);
+  const fd = new DatabaseSync(dbPath);
+  try { fd.exec("PRAGMA application_id=0"); }
+  finally { fd.close(); }
+  const foreign = await readFile(dbPath);
+  assert.equal(run("--synthetic", "observe").status, 1);
+  assert.deepEqual(await readFile(dbPath), foreign);
 });
