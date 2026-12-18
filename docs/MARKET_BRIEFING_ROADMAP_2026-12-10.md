@@ -48,6 +48,14 @@ Keep a read-only desk off until authorized chain, expiry, quote, and volume resp
 - Ondo issuance/redemption: [separate product discovery, current status, capacity and settlement](ondo-issuance-redemption-readiness.md#what-a-read-only-integration-would-need). No partnership announcement activates these capabilities for Tidelight.
 - Custody: document provider and operational feasibility only. Do not connect accounts, move assets, or change custody.
 
+### Provider access and no-spend acceptance gates · 18 December 2026
+
+| Lane | What still qualifies as done |
+| --- | --- |
+| Stock Options Desk | The desk remains off. A successful Bitget quote or a market-data card is not evidence that Tidelight may redistribute quotes. [OPRA's vendor overview](https://www.opraplan.com/) says its external vendor agreement and Exhibit A apply to delayed as well as current data, even though delayed data does not incur usage-based or device-based fees. Do not enable delayed quotes as an assumed free fallback. Verify the written rights for each intended display or API surface, obtain the authoritative contract-product mapping, and record authorized read-only chain, expiry, quote and volume samples with source clocks. |
+| Ondo issuance/redemption | The research deliverable is [documented](ondo-issuance-redemption-readiness.md); integration remains gated. [Ondo's ITN environment guide](https://docs.ondo.finance/api-reference/itn-integration#choose-an-environment) says staging pairs Ondo staging with Alpaca sandbox but deploys contracts on Ethereum and BSC mainnets. Test tokens have no monetary value, but on-chain staging transactions still consume real ETH or BNB gas. Keep no-spend validation to offline fixtures and, only when entitled, authorized read-only observations with environment and asset identity. Do not sign, grant allowances, mint, redeem, or test settlement on-chain. |
+| Institutional custody | The roadmap asks for [feasibility research](research/custody-feasibility-2026-12-11.md), not provider selection or live custody. That research is documented. Any future integration needs its own approved scope, provider-confirmed exact asset and read permissions, documented data rights, and legal/security review; no account linking or asset movement is required for this roadmap. |
+
 ## Release and production gates
 
 1. Read current main, active PRs, and the relevant provider documentation before implementing each claim. Capture the actual read-only response, request/observation time, and provider error where available.
