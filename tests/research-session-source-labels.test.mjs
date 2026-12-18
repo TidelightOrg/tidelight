@@ -55,3 +55,17 @@ test("the Company context renders descriptive source links with a visible keyboa
   assert.match(styles, /\.sources a\s*\{[^}]*overflow-wrap:\s*anywhere/);
   assert.doesNotMatch(styles, /var\(--accent/);
 });
+
+test("Futures context distinguishes calendar links and keeps Bitget availability separate", async () => {
+  const read = path => readFile(new URL(path, import.meta.url), "utf8");
+  const [component, styles] = await Promise.all([
+    read("../app/ui/discovered-perpetual-context.tsx"),
+    read("../app/ui/discovered-perpetual-context.module.css"),
+  ]);
+  assert.match(component, /labelVenueSessionSources\(session\?\.provenance\.calendar\?\.sourceUrls \?\? \[\]\)/);
+  assert.match(component, /href=\{source\.url\}[^>]*aria-label=\{source\.accessibleName\}/);
+  assert.match(styles, /\.sources a:focus-visible\s*\{[^}]*outline:[^}]*var\(--mint-2/);
+  assert.match(styles, /\.sources a\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  assert.match(component, /does not define Bitget perpetual availability/);
+  assert.doesNotMatch(component, /new URL\(url\)\.hostname/);
+});
