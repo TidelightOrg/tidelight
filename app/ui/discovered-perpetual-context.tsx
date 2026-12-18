@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { labelVenueSessionSources } from "@/lib/venue-market-sessions";
 import styles from "./discovered-perpetual-context.module.css";
 
 type ContextResponse = {
@@ -145,7 +146,7 @@ export default function DiscoveredPerpetualContext({ symbol, enabled = true }: {
         {data?.issuer ? <a href={data.issuer.sourceUrl} target="_blank" rel="noreferrer">SEC issuer record · CIK {data.issuer.cik} ↗</a> : null}
         {instrument?.underlyingExposure ? <a href={instrument.underlyingExposure.sourceUrl} target="_blank" rel="noreferrer">{instrument.underlyingExposure.publisher} ETF exposure evidence ↗</a> : null}
         {session?.provenance.venueMapping ? <a href={session.provenance.venueMapping} target="_blank" rel="noreferrer">ISO 10383 venue mapping ↗</a> : null}
-        {session?.provenance.calendar?.sourceUrls.map((url) => <a href={url} target="_blank" rel="noreferrer" key={url}>{new URL(url).hostname.replace(/^www\./, "")} session evidence ↗</a>) ?? null}
+        {labelVenueSessionSources(session?.provenance.calendar?.sourceUrls ?? []).map((source) => <a href={source.url} target="_blank" rel="noreferrer" key={source.url} aria-label={source.accessibleName}>{source.label} ↗</a>)}
       </div>
       <p className={styles.disclaimer}>Metadata context only: no quotes or candles are included, and this does not clear or change redistribution rights. This card does not enable contracts, orders, simulations, or automation. Missing, stale, or conflicting evidence remains unknown.</p>
     </>}
