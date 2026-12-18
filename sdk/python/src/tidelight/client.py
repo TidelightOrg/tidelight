@@ -288,14 +288,22 @@ class Client:
 
     def tokenized_equities(self, *, limit: int = 20) -> Iterator[Instrument]:
         cursor = None
+        checkpoint = None
+        stride = 1
+        distance = 0
         while True:
             page = self.list_tokenized_equities(limit=limit, cursor=cursor)
             yield from page.data
             if page.next_cursor is None:
                 return
-            if page.next_cursor == cursor:
+            if page.next_cursor == cursor or page.next_cursor == checkpoint:
                 raise ApiError(0, "invalid_response", "The API returned a repeated pagination cursor.", page.request_id)
             cursor = page.next_cursor
+            distance += 1
+            if distance == stride:
+                checkpoint = cursor
+                stride *= 2
+                distance = 0
 
     def start_company_research(self, ticker: str, idempotency_key: str) -> dict[str, Any]:
         if not isinstance(ticker, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9.]{0,9}", ticker):

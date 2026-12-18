@@ -272,3 +272,22 @@ test("mixed-case job IDs preserve legacy snapshot and cancellation responses", a
   assert.deepEqual(await client.getResearchJob(jobId.toUpperCase()), job);
   assert.deepEqual(await client.cancelResearchJob(jobId.toUpperCase()), cancellation);
 });
+
+test("tokenized equities detects non-adjacent cursor cycles without capping valid pages", async () => {
+  for (const [returned, expected, cycle] of [
+    [["AAA", "BBB", "AAA"], [null, "AAA", "BBB"], true],
+    [["AAA", "AAA"], [null, "AAA"], true],
+    [[...Array.from({ length: 64 }, (_, i) => "ASSET" + i), null], [null, ...Array.from({ length: 64 }, (_, i) => "ASSET" + i)], false],
+  ]) {
+    const calls = [];
+    const client = new TidelightClient({ apiKey: key, maxRetries: 0, fetch: async (url) => {
+      calls.push(new URL(url).searchParams.get("cursor"));
+      assert.ok(calls.length <= returned.length, "unexpected extra page");
+      return Response.json({ data: [], next_cursor: returned[calls.length - 1], generated_at: 1, request_id: "iteration" });
+    } });
+    const consume = async () => { for await (const value of client.tokenizedEquities()) assert.fail(String(value)); };
+    if (cycle) await assert.rejects(consume, error => error instanceof TidelightApiError && error.code === "invalid_response" && error.requestId === "iteration");
+    else await consume();
+    assert.deepEqual(calls, expected);
+  }
+});

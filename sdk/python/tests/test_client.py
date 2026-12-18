@@ -22,6 +22,31 @@ class FakeResponse(io.BytesIO):
 
 
 class ClientTests(unittest.TestCase):
+    def test_instrument_iteration_detects_non_adjacent_cursor_cycles_without_capping_valid_pages(self):
+        unique = [f"ASSET{i}" for i in range(64)]
+        for returned, expected, cycle in [
+            (["AAA", "BBB", "AAA"], [None, "AAA", "BBB"], True),
+            (["AAA", "AAA"], [None, "AAA"], True),
+            ([*unique, None], [None, *unique], False),
+        ]:
+            with self.subTest(cycle=cycle, expected=len(expected)):
+                calls = []
+
+                def opener(request, timeout):
+                    calls.append(parse_qs(urlparse(request.full_url).query).get("cursor", [None])[0])
+                    self.assertLessEqual(len(calls), len(returned), "unexpected extra page")
+                    return FakeResponse({"data": [], "next_cursor": returned[len(calls) - 1], "generated_at": 1, "request_id": "iteration"})
+
+                client = Client(KEY, opener=opener)
+                if cycle:
+                    with self.assertRaises(ApiError) as context:
+                        list(client.tokenized_equities())
+                    self.assertEqual(context.exception.code, "invalid_response")
+                    self.assertEqual(context.exception.request_id, "iteration")
+                else:
+                    self.assertEqual(list(client.tokenized_equities()), [])
+                self.assertEqual(calls, expected)
+
     def test_public_capsule_fetch_verifies_digest_without_api_credentials(self):
         from tidelight.client import _canonical_json
 
