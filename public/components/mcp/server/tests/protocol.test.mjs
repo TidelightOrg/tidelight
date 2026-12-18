@@ -4,8 +4,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createTidelightMcpServer, isTicMcpCredentialActive } from "../dist/index.js";
 
-async function connect(scopes, invoke) {
-  const server = createTidelightMcpServer(new Set(scopes), invoke);
+async function connect(scopes, invoke, options) {
+  const server = createTidelightMcpServer(new Set(scopes), invoke, options);
   const client = new Client({ name: "tidelight-mcp-core-test", version: "0.1.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -69,4 +69,31 @@ test("credential activity requires a supported scope and a current, unrevoked ke
   assert.equal(isTicMcpCredentialActive({ scopes: ["market:read"], revoked_at: null, expires_at: "2026-10-16T00:00:00Z" }, now), true);
   assert.equal(isTicMcpCredentialActive({ scopes: ["research:run"], revoked_at: "2026-10-14T00:00:00Z", expires_at: null }, now), false);
   assert.equal(isTicMcpCredentialActive({ scopes: ["evidence:read"], revoked_at: null, expires_at: null }, now), false);
+});
+
+test("research answer input preserves Unicode and checks length after normalizing whitespace", async () => {
+  const calls = [];
+  const { server, client } = await connect(["research:run"], async operation => {
+    calls.push(operation);
+    return Response.json({ job_id: "3d7fbd5c-a03c-4ba1-ae77-8ecf44dbdb5e", status: "queued" });
+  }, { answersEnabled: true });
+  try {
+    const name = "tidelight_submit_research_answer";
+    const questionSchema = (await client.listTools()).tools.find(tool => tool.name === name).inputSchema.properties.question;
+    assert.equal(questionSchema.minLength, 5);
+    assert.equal(questionSchema.maxLength, 500);
+    const submit = question => client.callTool({ name, arguments: { ticker: "NVDA", question, idempotency_key: "request-" + calls.length } });
+    for (const input of ["a     b", "📈".repeat(501), "e\u0301".repeat(250) + "x", "Risk\u0000?", "Risk\ud800?"]) {
+      assert.equal((await submit(input)).isError, true);
+    }
+    assert.equal(calls.length, 0);
+    for (const question of ["📈".repeat(500), "e\u0301".repeat(250), "Ìròyìn wo?"]) {
+      const result = await submit("\ufeff  " + question.replace(" ", " \n  ") + "\t");
+      assert.equal(result.structuredContent.status, "queued");
+      assert.equal(calls.at(-1).question, question);
+    }
+  } finally {
+    await client.close();
+    await server.close();
+  }
 });
