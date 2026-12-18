@@ -1,0 +1,31 @@
+name: Isolated pinned guest browser evidence
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main]
+    paths:
+      - '.github/workflows/pr913-pinned-public-acceptance.yml'
+      - 'scripts/qa/pr913-pinned-public-acceptance.py'
+permissions:
+  contents: read
+jobs:
+  public-guest-proof:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'review/pr913-pinned-public-acceptance'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Confirm preinstalled Chromium
+        run: command -v chromium || command -v google-chrome
+      - name: Install pinned browser test dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tidelight-public-guest-proof"
+          "$RUNNER_TEMP/tidelight-public-guest-proof/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: 'playwright==1.56.0' 'pyee==13.0.0' 'greenlet==3.2.4' 'typing-extensions==4.15.0'
+      - name: Synthetic positive and negative browser fixtures
+        run: |
+          "$RUNNER_TEMP/tidelight-public-guest-proof/bin/python" scripts/qa/pr913-pinned-public-acceptance.py
+      - name: Pinned read-only guest preview
+        run: |
+          "$RUNNER_TEMP/tidelight-public-guest-proof/bin/python" scripts/qa/pr913-pinned-public-acceptance.py --live --approved-exact-pin
