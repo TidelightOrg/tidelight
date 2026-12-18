@@ -185,6 +185,29 @@ test("current freshness is measured after the response body is received", async 
   assert.equal(result.observations.length, 0);
 });
 
+test("current funding refuses a forecast that is no longer upcoming on either clock", () => {
+  for (const [fundingTime, providerTime] of [[now - 1, now], [now, now], [now + 1, now + 2_000]]) {
+    const row = { ...syntheticOkxCurrentFundingRow(now), fundingTime: String(fundingTime), ts: String(providerTime) };
+    const result = parseOkxCurrentFundingPayload({ instrumentId, payload: syntheticOkxFundingEnvelope([row]), retrievedAtMs: now });
+    assert.equal(result.status, "partial");
+    assert.equal(result.observations.length, 0);
+    assert.match(result.warnings.join(" "), /no longer upcoming/);
+    assert.equal(result.sourceRecords[0].fundingTime, String(fundingTime));
+  }
+});
+
+test("a next-period forecast cannot share or precede the current settlement", () => {
+  const row = syntheticOkxCurrentFundingRow(now);
+  for (const nextFundingTime of [row.fundingTime, String(Number(row.fundingTime) - 1)]) {
+    const payload = syntheticOkxFundingEnvelope([{ ...row, method: "next_period", nextFundingRate: "-0.00025", nextFundingTime }]);
+    const result = parseOkxCurrentFundingPayload({ instrumentId, payload, retrievedAtMs: now });
+    assert.equal(result.status, "partial");
+    assert.deepEqual(result.observations.map((item) => item.rateType), ["indicative_current"]);
+    assert.equal(result.observations[0].schedule.intervalMs, null);
+    assert.match(result.warnings.join(" "), /after fundingTime/);
+  }
+});
+
 test("bad schedule timestamps stay unknown and never use a fixed funding interval", () => {
   const row = syntheticOkxCurrentFundingRow(now);
   const result = parseOkxCurrentFundingPayload({
@@ -239,7 +262,7 @@ test("history requires an exact instrument and non-future settlement timestamp",
 
   const future = parseOkxFundingHistoryPayload({
     instrumentId,
-    payload: syntheticOkxFundingEnvelope([{ ...row, fundingTime: String(now + 6 * 60 * 1000) }]),
+    payload: syntheticOkxFundingEnvelope([{ ...row, fundingTime: String(now + 1) }]),
     retrievedAtMs: now,
   });
   assert.equal(future.status, "partial");
@@ -252,6 +275,23 @@ test("history requires an exact instrument and non-future settlement timestamp",
   });
   assert.equal(missingRealized.status, "partial");
   assert.equal(missingRealized.observations.some(item => item.rateType === "historical_realized"), false);
+});
+
+test("ambiguous history rows cannot supply two realized rates for the same settlement", () => {
+  const row = syntheticOkxHistoryRow(now);
+  const duplicate = { ...row, realizedRate: "-0.0015" };
+  const earlier = { ...row, fundingTime: String(now - 2 * 60 * 60 * 1000) };
+  for (const rows of [[row, earlier, duplicate], [duplicate, row, earlier]]) {
+    const result = parseOkxFundingHistoryPayload({ instrumentId, payload: syntheticOkxFundingEnvelope(rows), retrievedAtMs: now });
+    assert.equal(result.status, "partial");
+    assert.equal(result.rejectedRowCount, 2);
+    assert.equal(result.sourceRecords.length, 3);
+    assert.deepEqual(result.observations.map((item) => item.settlementTime), [
+      new Date(Number(earlier.fundingTime)).toISOString(),
+      new Date(Number(earlier.fundingTime)).toISOString(),
+    ]);
+    assert.match(result.warnings.join(" "), /multiple history rows for the same settlement/);
+  }
 });
 
 test("public current request is exact-ID, unauthenticated, and non-caching", async () => {
