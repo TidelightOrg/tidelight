@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SyntaxCode } from "./syntax-code";
 
 import { PackageLifecycleDemo } from "./package-lifecycle-demo";
@@ -31,15 +31,26 @@ if (!created.signing_secret) {
   local: `git clone https://github.com/TidelightOrg/tidelight.git\ncd tidelight/sdk/typescript\nnpm install --ignore-scripts --no-audit --no-fund\nnpm test\nnpm run build`,
 };
 type Snippet = keyof typeof snippets;
-const labels: Record<Snippet, string> = { typescript: "Install from npm", research: "Research job", webhook: "Webhook secret", local: "Build from source" };
+const labels: Record<Snippet, string> = { typescript: "TypeScript example", research: "Research job", webhook: "Webhook secret", local: "Build from source" };
+
+function QuickstartCopy({ code }: { code: string }) {
+  const [status, setStatus] = useState<"copied" | "failed" | null>(null);
+  useEffect(() => {
+    if (!status) return;
+    const timer = window.setTimeout(() => setStatus(null), status === "copied" ? 1800 : 2600);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    try { await navigator.clipboard.writeText(code); setStatus("copied"); }
+    catch { setStatus("failed"); }
+  }
+
+  return <button className="tic-package-copy" type="button" onClick={copy} aria-live="polite">{status === "copied" ? "Copied" : status === "failed" ? "Copy unavailable" : "Copy"}</button>;
+}
 
 export function PackageDetail() {
   const [selected, setSelected] = useState<Snippet>("typescript");
-  const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
-  async function copy() {
-    try { await navigator.clipboard.writeText(snippets[selected]); setCopyStatus("copied"); window.setTimeout(() => setCopyStatus(null), 1800); }
-    catch { setCopyStatus("failed"); window.setTimeout(() => setCopyStatus(null), 2600); }
-  }
   return <>
     <header className="tic-package-detail-hero">
       <div className="tic-package-detail-copy"><p className="tic-eyebrow">OFFICIAL PACKAGE / TYPESCRIPT · JAVASCRIPT</p><div className="tic-package-detail-title"><PackageLanguageMark packageId="sdk" /><h1>@tidelight/sdk</h1></div><p>A typed client for Tidelight’s supported Intelligence Cloud API v1 workflows. Built for secure server-side use with pagination, bounded retries, explicit timeouts, research job tracking, and webhook management.</p><PackageSourceBadges packageId="sdk" /><div className="tic-package-detail-actions"><a className="tic-button tic-primary" href="#quickstart">Read quickstart <span aria-hidden="true">↓</span></a><a className="tic-button" href="https://github.com/TidelightOrg/tidelight/tree/main/sdk/typescript" target="_blank" rel="noreferrer">View source <span aria-hidden="true">→</span></a></div></div>
@@ -52,7 +63,7 @@ export function PackageDetail() {
       <PackageSectionNav sections={packageSections.sdk} />
       <article className="tic-package-detail-content">
         <section id="overview"><p className="tic-eyebrow">01 / OVERVIEW</p><h2>Designed around the real API contract.</h2><p>The SDK source lives at <code>sdk/typescript</code> in the Tidelight repository. It currently supports tokenized equity instrument listing and pagination, company research jobs (start, status, cancellation, bounded polling), and project webhook management and delivery history.</p><p>Use it from trusted server environments that can protect an API key. The API applies the same project authorization, scopes, quotas, and request accounting as direct REST calls.</p></section>
-        <section id="quickstart" className="tic-package-code-section"><p className="tic-eyebrow">02 / QUICKSTART</p><h2>Install or build from source.</h2><p>The npm package is ready to install. For a source checkout, clone the Tidelight repository and run the SDK tests.</p><div className="tic-package-snippet"><div className="tic-package-snippet-head"><div role="group" aria-label="Quickstart examples">{(Object.keys(snippets) as Snippet[]).map(key => <button type="button" aria-pressed={selected === key} key={key} onClick={() => { setSelected(key); setCopyStatus(null); }}>{labels[key]}</button>)}</div><button className="tic-package-copy" type="button" onClick={copy} aria-live="polite">{copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Copy unavailable" : "Copy"}</button></div><pre tabIndex={0} aria-label={`${labels[selected]} code example`}><code><SyntaxCode code={snippets[selected]} language={selected} /></code></pre></div>
+        <section id="quickstart" className="tic-package-code-section"><p className="tic-eyebrow">02 / QUICKSTART</p><h2>Install or build from source.</h2><p>The npm package is ready to install. For a source checkout, clone the Tidelight repository and run the SDK tests.</p><div className="tic-package-snippet"><div className="tic-package-snippet-head"><div role="group" aria-label="Quickstart examples">{(Object.keys(snippets) as Snippet[]).map(key => <button type="button" aria-pressed={selected === key} key={key} onClick={() => setSelected(key)}>{labels[key]}</button>)}</div><QuickstartCopy key={snippets[selected]} code={snippets[selected]} /></div><pre tabIndex={0} aria-label={`${labels[selected]} code example`}><code><SyntaxCode code={snippets[selected]} language={selected} /></code></pre></div>
           <div className="tic-package-callout"><span aria-hidden="true">i</span><p><strong>Authentication stays on your server.</strong> Set <code>TIDELIGHT_API_KEY</code> in your server environment. Never expose it in browser bundles, public examples, or client-side React components.</p></div>
         </section>
         <section id="api"><p className="tic-eyebrow">03 / API SURFACE</p><h2>Supported operations</h2><div className="tic-package-api-list"><div><code>listTokenizedEquities(options?)</code><span>Returns a typed page of supported rToken instruments.</span></div><div><code>tokenizedEquities(options?)</code><span>Iterates through pages with a typed async iterator.</span></div><div><code>startCompanyResearch(ticker, idempotencyKey)</code><span>Starts an asynchronous company research snapshot.</span></div><div><code>getResearchJob(id) · cancelResearchJob(id)</code><span>Checks job status or requests cancellation.</span></div><div><code>waitForResearchJob(id, options?)</code><span>Polls with a caller-bounded interval and timeout.</span></div><div><code>createWebhook · listWebhookDeliveries</code><span>Manages supported research event subscriptions.</span></div></div><p>For exact field schemas and endpoint behavior, use the current <a href="https://dev.tidelight.app#reference">API reference</a> and <a href="https://github.com/TidelightOrg/tidelight/blob/main/docs/tic-openapi.yaml" target="_blank" rel="noreferrer">OpenAPI contract</a>.</p></section>
