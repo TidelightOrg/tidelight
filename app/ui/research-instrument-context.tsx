@@ -82,17 +82,17 @@ export function useResearchSessionSnapshot({ symbol, enabled, expectedUnderlying
   const catalogLoad = !current ? "loading" : catalog ? "loaded" : "unavailable";
   const evaluationTime = current && issuerResponseReceivedAt
     ? selectResearchSessionEvaluationTime(current.receivedAt, issuerResponseReceivedAt) : null;
-  const { instrument, context } = useMemo(() => spotVenueSnapshot({
+  const { instrument, underlying, context } = useMemo(() => spotVenueSnapshot({
     symbol, catalog, expectedUnderlyingTicker, issuer, issuerFreshness,
     at: new Date(evaluationTime ?? NaN),
   }), [symbol, catalog, expectedUnderlyingTicker, issuer, issuerFreshness, evaluationTime]);
-  return { symbol, expectedUnderlyingTicker, issuer, issuerLoading, enabled, catalog, catalogLoad, instrument, context, evaluationTime };
+  return { symbol, underlying, issuer, issuerLoading, enabled, catalog, catalogLoad, instrument, context, evaluationTime };
 }
 
 export type ResearchSnapshot = ReturnType<typeof useResearchSessionSnapshot>;
 
 export default function ResearchInstrumentContext({ snapshot }: { snapshot: ResearchSnapshot }) {
-  const { symbol, expectedUnderlyingTicker, issuer, issuerLoading, catalog, catalogLoad, instrument, context, evaluationTime } = snapshot;
+  const { symbol, underlying, issuer, issuerLoading, catalog, catalogLoad, instrument, context, evaluationTime } = snapshot;
   const catalogEvidence = instrument?.evidence.filter((item) => item.kind === "catalog") ?? [];
   const session = context.session;
   const calendarSources = labelVenueSessionSources(context.provenance.calendar?.sourceUrls ?? []);
@@ -106,8 +106,8 @@ export default function ResearchInstrumentContext({ snapshot }: { snapshot: Rese
 
     <div className={styles.facts}>
       <div><span>Discovered Bitget product</span><b>{instrument ? `${instrument.instrumentType} · ${instrument.venueId ?? "venue unknown"} ${instrument.venueProductId ?? ""}` : "Unknown"}</b></div>
-      <div><span>Underlying ticker</span><b>{instrument?.underlying?.symbol ?? expectedUnderlyingTicker ?? "Unknown"}</b></div>
-      <div><span>Underlying identifier</span><b>{instrument?.underlying?.assetId ?? "Unknown · not inferred from token symbol"}</b></div>
+      <div><span>Underlying ticker</span><b>{underlying?.symbol ?? "Unknown"}</b></div>
+      <div><span>Underlying identifier</span><b>{underlying?.assetId ?? "Unknown · not inferred from token symbol"}</b></div>
       <div><span>SEC-reported exchange</span><b>{issuer?.exchange ?? "Unknown"}</b></div>
       <div><span>Resolved cash-equity venue</span><b>{context.venueId ?? "Unknown"}</b></div>
       <div><span>Session at evaluation time</span><b>{session ? session.label : sessionLabel(context.status)}</b></div>
