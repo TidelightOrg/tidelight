@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useLanguage } from "@/app/ui/language-provider";
 import { SyntaxCode } from "./syntax-code";
 
-export function CopyCodeButton({ code, packageName }: { code: string; packageName?: string }) {
+export function CopyCodeButton({ code, packageName, className = "tic-code-copy" }: { code: string; packageName?: string; className?: string }) {
   const { translate } = useLanguage();
   const [status, setStatus] = useState<"copied" | "failed" | null>(null);
   useEffect(() => {
@@ -25,7 +25,7 @@ export function CopyCodeButton({ code, packageName }: { code: string; packageNam
   const message = status === "copied" ? "Copied" : status === "failed" ? "Copy unavailable" : null;
   const action = status === "copied" ? "Code copied" : message ?? (packageName ? "Copy install command" : "Copy code");
   const accessibleLabel = [translate(action), packageName].filter(Boolean).join(" · ");
-  return <button type="button" className="tic-code-copy" onClick={copy} aria-live="polite" aria-label={accessibleLabel}>
+  return <button type="button" className={className} onClick={copy} aria-live="polite" aria-label={accessibleLabel}>
     {translate(message ?? (packageName ? "Copy" : "Copy code"))}
   </button>;
 }

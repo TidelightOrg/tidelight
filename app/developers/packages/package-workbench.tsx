@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useLanguage } from "@/app/ui/language-provider";
 import { PackageLanguageMark } from "./package-language-mark";
+import { CopyCodeButton } from "./copyable-code";
 import { SyntaxCode } from "./syntax-code";
 import { RegistryFacts, useRegistryPackage } from "./registry-facts";
 import { packageCatalog, type DeveloperPackage } from "./catalog.generated";
@@ -130,7 +131,6 @@ export function PackageWorkbench() {
   const { translate } = useLanguage();
   const [selected, setSelected] = useState<PackageId>("sdk");
   const [surface, setSurface] = useState<"install" | "example" | "verify" | "receipt">("install");
-  const [copied, setCopied] = useState(false);
   const current = previews[selected];
   const { entry: registry, checking } = useRegistryPackage(selected);
   const registryName = registry.registry === "npm" ? "npm" : "PyPI";
@@ -142,16 +142,6 @@ export function PackageWorkbench() {
       : [`Node ${compatibility?.declaredNode ? `${compatibility.declaredNode} declared` : "support not declared"}`, `CI tested: ${compatibility?.testedNode?.join(" · ") ?? "not listed"}`];
   const preview = surface === "install" ? registry.install : surface === "verify" ? current.command : surface === "receipt" ? JSON.stringify({ job_id: "job_example", status: "complete", result: { type: "company_snapshot", ticker: "AAPL", evidence: { mode: "headline_discovery", items: [] } }, request_id: "req_example" }, null, 2) : current.source;
   const codeLanguage = surface === "example" && selected !== "cli" ? selected === "python" ? "python" : selected === "mcp" ? "json" : "typescript" : surface === "receipt" ? "json" : "bash";
-
-  async function copySource() {
-    try {
-      await navigator.clipboard.writeText(preview);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
-    }
-  }
 
   return (
     <section className="tic-package-workbench" aria-labelledby="package-workbench-title">
@@ -167,7 +157,7 @@ export function PackageWorkbench() {
       <div className="tic-package-workbench-shell">
         <label className="tic-package-workbench-mobile-picker">
           <span>SELECT PACKAGE</span>
-          <select aria-label="Select package preview" value={selected} onChange={(event) => { setSelected(event.currentTarget.value as PackageId); setCopied(false); setSurface("install"); }}>
+          <select aria-label="Select package preview" value={selected} onChange={(event) => { setSelected(event.currentTarget.value as PackageId); setSurface("install"); }}>
             {order.map((id) => <option key={id} value={id}>{previews[id].name}</option>)}
           </select>
         </label>
@@ -179,7 +169,7 @@ export function PackageWorkbench() {
                 key={id}
                 type="button"
                 aria-pressed={selected === id}
-                onClick={() => { setSelected(id); setCopied(false); setSurface("install"); }}
+                onClick={() => { setSelected(id); setSurface("install"); }}
               >
                 <PackageLanguageMark packageId={id} />
                 <span>{item.name}</span>
@@ -205,13 +195,13 @@ export function PackageWorkbench() {
               <Link href={current.href.startsWith("http") ? current.href : `https://package.tidelight.app${current.href}`}>View package details <span aria-hidden="true">→</span></Link>
               <a href={registry.url} target="_blank" rel="noreferrer">Open registry <span aria-hidden="true">↗</span></a>
             </div>
-            <p className="tic-package-workbench-note" role="status" aria-live="polite">{translate(copied ? `${surface === "install" ? "Install command" : surface === "verify" ? "Source check" : "Example"} copied.` : checking ? `Checking ${registryName} for updates; the command stays pinned to v${registry.version ?? "the latest verified release"}.` : registry.status !== "published" ? `Live registry check unavailable. Install is pinned to the last verified version ${registry.version ?? "not yet verified"}.` : registry.integrity ? "Archive integrity is published by the registry and linked in package details." : "Examples show the source interface; they do not include sample market results.")}</p>
+            <p className="tic-package-workbench-note" role="status" aria-live="polite">{translate(checking ? `Checking ${registryName} for updates; the command stays pinned to v${registry.version ?? "the latest verified release"}.` : registry.status !== "published" ? `Live registry check unavailable. Install is pinned to the last verified version ${registry.version ?? "not yet verified"}.` : registry.integrity ? "Archive integrity is published by the registry and linked in package details." : "Examples show the source interface; they do not include sample market results.")}</p>
           </div>
 
           <div className="tic-package-workbench-preview" aria-label={`${current.name} package workbench`} key={`${selected}-${surface}`}>
             <div className="tic-package-preview-topline"><div role="group" aria-label={`${current.name} workbench view`}>
-              {(["install", "example", "verify", "receipt"] as const).map(view => <button key={view} type="button" aria-pressed={surface === view} onClick={() => { setSurface(view); setCopied(false); }}>{view === "install" ? "Install" : view === "example" ? "Example" : view === "verify" ? "Test source" : "Receipt"}</button>)}
-            </div><button className="tic-package-copy" type="button" onClick={copySource}>{copied ? "Copied" : "Copy"}</button></div>
+              {(["install", "example", "verify", "receipt"] as const).map(view => <button key={view} type="button" aria-pressed={surface === view} onClick={() => { setSurface(view); }}>{view === "install" ? "Install" : view === "example" ? "Example" : view === "verify" ? "Test source" : "Receipt"}</button>)}
+            </div>{preview ? <CopyCodeButton key={preview} code={preview} className="tic-package-copy" /> : null}</div>
             {surface === "receipt" ? <>
               <section className="tic-package-response-receipt" aria-label="Illustrative research job response">
                 <div className="tic-package-response-receipt-head"><div><span>RESEARCH JOB</span><b>Response receipt</b></div><em>EXAMPLE · NOT LIVE</em></div>
