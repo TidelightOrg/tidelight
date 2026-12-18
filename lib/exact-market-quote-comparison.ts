@@ -158,7 +158,7 @@ export function describeExactQuoteQuality(input: {
     && providerTimestamp <= input.evaluatedAtMs + FUTURE_SKEW_ALLOWANCE_MS;
   const observedAt = input.quote.observedAtMs;
   const hasObservedAt = validClock && isTimestamp(observedAt)
-    && observedAt <= input.evaluatedAtMs + FUTURE_SKEW_ALLOWANCE_MS;
+    && observedAt <= input.evaluatedAtMs;
   const session = isQuoteSession(input.quote.session) ? input.quote.session : "unknown";
 
   return {
