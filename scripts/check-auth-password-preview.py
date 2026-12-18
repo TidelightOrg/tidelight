@@ -14,16 +14,30 @@ HTML = """<form><button type=button id=passwordMethod>Password</button><div id=p
 <script>
 const input = document.querySelector('input'), toggle=document.querySelector('[aria-controls]');
 toggle.onclick=()=>{ input.type=input.type==='password'?'text':'password'; toggle.textContent=input.type==='password'?'Show':'Hide'; CORRUPT };
+document.cookie='tidelight-theme=dark; Path=/; SameSite=Lax; Max-Age=31536000';
+document.cookie='tidelight-timezone=UTC; Path=/; SameSite=Lax; Max-Age=31536000';
+STARTUP
 document.documentElement.dataset.experience='mini';
 document.querySelector('#passwordMethod').onclick=()=>{document.querySelector('#passwordPanel').hidden=false;};
 document.querySelector('#signup').onclick=()=>{document.querySelector('#passwordPanel').hidden=false;input.type='password';input.autocomplete='new-password';toggle.textContent='Show';};
 </script>"""
+COUNTERS = ('submit','bootTheme','bootTimezone','cookieUnknown','cookieLate','clientStorage','actualPersistence','deniedMethod','responsePolicy','navigation')
 INIT = """() => {
-  window.qa = { submits: 0, storage: 0 };
-  window.addEventListener('submit', e => { window.qa.submits++; e.preventDefault(); e.stopImmediatePropagation(); }, true);
-  for (const name of ['setItem','removeItem','clear']) Storage.prototype[name]=function(){window.qa.storage++;};
+  const counters={submit:0,bootTheme:0,bootTimezone:0,cookieUnknown:0,cookieLate:0,clientStorage:0};
+  let sealed=false;
+  Object.defineProperty(window,'qa',{value:Object.freeze({snapshot:()=>({...counters}),seal:()=>{sealed=true;}})});
+  window.addEventListener('submit',e=>{counters.submit++;e.preventDefault();e.stopImmediatePropagation();},true);
+  for(const name of ['setItem','removeItem','clear']) Storage.prototype[name]=function(){counters.clientStorage++;};
   const getter=Object.getOwnPropertyDescriptor(Document.prototype,'cookie').get;
-  Object.defineProperty(document,'cookie',{get:()=>getter.call(document),set:()=>{window.qa.storage++;}});
+  Object.defineProperty(document,'cookie',{get:()=>getter.call(document),set:(value)=>{
+    const theme=/^tidelight-theme=(dark|white); Path=\\/; SameSite=Lax; Max-Age=31536000$/.test(value);
+    const tz=value==='tidelight-timezone=UTC; Path=/; SameSite=Lax; Max-Age=31536000';
+    if(!theme&&!tz)counters.cookieUnknown++;
+    else if(sealed || document.documentElement?.dataset.experience==='mini')counters.cookieLate++;
+    else if(theme)counters.bootTheme++;
+    else counters.bootTimezone++;
+    // Never forward any value to the browser cookie setter.
+  }});
 }"""
 def approved(method, url):
     p=urlsplit(url)
@@ -42,18 +56,22 @@ def status_check():
     assert obj['sha'] == HEAD and any(x.get('context') == 'Vercel – tidelight' and x.get('state') == 'success'
       and x.get('target_url') == INSPECTOR for x in obj.get('statuses',[]))
 
-class ProofFailure(RuntimeError): pass
+class ProofFailure(RuntimeError):
+    def __init__(self, stage, counters=None):
+        super().__init__(stage)
+        self.counters={k:(counters or {}).get(k,0) for k in COUNTERS}
 
-def exercise(browser,width,live=False,damage='',invoke_init=True):
+def exercise(browser,width,live=False,damage='',invoke_init=True,startup=''):
     stage='context'
+    counts={}
     try:
-        with browser.new_context(viewport={'width':width,'height':900},service_workers='block',accept_downloads=False) as c:
+        with browser.new_context(viewport={'width':width,'height':900},service_workers='block',accept_downloads=False,timezone_id='UTC') as c:
             deny, response_guard = [], []
             fixture_url='https://example.test/login'
             def route(r):
                 req=r.request
                 if not live and req.method=='GET' and req.url==fixture_url:
-                    return r.fulfill(status=200,content_type='text/html',body=HTML.replace('CORRUPT',damage))
+                    return r.fulfill(status=200,content_type='text/html',body=HTML.replace('CORRUPT',damage).replace('STARTUP',startup))
                 if not live or not approved(req.method,req.url):
                     if req.method not in ('GET','HEAD'): deny.append(True)
                     return r.abort()
@@ -77,9 +95,10 @@ def exercise(browser,width,live=False,damage='',invoke_init=True):
             response=p.goto(target,wait_until='domcontentloaded',timeout=15000)
             assert response and response.status==200 and p.url==target and not response_guard
             stage='init-guard'
-            assert p.evaluate("window.qa?.submits === 0 && window.qa?.storage === 0")
+            assert p.evaluate("typeof window.qa?.snapshot === 'function' && typeof window.qa?.seal === 'function'")
             stage='hydration-mini'
             expect(p.locator('html')).to_have_attribute('data-experience','mini',timeout=12000)
+            p.evaluate('window.qa.seal()')
             for mode in ('signin','signup'):
                 stage=mode+'-method'
                 field=p.locator('#password')
@@ -111,13 +130,18 @@ def exercise(browser,width,live=False,damage='',invoke_init=True):
                     assert field.input_value()==FIXTURE
                     assert p.evaluate("(el)=>el===document.querySelector('#password')",identity)
                 field.fill('')
-            stage='final-guard'
-            assert p.evaluate('window.qa.submits')==0 and not deny and not response_guard
-            assert p.evaluate('window.qa.storage')==0
-            assert p.evaluate('localStorage.length===0 && sessionStorage.length===0')
-            assert p.url==target and not c.cookies()
+            counts=p.evaluate('window.qa.snapshot()')
+            counts.update({
+                'actualPersistence':len(c.cookies())+p.evaluate('localStorage.length + sessionStorage.length'),
+                'deniedMethod':len(deny),'responsePolicy':len(response_guard),'navigation':int(p.url!=target),
+            })
+            stage='bootstrap-counts'
+            assert counts['bootTheme']==1 and counts['bootTimezone']==1
+            for key in ('submit','cookieUnknown','cookieLate','clientStorage','actualPersistence','deniedMethod','responsePolicy','navigation'):
+                stage='final-'+key
+                assert counts[key]==0
     except Exception:
-        raise ProofFailure(stage) from None
+        raise ProofFailure(stage,counts) from None
 def main():
     live='--live-exact' in sys.argv
     if live:
@@ -129,9 +153,19 @@ def main():
     with sync_playwright() as pw, pw.chromium.launch(executable_path=chrome,args=['--disable-dev-shm-usage']) as b:
         for width in (390,1366):
             try: exercise(b,width,live)
-            except ProofFailure as e: raise RuntimeError(('live' if live else 'synthetic')+'-'+str(width)+'-'+str(e)) from None
+            except ProofFailure as e:
+                print(json.dumps({"mode":"live" if live else "synthetic","width":width,"stage":str(e),"counters":e.counters},sort_keys=True),flush=True)
+                raise RuntimeError('exact-acceptance-failed') from None
         if not live:
-            for opts,stage in [({"damage":"input.value='';"},'signin-space'),({"invoke_init":False},'init-guard')]:
+            for opts,stage in [
+                ({"damage":"input.value='';"},'signin-space'),
+                ({"invoke_init":False},'init-guard'),
+                ({"startup":"document.cookie='auth-token=synthetic';"},'final-cookieUnknown'),
+                ({"startup":"document.cookie='tidelight-theme=dark; Path=/; SameSite=None; Max-Age=31536000';"},'final-cookieUnknown'),
+                ({"damage":"document.cookie='tidelight-theme=white; Path=/; SameSite=Lax; Max-Age=31536000';"},'final-cookieLate'),
+                ({"damage":"localStorage.setItem('synthetic-test','value');"},'final-clientStorage'),
+                ({"damage":"input.form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));"},'final-submit'),
+            ]:
                 try: exercise(b,390,**opts)
                 except ProofFailure as e:
                     if str(e)!=stage: raise RuntimeError('synthetic-negative-unexpected-'+str(e)) from None
