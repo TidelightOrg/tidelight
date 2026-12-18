@@ -301,13 +301,14 @@ async function getFunding(input: {
   let response: Response;
   try {
     response = await (input.fetcher ?? fetch)(sourceUrl, {
-      headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(timeoutMs),
+      headers: { Accept: "application/json" }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     return failure("unavailable", "OKX public funding request failed before a response was received.");
   }
   if (response.status === 429) return failure("rate_limited", "OKX public funding endpoint rate limited the request.");
-  if (!response.ok) return failure("unavailable", `OKX public funding endpoint returned HTTP ${response.status}.`);
+  if (response.redirected) return failure("unavailable", "OKX public funding endpoint redirected; no funding evidence was accepted.");
+  if (response.status !== 200) return failure("unavailable", `OKX public funding endpoint returned HTTP ${response.status}.`);
   let payload: unknown;
   try { payload = await response.json(); }
   catch { return failure("unavailable", "OKX public funding endpoint returned invalid JSON."); }
