@@ -173,7 +173,7 @@ export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCale
     timeZone: "America/New_York",
     effectiveFrom: "2026-12-06",
     effectiveThrough: "2027-12-31",
-    evidenceObservedOn: "2026-12-14",
+    evidenceObservedOn: "2026-12-18",
     sourceUrls: [NASDAQ_SOURCE, NASDAQ_HOLIDAY_ALERT_SOURCE, NASDAQ_2027_CALENDAR_SOURCE, NASDAQ_LAUNCH_SOURCE, NASDAQ_CHRISTMAS_2026_SOURCE, NASDAQ_EQUITY_HOURS_SOURCE],
     // Alert 2026-79: extended close Thursday at 17:00 ET; equities resume Sunday at 21:00 ET.
     verifiedClosures: [{ startsAt: "2026-12-24T22:00:00.000Z", endsAt: "2026-12-28T02:00:00.000Z" }],

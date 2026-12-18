@@ -48,6 +48,7 @@ test("2027 holiday dates and early closes are sourced separately for Arca and Na
   assert.deepEqual(Object.keys(xnas.earlyCloses), ["2026-12-24", "2027-11-26"]);
   assert.equal(arcx.effectiveThrough, "2027-12-31");
   assert.equal(xnas.effectiveThrough, "2027-12-31");
+  assert.equal(xnas.evidenceObservedOn, "2026-12-18");
   assert.deepEqual(xnas.sourceUrls, [
     "https://www.nasdaq.com/market-activity/stock-market-holiday-schedule",
     "https://www.nasdaq.com/holiday-trading-hours",
