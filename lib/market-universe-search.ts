@@ -7,7 +7,8 @@ export function searchMarketUniverse<T extends Pick<MarketAsset, "kind" | "symbo
   query: string,
   filter: MarketUniverseFilter,
 ): T[] {
-  const term = query.trim().toLowerCase();
+  const normalize = (value: string) => value.trim().replace(/\s+/gu, " ").toLowerCase();
+  const term = normalize(query);
   const exactSymbol: T[] = [];
   const exactIdentity: T[] = [];
   const partial: T[] = [];
@@ -22,7 +23,7 @@ export function searchMarketUniverse<T extends Pick<MarketAsset, "kind" | "symbo
     const underlying = asset.underlyingTicker?.toLowerCase() ?? "";
     if (symbol === term) exactSymbol.push(asset);
     else if (base === term || underlying === term) exactIdentity.push(asset);
-    else if (`${symbol} ${base} ${asset.name.toLowerCase()} ${underlying}`.includes(term)) partial.push(asset);
+    else if (`${symbol} ${base} ${normalize(asset.name)} ${underlying}`.includes(term)) partial.push(asset);
   }
   return [...exactSymbol, ...exactIdentity, ...partial];
 }
