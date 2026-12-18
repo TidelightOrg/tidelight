@@ -14,7 +14,7 @@ const reference = { symbol, code: "NVDA", name: "NVIDIA", tradingPeriod: ["regul
 async function snapshot(date = "2026-12-17T17:00:00Z", offsets = {}) {
   const start = Date.parse(date);
   const { provider = 0, receipt = 0, evaluation = 0, futuresProvider = provider,
-    referenceProvider = provider, checkCatalogStatus = true } = offsets;
+    referenceProvider = provider, checkCatalogStatus = true, etf = false } = offsets;
   const at = new Date(start + evaluation);
   let calls = 0;
   resetBitgetInstrumentCatalogCache();
@@ -22,7 +22,7 @@ async function snapshot(date = "2026-12-17T17:00:00Z", offsets = {}) {
   const catalog = await getBitgetInstrumentCatalog({ forceRefresh: true, now: clock, fetcher: async input => {
     const url = new URL(input);
     const category = url.searchParams.get("category");
-    const data = category === "SPOT" ? [spot] : category === "USDT-FUTURES" ? [
+    const data = category === "SPOT" ? [etf ? { ...spot, instrumentType: "etf", symbolType: "etf" } : spot] : category === "USDT-FUTURES" ? [
       { ...spot, category, symbol: "NVDAUSDT", baseCoin: "NVDA", type: "perpetual", isRwa: "yes", isReality: "no" },
     ] : [reference];
     const providerOffset = category === "SPOT" ? provider : category === "USDT-FUTURES" ? futuresProvider : referenceProvider;
@@ -261,4 +261,17 @@ test("Spot publishes an underlying identity only when current listing and page t
   assert.equal(spotVenueSnapshot({ ...captured, catalog: inconsistent }).underlying, null);
   const stale = { ...captured.catalog, status: "stale" };
   assert.equal(spotVenueSnapshot({ ...captured, catalog: stale }).underlying, null);
+});
+
+test("Spot keeps an exact ETF underlying distinct from a verified equity calendar", async () => {
+  const captured = await snapshot(undefined, { etf: true });
+  const result = spotVenueSnapshot(captured);
+  assert.deepEqual(result.underlying, { assetId: "isin:US67066G1040", symbol: "NVDA", assetClass: "etf" });
+  assert.equal(result.context.status, "unknown");
+  assert.equal(result.context.venueId, null);
+  const row = captured.catalog.instruments.find(item => item.instrument.nativeInstrumentId === symbol);
+  row.sourceRecord.symbolType = "stock";
+  assert.equal(spotVenueSnapshot(captured).underlying, null);
+  row.sourceRecord.symbolType = "etf";
+  assert.equal(spotVenueSnapshot({ ...captured, catalog: { ...captured.catalog, status: "stale" } }).underlying, null);
 });
