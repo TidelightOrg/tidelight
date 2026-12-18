@@ -55,18 +55,27 @@ function toDate(month: string, dayText: string, year: string) {
 
 function parsePeriod(text: string, allowStatements: boolean): ReportingPeriod | null {
   const first = text.slice(0, 8_000);
-  const explicit = new RegExp("\\b(?:third quarter|first quarter|second quarter|fourth quarter|quarter|three months) ended\\s+" + longDate, "i").exec(first);
-  const statement = !explicit && allowStatements ? new RegExp("\\bthree months ended\\s+" + longDate, "i").exec(text.slice(0, 34_000)) : null;
-  const linked = allowStatements ? new RegExp("\\b(?:first|second|third|fourth) quarter of fiscal(?: year)? 20\\d{2}, which ended\\s+" + longDate, "i").exec(first) : null;
-  const dates = linked || explicit || statement;
-  if (!dates) return null;
-  const periodEnd = toDate(dates[1], dates[2], dates[3]);
-  if (!periodEnd) return null;
   const period = fiscalPattern.exec(first);
   const reverse = reverseFiscalPattern.exec(first);
-  const fiscal = period ? { quarter: ordinals.indexOf(period[1].toLowerCase()) + 1, year: Number(period[2]) }
+  const fiscal = period && (!reverse || period.index <= reverse.index) ? { quarter: ordinals.indexOf(period[1].toLowerCase()) + 1, year: Number(period[2]) }
     : reverse ? { quarter: ordinals.indexOf(reverse[2].toLowerCase()) + 1, year: Number(reverse[1]) } : null;
-  return { periodEnd, fiscal };
+  const ordinal = fiscal ? ordinals[fiscal.quarter - 1] : null;
+  const explicit = [...first.matchAll(new RegExp("\\b(?:(first|second|third|fourth) (?:fiscal )?)?(?:quarter|three months) ended\\s+" + longDate, "gi"))];
+  const linked = fiscal && allowStatements ? [...first.matchAll(new RegExp("\\b" + ordinal + " quarter of fiscal(?: year)? " + fiscal.year +
+    ", which ended\\s+" + longDate, "gi"))] : [];
+  const general = explicit.find(date => !ordinal || !date[1]);
+  const namedCurrent = explicit.filter(date => ordinal && date[1]?.toLowerCase() === ordinal);
+  const currentDates = new Set([
+    ...namedCurrent.map(date => toDate(date[2], date[3], date[4])),
+    ...linked.map(date => toDate(date[1], date[2], date[3])),
+    ...(linked.length && !namedCurrent.length && general ? [toDate(general[2], general[3], general[4])] : []),
+  ]);
+  if (currentDates.size > 1) return null;
+  const statement = !currentDates.size && !general && allowStatements
+    ? new RegExp("\\bthree months ended\\s+" + longDate, "i").exec(text.slice(0, 34_000)) : null;
+  const periodEnd = currentDates.size ? [...currentDates][0]
+    : general ? toDate(general[2], general[3], general[4]) : statement ? toDate(statement[1], statement[2], statement[3]) : null;
+  return periodEnd ? { periodEnd, fiscal } : null;
 }
 
 function parseUsd(value: string, unit: string) {
@@ -424,7 +433,11 @@ export function parseEarningsRelease(input: { html: string; url: string; accepte
     (proseOutlook.amountBand !== undefined && tableOutlook.amountBand !== proseOutlook.amountBand) ||
     (proseOutlook.band !== undefined && (tableOutlook.band ?? ((tableOutlook.amountBand ?? NaN) * 100 / tableOutlook.estimate)) !== proseOutlook.band)
   );
-  const outlook = tableOutlook === null || conflict ? undefined : tableOutlook ?? proseOutlook;
+  const outlook = tableOutlook === null || conflict ? undefined
+    : tableOutlook && proseOutlook && (proseOutlook.extraWeek || proseOutlook.excludesChinaCompute)
+      ? { ...tableOutlook, extraWeek: proseOutlook.extraWeek, excludesChinaCompute: proseOutlook.excludesChinaCompute,
+        evidenceExcerpt: tableOutlook.evidenceExcerpt + " […] " + proseOutlook.evidenceExcerpt }
+      : tableOutlook ?? proseOutlook;
   const concentration = input.supplement ? readConcentration(publicFilingText(input.supplement.html), period, input.supplement.url) : undefined;
   const financing = sameQuarter && input.comment && /\bcommitments (?:take effect only if|are contingent upon)[^.]{0,200}\b(?:secure|obtain) financing\b[^.]{0,180}\b(?:deployed|deployment)\b/i.test(commentText.slice(0, 40_000))
     ? { url: input.comment.url } : undefined;

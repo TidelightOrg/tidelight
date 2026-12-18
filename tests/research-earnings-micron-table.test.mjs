@@ -1,4 +1,4 @@
-import {parseEarningsRelease,renderEarningsRelease} from "../lib/research-earnings-release.ts";
+import {parseEarningsRelease,renderEarningsRelease,renderForwardRevenueOutlook} from "../lib/research-earnings-release.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 const accepted="2026-12-17T21:02:00Z", at=Date.parse(accepted);
@@ -83,4 +83,56 @@ test("a retraction in the same outlook section withholds table guidance without 
   const unrelated = "<h2>Highlights</h2><p>A previously announced project was withdrawn.</p>";
   assert.equal(read(headline + guidance + unrelated).outlook?.amountBand, 1_500_000_000);
   assert.equal(read(headline + guidance + "<!-- That guidance was withdrawn. -->").outlook?.amountBand, 1_500_000_000);
+});
+
+test("verified matching prose keeps the calendar and market assumptions beside the table's exact range", () => {
+  const prose = "<h2>Outlook</h2><p>Our second-quarter outlook includes an additional week. " +
+    "For the second quarter of fiscal 2027: Revenue is expected to be $68 billion. " +
+    "We are not assuming any Data Center compute revenue from China.</p>";
+  assert.match(renderForwardRevenueOutlook(read(headline + prose)).text, /extra week/);
+  for (const html of [prose + guidance, guidance + prose]) {
+    const release = read(headline + html);
+    const answer = renderForwardRevenueOutlook(release);
+    assert.equal(release.outlook.amountBand, 1_500_000_000);
+    assert.match(answer.text, /\$68B \(±\$1\.5B\), including an extra week/);
+    assert.match(answer.text, /no Data Center compute sales from China/);
+    assert.match(release.outlook.evidenceExcerpt, /includes an additional week/);
+    assert.match(release.outlook.evidenceExcerpt, /not assuming any Data Center compute revenue from China/);
+    assert.deepEqual(answer.sourceUrls, [url]);
+  }
+  assert.equal(read(headline + prose.replace("$68 billion", "$70 billion") + guidance).outlook, undefined);
+});
+
+test("linked historical reporting dates cannot override the dated current fiscal quarter", () => {
+  const quarterTitle = "<h1>Micron Reports Second Quarter of Fiscal 2027</h1>";
+  const explicitCurrent = "<p>Micron today reported revenue for the second quarter ended March 4, 2027, of $68 billion.</p>";
+  const historical = "<p>The first quarter of fiscal 2027, which ended December 3, 2026, was previously reported.</p>";
+  const linkedCurrent = "<p>Micron announced results for its second quarter of fiscal 2027, which ended March 4, 2027.</p>";
+  const olderExplicit = "<p>Results for the first quarter ended December 3, 2026, were already released.</p>";
+  const periods = ["FQ2-27", "FQ1-27", "FQ2-26", "FQ2-27", "FQ1-27", "FQ2-26"];
+  const values = ["68,000", "63,613", "17,000", "68,000", "63,613", "17,000"];
+  const table = "<table>" + row(["Quarterly Financial Results"]) +
+    row(["(in millions, except per share amounts)", "GAAP (1)", "Non-GAAP (2)"]) + row(periods) +
+    row(["Revenue", ...values.flatMap(value => ["$", value])]) + "</table>";
+  const accepted = "2027-03-18T21:02:00Z";
+  const replay = (html, asOf = Date.parse(accepted)) => parseEarningsRelease({ html: quarterTitle + html, url, accepted, asOf });
+  for (const html of [explicitCurrent + historical, historical + explicitCurrent, explicitCurrent + historical + table,
+    historical + explicitCurrent + table, olderExplicit + historical + linkedCurrent + table]) {
+    const value = replay(html);
+    assert.equal(value?.periodEnd, "2027-03-04");
+    assert.deepEqual(value?.fiscal, { quarter: 2, year: 2027 });
+    assert.equal(value?.revenue.value, 68_000_000_000);
+    assert.equal(replay(html, Date.parse(accepted) - 1), null);
+  }
+  const fiscalFirst = parseEarningsRelease({
+    html: "<h1>Fiscal 2027 Second Quarter Results</h1>" + historical + explicitCurrent + table,
+    url, accepted, asOf: Date.parse(accepted),
+  });
+  assert.equal(fiscalFirst?.periodEnd, "2027-03-04");
+  assert.deepEqual(fiscalFirst?.fiscal, { quarter: 2, year: 2027 });
+  assert.equal(replay(historical + olderExplicit + table), null);
+  assert.equal(replay(explicitCurrent + linkedCurrent.replace("March 4", "March 5") + table), null);
+  const generalCurrent = explicitCurrent.replace("second quarter ended", "quarter ended");
+  assert.equal(replay(generalCurrent + linkedCurrent.replace("March 4", "March 5") + table), null);
+  assert.equal(replay(generalCurrent + linkedCurrent + table).periodEnd, "2027-03-04");
 });
