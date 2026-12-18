@@ -401,3 +401,15 @@ test("requires matching quote basis, currency, unit, and known session", () => {
     evaluatedAtMs: now,
   }), { status: "unavailable", reason: "market_session_unknown" });
 });
+
+test("never counts a locally received quote from after evaluation as fresh", () => {
+  const pair = validPair();
+  for (const offset of [1, 5000]) {
+    const quote = { ...pair.right, observedAtMs: now + offset };
+    assert.equal(describeExactQuoteQuality({ quote, evaluatedAtMs: now }).retrievalFreshness, "unknown");
+    assert.deepEqual(compareExactMarketQuotes({ left: pair.left, right: quote, evaluatedAtMs: now }),
+      { status: "unavailable", reason: "stale_quote" });
+  }
+  const providerSkew = { ...pair.right, providerTimestampMs: now + 5000 };
+  assert.equal(compareExactMarketQuotes({ left: pair.left, right: providerSkew, evaluatedAtMs: now }).status, "available");
+});
