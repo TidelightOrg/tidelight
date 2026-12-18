@@ -245,3 +245,20 @@ test("missing, stale, conflicting or mismatched inputs do not borrow a plausible
     }
   }
 });
+
+test("Spot publishes an underlying identity only when current listing and page ticker agree", async () => {
+  const captured = await snapshot();
+  assert.equal(spotVenueSnapshot(captured).underlying?.assetId, "isin:US67066G1040");
+  for (const expectedUnderlyingTicker of [null, "AAPL"]) {
+    const result = spotVenueSnapshot({ ...captured, expectedUnderlyingTicker });
+    assert.ok(result.instrument, "catalog product metadata remains separate");
+    assert.equal(result.underlying, null);
+    assert.equal(result.context.status, "unknown");
+  }
+  const inconsistent = structuredClone(captured.catalog);
+  const row = inconsistent.instruments.find(item => item.instrument.nativeInstrumentId === symbol);
+  row.sourceRecord.underlyingCode = "AAPL";
+  assert.equal(spotVenueSnapshot({ ...captured, catalog: inconsistent }).underlying, null);
+  const stale = { ...captured.catalog, status: "stale" };
+  assert.equal(spotVenueSnapshot({ ...captured, catalog: stale }).underlying, null);
+});
