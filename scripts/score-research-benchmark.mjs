@@ -156,6 +156,7 @@ export function scoreBenchmark(benchmark) {
       if (source.accessible && (typeof source.capturedText !== "string" || !source.capturedText.trim())) errors.push(`${sourceLabel}.capturedText is required when the source is accessible.`);
       if (source.publicationAt !== null && (typeof source.publicationAt !== "string" || Number.isNaN(Date.parse(source.publicationAt)))) errors.push(`${sourceLabel}.publicationAt must be a timestamp or null.`);
       if (typeof source.capturedAt !== "string" || Number.isNaN(Date.parse(source.capturedAt))) errors.push(`${sourceLabel}.capturedAt must be an ISO timestamp.`);
+      if (source.publicationAt !== null && Date.parse(source.publicationAt) > Date.parse(source.capturedAt)) errors.push(`${sourceLabel}.publicationAt cannot be after capturedAt.`);
       normalizedSources.push({ ...source, url: canonicalUrl, domain: url.hostname.toLowerCase() });
       if (sourceClassTotals[source.sourceClass]) sourceClassTotals[source.sourceClass].sources += 1;
     }

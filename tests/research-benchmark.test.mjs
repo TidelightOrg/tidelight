@@ -267,3 +267,16 @@ test("validates capture objects, provenance, narrative observations, zero durati
   assert.equal(observed.capturedRuns, 1);
   assert.deepEqual(observed.uiElapsedSeconds, { count: 1, median: 0, minimum: 0, maximum: 0, interpretation: "Observed UI elapsed time; not protocol task time or provider latency." });
 });
+
+test("rejects sources published after the recorded capture", () => {
+  const benchmark = completeBenchmark();
+  const source = benchmark.events[0].sources[0];
+  source.publicationAt = source.capturedAt;
+  assert.equal(scoreBenchmark(benchmark).complete, true);
+
+  source.publicationAt = "2026-10-05T09:00:00.001Z";
+  const result = scoreBenchmark(benchmark);
+  assert.equal(result.complete, false);
+  assert.equal(result.metrics, null);
+  assert.ok(result.errors.includes("events[0].sources[0].publicationAt cannot be after capturedAt."));
+});
