@@ -1,5 +1,6 @@
 import {parseEarningsRelease,renderEarningsRelease} from "../lib/research-earnings-release.ts";
 import assert from "node:assert/strict";
+import test from "node:test";
 const accepted="2026-12-17T21:02:00Z", at=Date.parse(accepted);
 const url="https://www.sec.gov/Archives/edgar/data/723125/000072312526000042/a2027q1ex991-pressrelease.htm";
 const headline="<h1>Micron Reports First Quarter of Fiscal 2027</h1><p>Micron today reported revenue for the first quarter ended November 26, 2026, of $63.613 billion, up 17.3% from the previous quarter.</p>";
@@ -34,7 +35,7 @@ assert.equal(fully.revenue.qoq.value,17.3);
 assert.equal(fully.outlook.amountBand,1_500_000_000);
 assert.equal(read(actualHead+segment+results+rawGuidance,at-1),null);
 for(const invalid of [
- results.replace("$","€"),
+ results.replaceAll("<td>$</td>","<td>€</td>"),
  results.replace("63,613","0"),
  results.replace("FQ4-26","FQ3-26"),
  results.replace("in millions","in thousands"),
@@ -54,3 +55,32 @@ assert.equal(read(headline+plausible).outlook.estimate,72_000_000_000);
 assert.equal(read(headline+plausible+guidance).outlook,undefined);
 assert.equal(read(headline+plausible+guidance.replace("FQ2-27","FQ2-29")).outlook,undefined);
 console.log("8 conflict/cutoff checks passed");
+test("consistent midpoint-only prose preserves the independently verified table tolerance", () => {
+  const prose = plausible.replace("$72 billion", "$68 billion");
+  for (const html of [prose + guidance, guidance + prose]) {
+    const answer = read(headline + html).outlook;
+    assert.equal(answer?.estimate, 68_000_000_000);
+    assert.equal(answer?.amountBand, 1_500_000_000);
+  }
+  const equivalentTable = guidance.replaceAll("$68.0 billion", "$80.0 billion").replaceAll("$1.5 billion", "$4 billion");
+  const percentageProse = plausible.replace("$72 billion", "$80 billion, plus or minus 5%");
+  assert.equal(read(headline + percentageProse + equivalentTable).outlook?.amountBand, 4_000_000_000);
+  assert.equal(read(headline + percentageProse.replace("5%", "6%") + equivalentTable).outlook, undefined);
+  assert.equal(read(headline + prose.replace("$68 billion", "between $66 billion and $70 billion") + guidance).outlook, undefined);
+});
+
+test("a retraction in the same outlook section withholds table guidance without erasing reported revenue", () => {
+  for (const [html, notice] of [
+    [guidance, "<p>That guidance was withdrawn.</p>"],
+    [guidance, "<p>The company has rescinded its outlook.</p>"],
+    [guidance.replace("</table>", "<tr><td colspan='3'>Guidance has been suspended.</td></tr></table>"), ""],
+  ]) {
+    const answer = read(headline + html + notice);
+    assert.equal(answer?.revenue.value, 63_613_000_000);
+    assert.equal(answer?.outlook, undefined);
+    assert.doesNotMatch(renderEarningsRelease(answer, false, true, new Set([url])).text, /\$68B/);
+  }
+  const unrelated = "<h2>Highlights</h2><p>A previously announced project was withdrawn.</p>";
+  assert.equal(read(headline + guidance + unrelated).outlook?.amountBand, 1_500_000_000);
+  assert.equal(read(headline + guidance + "<!-- That guidance was withdrawn. -->").outlook?.amountBand, 1_500_000_000);
+});

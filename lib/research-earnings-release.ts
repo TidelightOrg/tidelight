@@ -266,13 +266,16 @@ function readSegment(text: string, url: string): EarningsRelease["segment"] {
   return Number.isFinite(value) && !amountIsAdjusted(section[4]) ? { name: section[1], results: { value, ...proseComparisons(section[4]) }, url } : candidate;
 }
 
+const outlookSectionBreak = /\b(?:Highlights|About [A-Z]|Forward-Looking Statements)\b/;
+const outlookRetraction = /\b(?:withdrawn|rescinded|suspended)\b/i;
+
 function readOutlook(text: string, fiscal: FiscalQuarter | null): ForwardRevenueOutlook | undefined {
   const quarter = "(?:next|following|upcoming|first|second|third|fourth)[- ](?:fiscal )?quarter|Q[1-4]";
   const heading = new RegExp("\\b(?:Business Outlook|Outlook)\\b(?=.{0,310}\\b(?:" + quarter + ")\\b)").exec(text.slice(0, 18_000));
   if (!heading) return undefined;
   const outlook = text.slice(heading.index + heading[0].length, heading.index + 660)
-    .split(/\b(?:Highlights|About [A-Z]|Forward-Looking Statements)\b/)[0].trim();
-  if (/\b(?:full[- ]year|year[- ]end|annual|for (?:the |this |next )?year|(?:this|current|previous|prior|past|last)[- ](?:fiscal )?quarter|consensus|analyst forecast|market expectations|withdrawn|rescinded|suspended)\b/i.test(outlook)) return undefined;
+    .split(outlookSectionBreak)[0].trim();
+  if (outlookRetraction.test(outlook) || /\b(?:full[- ]year|year[- ]end|annual|for (?:the |this |next )?year|(?:this|current|previous|prior|past|last)[- ](?:fiscal )?quarter|consensus|analyst forecast|market expectations)\b/i.test(outlook)) return undefined;
   const next = fiscal ? { quarter: fiscal.quarter % 4 + 1, year: fiscal.year + Number(fiscal.quarter === 4) } : null;
   const quarterPattern = /\b(?:(next|following|upcoming|first|second|third|fourth)[- ](?:fiscal )?quarter|Q([1-4]))\b/gi;
   const markers = [...outlook.matchAll(quarterPattern)];
@@ -361,6 +364,9 @@ function readQuarterRevenueOutlookTable(html: string, fiscal: FiscalQuarter | nu
   if (!next || candidates.length !== 1 || /<table\b/i.test(candidates[0].table[1])) return null;
   const {table, lead} = candidates[0];
   if (!lead || lead[1].toLowerCase() !== ordinals[next.quarter - 1] || Number(lead[2]) !== next.year) return null;
+  const tableEnd = table.index + table[0].length;
+  const following = publicFilingText(visible.slice(tableEnd, tableEnd + 12_000)).split(outlookSectionBreak)[0].slice(0, 1_200);
+  if (outlookRetraction.test(publicFilingText(table[1])) || outlookRetraction.test(following)) return null;
   const rows = [...table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)].map(row =>
     [...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]\s*>/gi)].map(cell =>
       publicFilingText(cell[1]).replace(/&(?:plusmn|#177|#x0*b1);/gi, "±")).filter(Boolean)).filter(row => row.length);
@@ -414,8 +420,9 @@ export function parseEarningsRelease(input: { html: string; url: string; accepte
   const tableOutlook = readQuarterRevenueOutlookTable(input.html, period.fiscal);
   const conflict = tableOutlook && proseOutlook && (
     !("estimate" in tableOutlook) || !("estimate" in proseOutlook) ||
-    tableOutlook.estimate !== proseOutlook.estimate || tableOutlook.amountBand !== proseOutlook.amountBand ||
-    tableOutlook.band !== proseOutlook.band
+    tableOutlook.estimate !== proseOutlook.estimate ||
+    (proseOutlook.amountBand !== undefined && tableOutlook.amountBand !== proseOutlook.amountBand) ||
+    (proseOutlook.band !== undefined && (tableOutlook.band ?? ((tableOutlook.amountBand ?? NaN) * 100 / tableOutlook.estimate)) !== proseOutlook.band)
   );
   const outlook = tableOutlook === null || conflict ? undefined : tableOutlook ?? proseOutlook;
   const concentration = input.supplement ? readConcentration(publicFilingText(input.supplement.html), period, input.supplement.url) : undefined;
