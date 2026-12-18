@@ -69,49 +69,63 @@ def verify_ready_status():
             raise RuntimeError("Exact commit lacks the approved Tidelight Latest Vercel success status")
 
 
-def assert_no_guest_equity(region, expect, label):
-    expect(region, f"{label}: guest starting capital was rendered").not_to_contain_text(
+SAFE_STAGES = frozenset({
+    "preview-status", "preview-navigation", "workspace-hydration", "workspace-control",
+    "workspace-selection", "collateral-render", "collateral-prompt", "collateral-numeric",
+    "collateral-labels", "assets-selection", "assets-prompt", "assets-numeric", "assets-labels",
+})
+
+
+class AcceptanceFailure(AssertionError):
+    def __init__(self, stage):
+        self.stage = stage if stage in SAFE_STAGES else "unknown"
+        super().__init__(self.stage)
+
+
+def checked(stage, operation):
+    try:
+        return operation()
+    except Exception:
+        raise AcceptanceFailure(stage) from None
+
+
+def assert_no_guest_equity(region, expect, kind):
+    checked(f"{kind}-numeric", lambda: expect(region).not_to_contain_text(
         re.compile(r"\b10,?000(?:\.00)?\b"), timeout=500,
-    )
-    for balance_label in BALANCE_LABELS:
-        expect(
-            region.get_by_text(balance_label, exact=True),
-            f"{label}: guest balance label was rendered: {balance_label}",
-        ).to_have_count(0, timeout=500)
+    ))
+    for label in BALANCE_LABELS:
+        checked(f"{kind}-labels", lambda: expect(region.get_by_text(label, exact=True)).to_have_count(0, timeout=500))
 
 
 def assert_guest_assets(page, expect, hydration_timeout=15000):
     html = page.locator("html")
-    expect(html, "workspace hydration: initial client mode not observed").to_have_attribute(
+    checked("workspace-hydration", lambda: expect(html).to_have_attribute(
         "data-experience", "mini", timeout=hydration_timeout,
-    )
+    ))
     gate = page.get_by_role("button", name="Switch to full view and continue", exact=True)
-    expect(gate, "workspace controls: expected one Full view gate").to_have_count(1)
-    gate.click()
-    expect(html, "workspace selection: Full view did not become the active mode").to_have_attribute(
-        "data-experience", "pro", timeout=10000,
-    )
-    expect(page.get_by_label("Full workspace view", exact=True), "workspace selection: Full control not pressed").to_have_attribute(
-        "aria-pressed", "true",
-    )
+    checked("workspace-control", lambda: expect(gate).to_have_count(1))
+    checked("workspace-control", gate.click)
+    checked("workspace-selection", lambda: expect(html).to_have_attribute("data-experience", "pro", timeout=10000))
+    full = page.get_by_label("Full workspace view", exact=True).filter(visible=True)
+    checked("workspace-selection", lambda: expect(full).to_have_count(1))
+    checked("workspace-selection", lambda: expect(full).to_have_attribute("aria-pressed", "true"))
     collateral = page.get_by_role("heading", name="Risk & collateral", exact=True)
-    expect(collateral, "collateral render: panel absent after Full view selected").to_be_visible(timeout=10000)
+    checked("collateral-render", lambda: expect(collateral).to_be_visible(timeout=10000))
     collateral_panel = collateral.locator("xpath=ancestor::section[1]")
     collateral_prompt = collateral_panel.get_by_role("link", name=SIGN_IN, exact=True)
-    expect(collateral_prompt).to_be_visible()
-    expect(collateral_prompt).to_have_attribute("href", "/login")
-    assert_no_guest_equity(collateral_panel, expect, "Risk & collateral")
+    checked("collateral-prompt", lambda: expect(collateral_prompt).to_be_visible())
+    checked("collateral-prompt", lambda: expect(collateral_prompt).to_have_attribute("href", "/login"))
+    assert_no_guest_equity(collateral_panel, expect, "collateral")
     account = page.get_by_role("region", name="Account activity", exact=True)
     assets = account.get_by_role("tab", name="Assets", exact=True)
-    assets.click()
-    expect(assets).to_have_attribute("aria-selected", "true")
+    checked("assets-selection", assets.click)
+    checked("assets-selection", lambda: expect(assets).to_have_attribute("aria-selected", "true"))
     prompt = account.get_by_role("link", name=SIGN_IN, exact=True)
-    expect(prompt).to_be_visible()
-    expect(prompt).to_have_attribute("href", "/login")
-    assert_no_guest_equity(account, expect, "Account activity")
+    checked("assets-prompt", lambda: expect(prompt).to_be_visible())
+    checked("assets-prompt", lambda: expect(prompt).to_have_attribute("href", "/login"))
+    assert_no_guest_equity(account, expect, "assets")
     return {"collateral": SIGN_IN, "assets": SIGN_IN, "assetsSelected": True,
             "noCollateralBalance": True, "noAssetsBalance": True}
-
 
 def launch_browser(playwright):
     chrome = which("google-chrome") or which("chromium")
@@ -131,7 +145,7 @@ def make_context(browser):
 
 
 def run_preview(browser, expect):
-    verify_ready_status()
+    checked("preview-status", verify_ready_status)
     diagnostics = {"approvedRedirects": 0, "approvedReadErrors": 0, "approvedHttpErrors": 0,
                    "blockedRequests": 0, "pageErrors": 0}
 
@@ -168,25 +182,28 @@ def run_preview(browser, expect):
 
         page.on("pageerror", count_page_error)
         try:
-            response = page.goto(URL, wait_until="domcontentloaded", timeout=20000)
+            response = checked("preview-navigation", lambda: page.goto(URL, wait_until="domcontentloaded", timeout=20000))
             if response is None or response.status != 200 or page.url != URL:
-                raise RuntimeError("preview navigation: approved preview did not return a direct 200")
+                raise AcceptanceFailure("preview-navigation")
             evidence = assert_guest_assets(page, expect)
             if diagnostics["approvedRedirects"] or page.url != URL:
-                raise RuntimeError("preview navigation: unexpected redirect during acceptance")
-        except Exception:
-            print(json.dumps({"mode": "live-preview-failure-counts", **diagnostics}, sort_keys=True), flush=True)
-            raise
+                raise AcceptanceFailure("preview-navigation")
+        except Exception as error:
+            stage = error.stage if isinstance(error, AcceptanceFailure) else "unknown"
+            print(json.dumps({"mode": "live-preview-failure-counts", "stage": stage, **diagnostics}, sort_keys=True), flush=True)
+            raise AcceptanceFailure(stage) from None
         return {"mode": "live-preview", "host": HOST, "deployment": DEPLOYMENT_ID,
                 "previewCommit": PREVIEW_COMMIT, "githubVercelStatusVerified": True, **evidence}
 
 
-def run_fixture(browser, expect, corrupt_collateral="", hydrated=True):
+def run_fixture(browser, expect, corrupt_collateral="", hydrated=True, duplicate_visible=False):
     with make_context(browser) as context:
         context.route("**/*", lambda route: route.abort())
         page = context.new_page()
+        duplicate_visibility = "" if duplicate_visible else " hidden"
         page.set_content(f"""
           <button type="button" aria-label="Full workspace view" aria-pressed="false">Full</button>
+          <button type="button" aria-label="Full workspace view" aria-pressed="false"{duplicate_visibility}>Full</button>
           <button type="button" onclick="this.hidden=true;document.querySelector('main').hidden=false;document.documentElement.dataset.experience='pro';document.querySelector('[aria-label=&quot;Full workspace view&quot;]').setAttribute('aria-pressed','true')">Switch to full view and continue</button>
           <main hidden><section><h2>Risk &amp; collateral</h2><a href="/login">Sign in to view your paper balance</a>{corrupt_collateral}</section>
           <section aria-label="Account activity"><div role="tablist">
@@ -201,14 +218,14 @@ def run_fixture(browser, expect, corrupt_collateral="", hydrated=True):
 
 def verify_corrupted_collateral_is_rejected(browser, expect):
     cases = {
-        "fake_amount": ("<p>$10,000.00 USDT</p>", "guest starting capital was rendered"),
-        "fake_label": ("<p>Available cash</p>", "guest balance label was rendered: Available cash"),
+        "fake_amount": ("<p>$10,000.00 USDT</p>", "collateral-numeric"),
+        "fake_label": ("<p>Available cash</p>", "collateral-labels"),
     }
     for fixture, expected_error in cases.values():
         try:
             run_fixture(browser, expect, fixture)
-        except AssertionError as error:
-            if "Risk & collateral:" not in str(error) or expected_error not in str(error):
+        except AcceptanceFailure as error:
+            if error.stage != expected_error:
                 raise
         else:
             raise AssertionError("Corrupted collateral passed the guest acceptance check")
@@ -218,11 +235,22 @@ def verify_corrupted_collateral_is_rejected(browser, expect):
 def verify_ssr_without_hydration_is_rejected(browser, expect):
     try:
         run_fixture(browser, expect, hydrated=False)
-    except AssertionError as error:
-        if "workspace hydration: initial client mode not observed" not in str(error):
+    except AcceptanceFailure as error:
+        if error.stage != "workspace-hydration":
             raise
     else:
         raise AssertionError("An SSR-only Full view gate passed the browser check")
+    return True
+
+
+def verify_two_visible_controls_are_rejected(browser, expect):
+    try:
+        run_fixture(browser, expect, duplicate_visible=True)
+    except AcceptanceFailure as error:
+        if error.stage != "workspace-selection":
+            raise
+    else:
+        raise AssertionError("Two visible Full controls passed the browser check")
     return True
 
 
@@ -239,6 +267,7 @@ def main():
             result = run_fixture(browser, expect)
             result["corruptedCollateralRejected"] = verify_corrupted_collateral_is_rejected(browser, expect)
             result["unhydratedGateRejected"] = verify_ssr_without_hydration_is_rejected(browser, expect)
+            result["twoVisibleFullControlsRejected"] = verify_two_visible_controls_are_rejected(browser, expect)
     print(json.dumps(result, sort_keys=True))
 
 
