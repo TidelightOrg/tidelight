@@ -15,6 +15,7 @@ const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === "@/lib/research-answer" || specifier === "@/lib/token-pulse-primary") {
     return { url: new URL("../lib/" + specifier.split("/").at(-1) + ".ts", import.meta.url).href, shortCircuit: true };
   }
+  if (specifier === "@/lib/token-pulse-replay-provenance") return { url: new URL("../lib/token-pulse-replay-provenance.ts", import.meta.url).href, shortCircuit: true };
   if (specifier === "@/lib/token-pulse-sources") return {
     url: new URL("../lib/token-pulse-sources.ts", import.meta.url).href, shortCircuit: true,
   };
@@ -103,6 +104,8 @@ test("signed-in rNVDA with no model collects and saves evidence in source-only m
   assert.equal(saved[0][1].summary.assets[0].tradeable, false);
   assert.doesNotMatch(JSON.stringify([data, saved]), /RAW_ISSUER_PASSAGE_MUST_NOT_LEAK/);
   assert.equal(saved[0][1].summary.assets[0].stance, "unclear");
+  assert.equal(saved[0][1].summary.assets[0].issuer, "rNVDA");
+  assert.equal(saved[0][1].summary.assets[0].sources[0].via, "Public feeds");
   assert.deepEqual(saved[1][1].map(x => [x.research_run_id, x.url]), [[runId, fixtureUrl]]);
 });
 
@@ -217,6 +220,11 @@ test("verified issuer result leads on the real POST without a model and preserve
   assert.deepEqual(data.analysis.primarySourceUrls, [primaryUrl, primary.reference.url]);
   assert.equal(data.sources[0].channel, "Official");
   assert.equal(data.coverage.official, 2);
+  assert.equal(saved[0][1].summary.assets[0].issuer, "NVIDIA fixture");
+  assert.deepEqual(saved[0][1].summary.assets[0].sources.map(source => source.via), ["Official source", "Official source"]);
+  assert.deepEqual(saved[0][1].summary.assets[0].sources.map(source => source.url), data.analysis.primarySourceUrls);
+  assert.ok(saved[1][1].every(row => row.source_type === "web"));
+  assert.doesNotMatch(JSON.stringify([data,saved]), /RAW_ISSUER_PASSAGE_MUST_NOT_LEAK/);
   assert.equal(saved[0][1].user_id, owner);
   assert.equal(saved[0][1].summary.assets[0].tradeable, false);
   assert.deepEqual(saved[1][1].map(row => row.url), [primaryUrl, primary.reference.url]);

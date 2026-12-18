@@ -1,3 +1,4 @@
+import { tokenPulseReplayProvenance } from "@/lib/token-pulse-replay-provenance";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { aiJsonWithFallback, configuredAiProviders } from "@/lib/ai-fallback";
@@ -64,11 +65,11 @@ async function getCommunity(query: string): Promise<SearchItem[]> {
     snippet: (item.selftext ?? "").slice(0, 800), channel: "Community" as const,
   }));
 }
-async function savePulseReplaySource(db: Awaited<ReturnType<typeof createClient>>, userId: string, question: string, token: string, items: SearchItem[], analysis: Record<string, unknown>) {
+async function savePulseReplaySource(db: Awaited<ReturnType<typeof createClient>>, userId: string, question: string, token: string, items: SearchItem[], analysis: Record<string, unknown>, verifiedPrimary?: { issuer: string }) {
   const stance = analysis.mood === "positive" ? "bullish" : analysis.mood === "negative" ? "bearish" : analysis.mood === "mixed" ? "mixed" : "unclear";
   const { items: persistableItems } = filterPersistableTokenPulseSources(items);
-  const sources = persistableItems.map(item => ({ title: item.title, url: item.url, publisher: item.publisher, publishedAt: item.publishedAt, via: item.channel }));
-  const summary = { schemaVersion: 1, question, capturedAt: new Date().toISOString(), assets: [{ ticker: token, issuer: issuerAliases[token]?.[0] ?? token, summary: String(analysis.overview ?? "Public research snapshot."), stance, confidence: Math.max(0, Math.min(1, Number(analysis.confidence) || 0)), confidenceCapped: Number(analysis.confidence) < 0.4, tradeable: false, gateReasons: ["Token pulse is a research snapshot; it does not qualify a trading handoff."], sources, evidenceBalance: { supporting: [], counter: [] }, market: { spotSymbol: null, perpSymbol: null, lastPrice: null, providerTimestamp: null }, risks: Array.isArray(analysis.risks) ? analysis.risks : [], nextCheck: Array.isArray(analysis.watch_next) ? analysis.watch_next.join(" ") : null }], trace: [{ id: crypto.randomUUID(), agent: "Token Pulse", status: "complete", title: "Public news and community snapshot collected", at: new Date().toISOString() }] };
+  const { issuer, sources } = tokenPulseReplayProvenance(token, persistableItems, verifiedPrimary);
+  const summary = { schemaVersion: 1, question, capturedAt: new Date().toISOString(), assets: [{ ticker: token, issuer, summary: String(analysis.overview ?? "Public research snapshot."), stance, confidence: Math.max(0, Math.min(1, Number(analysis.confidence) || 0)), confidenceCapped: Number(analysis.confidence) < 0.4, tradeable: false, gateReasons: ["Token pulse is a research snapshot; it does not qualify a trading handoff."], sources, evidenceBalance: { supporting: [], counter: [] }, market: { spotSymbol: null, perpSymbol: null, lastPrice: null, providerTimestamp: null }, risks: Array.isArray(analysis.risks) ? analysis.risks : [], nextCheck: Array.isArray(analysis.watch_next) ? analysis.watch_next.join(" ") : null }], trace: [{ id: crypto.randomUUID(), agent: "Token Pulse", status: "complete", title: "Public news and community snapshot collected", at: new Date().toISOString() }] };
   const { data: run, error } = await db.from("research_runs").insert({ user_id: userId, question, status: "complete", event_type: "agent_flow", summary, completed_at: new Date().toISOString() }).select("id").single();
   if (error || !run) return null;
   const { error: sourceError } = await db.from("research_sources").upsert(persistableItems.map(item => ({ research_run_id: run.id, url: item.url, title: item.title.slice(0, 300), publisher: item.publisher.slice(0, 120), published_at: item.publishedAt, source_type: "web", excerpt: item.snippet.slice(0, 1000) })), { onConflict: "research_run_id,url", ignoreDuplicates: true });
@@ -154,7 +155,7 @@ export async function POST(request: Request) {
       ...(primary ? { evidenceBasis: "verified-issuer", issuerPublishedAt: primary.publishedAt,
         primarySourceUrls: primary.sources.map(item => item.url) } : {}),
     };
-    const researchRunId = await savePulseReplaySource(supabase, user.id, `Token pulse: ${token}`, token, items, fallbackAnalysis);
+    const researchRunId = await savePulseReplaySource(supabase, user.id, `Token pulse: ${token}`, token, items, fallbackAnalysis, primary ?? undefined);
     return NextResponse.json({ token, researchRunId, collectedAt: new Date().toISOString(), coverage, sources: items, analysis: fallbackAnalysis }, { headers: { "Cache-Control": "no-store" } });
   };
   if (primary || !configuredAiProviders().length) return sourceOnlyResponse();
