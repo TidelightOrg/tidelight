@@ -33,10 +33,10 @@ test("late Workbench copy feedback belongs to its original snippet", async () =>
     "./catalog.generated":{packageCatalog:[]},
   };
   function load(filename) {
-    const module={exports:{}};
+    const cjsModule={exports:{}};
     const compiled=ts.transpileModule(source(filename),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
-    runInNewContext(compiled,{module,exports:module.exports,window:dom.window,navigator:{clipboard},require(name){assert.ok(Object.hasOwn(modules,name),name);return modules[name];}});
-    return module.exports;
+    runInNewContext(compiled,{module:cjsModule,exports:cjsModule.exports,window:dom.window,navigator:{clipboard},require(name){assert.ok(Object.hasOwn(modules,name),name);return modules[name];}});
+    return cjsModule.exports;
   }
   try {
     const copy=()=>dom.window.document.querySelector(".tic-package-copy");
