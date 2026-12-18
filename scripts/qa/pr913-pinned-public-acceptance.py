@@ -3,9 +3,9 @@ from datetime import datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import parse_qsl, urlsplit
 
-HOST = "tidelight-5sgkel0i5-tidelight-latest.vercel.app"
-HEAD = "7857a9e354461ecc6893d71b6aa677250c3bb35d"
-DEPLOYMENT = "dpl_73Z1zGmynY3xoSQMB2d6va12kdeu"
+HOST = "tidelight-o4lkfcpk1-tidelight-latest.vercel.app"
+HEAD = "2c900987ad0c1cd507bd3ada70455ab0b0eee87e"
+DEPLOYMENT = "dpl_6CZTt516MRBNcm99mzG5xETAUgKg"
 DOC = f"https://{HOST}/futures?symbol=NVDAUSDT"
 API = "/api/market/instrument-context/NVDAUSDT"
 EXPECTED = [
