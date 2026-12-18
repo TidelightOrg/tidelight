@@ -5,7 +5,7 @@ import { filterPersistableTokenPulseSources, parseTokenPulseCommunity, selectTok
 import { getTokenPulseBitgetReference } from "@/lib/token-pulse-bitget-reference";
 import { getTokenPulseSecEvidence } from "@/lib/research-answer-sec";
 import { takeResearchEvidence } from "@/lib/research-answer";
-import { loadTokenPulsePrimaryEvidence } from "@/lib/token-pulse-primary";
+import { loadTokenPulsePrimaryEvidence, tokenPulseDiscoveryIntent } from "@/lib/token-pulse-primary";
 
 export const maxDuration = 60;
 type SearchItem = { title: string; url: string; publisher: string; publishedAt: string | null; snippet: string; channel: "News" | "Community" | "Official" };
@@ -82,10 +82,12 @@ export async function POST(request: Request) {
   const { count, error: quotaError } = await supabase.from("research_runs").select("id", { count: "exact", head: true }).eq("user_id", user.id).gte("created_at", hourAgo);
   if (quotaError || typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) return NextResponse.json({ error: "Token Pulse couldn’t check your research limit. Try again shortly." }, { status: 503 });
   if (count >= 10) return NextResponse.json({ error: "You’ve reached the hourly research limit. Try again later." }, { status: 429 });
-  const normalizedToken = token.toUpperCase().replace(/^R(?=[A-Z]{1,6}(?:USDT)?$)/, "").replace(/USDT$/, "");
-  const looksLikeEquity = /^[A-Z]{1,6}$/.test(normalizedToken) || /^R[A-Z]{1,6}USDT$/.test(token.toUpperCase()) || /\b(stock|equity|shares|ETF)\b/i.test(token);
-  const issuerQuery = looksLikeEquity ? `"${normalizedToken}" (stock OR shares OR earnings OR company)` : `"${token}" (crypto OR token)`;
-  const queries = [...new Set([token, issuerQuery, looksLikeEquity ? `${normalizedToken} tokenized stock Bitget Reality` : `${token} crypto`])];
+  const intent = tokenPulseDiscoveryIntent(token);
+  const lookup = intent.lookup?.toUpperCase() ?? "";
+  const equityQuery = `"${lookup}" (stock OR shares OR earnings OR company)`;
+  const queries = intent.kind === "reality-requested" ? [...new Set([token, equityQuery, `${lookup} tokenized stock Bitget Reality`])]
+    : intent.kind === "issuer-requested" ? [...new Set([token, equityQuery])]
+    : [intent.literal];
   const asOf = Date.now();
   const [newsResults, community, primary] = await Promise.all([
     Promise.allSettled(queries.flatMap((query) => [getNews(query), getBingNews(query)])),
@@ -99,12 +101,16 @@ export async function POST(request: Request) {
     ...newsResults.flatMap((result) => result.status === "fulfilled" ? result.value : []),
     ...community,
   ];
-  const escapedToken = normalizedToken.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const equityHeadline = new RegExp(`(^|[^a-z0-9])${escapedToken}([^a-z0-9]|$)`);
+  const boundedTitle = (value: string) => new RegExp(`(^|[^a-z0-9])${value.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`);
+  const lookupHeadline = lookup ? boundedTitle(lookup) : null;
+  const literalHeadline = lookup && lookup !== intent.literal.toUpperCase() ? boundedTitle(intent.literal) : null;
   const { items: discovery, omittedOversizedLinks } = selectTokenPulseDiscovery(gathered, asOf, item => {
-    if (!looksLikeEquity) return true;
+    if (!lookupHeadline) return true;
     const title = item.title.toLowerCase();
-    return equityHeadline.test(title) || (issuerAliases[normalizedToken] ?? []).some(name => title.includes(name)) || title.includes(token.toLowerCase());
+    if (lookupHeadline.test(title) || literalHeadline?.test(title)) return true;
+    if (intent.kind === "unclassified" && lookup !== intent.literal.toUpperCase()) return false;
+    return (issuerAliases[lookup] ?? []).some(name => title.includes(name)) ||
+      (intent.kind !== "unclassified" && title.includes(token.toLowerCase()));
   });
   const official: SearchItem[] = (primary?.sources ?? []).map(source => ({
     title: source.title, url: source.url, publisher: source.publisher, publishedAt: source.publishedAt,

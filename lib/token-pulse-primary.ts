@@ -30,6 +30,15 @@ export function tokenPulseRealityTicker(token: string): string | null {
     ?? null;
 }
 
+export function tokenPulseDiscoveryIntent(input: string) {
+  const realityTicker = tokenPulseRealityTicker(input);
+  if (realityTicker) return { kind: "reality-requested" as const, lookup: realityTicker, literal: input };
+  if (/\b(stock|equity|shares|ETF)\b/i.test(input)) return { kind: "issuer-requested" as const, lookup: input, literal: input };
+  const pair = /^([a-z]{1,6})USDT$/i.exec(input);
+  const bounded = pair?.[1] ?? (/^[a-z]{1,6}$/i.test(input) ? input : null);
+  return { kind: "unclassified" as const, lookup: bounded, literal: input };
+}
+
 function instant(value: string | null | undefined): number {
   if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)) return NaN;
   const time = Date.parse(value);
