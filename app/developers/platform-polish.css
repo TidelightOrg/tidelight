@@ -308,7 +308,6 @@ html[data-language="zh-CN"] .tic-premium-hero h1 { letter-spacing: -.02em; line-
   .tic-platform-nav .tic-mobile-menu-panel :focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 1px; }
 }
 
-/* Keep the mobile drawer independent from desktop navigation and its dock. */
 @media (max-width: 1200px) {
   .tic-platform-nav .tic-mobile-menu-panel:not([hidden]) {
     --tic-drawer-gutter: clamp(12px, 4vw, 26px);
