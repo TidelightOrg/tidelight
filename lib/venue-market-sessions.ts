@@ -12,10 +12,13 @@ type WeeklySession = {
 };
 
 type Holiday = { name: string };
+type VerifiedClosure = { startsAt: string; endsAt: string };
 type EarlyClose = {
   startBySessionId?: Readonly<Record<string, string>>;
   endBySessionId: Readonly<Record<string, string>>;
   unknownRemainderFrom?: string;
+  unknownRemainderUntil?: string;
+  verifiedSessionIds?: readonly string[];
 };
 
 export type VenueMarketSessionCalendar = {
@@ -33,6 +36,7 @@ export type VenueMarketSessionCalendar = {
   overnightEndingOnHoliday: "closed" | "unknown";
   sessionOnHoliday: Readonly<Partial<Record<VenueSessionKind, "closed" | "unknown" | "open">>>;
   unknownSessionBeforeHolidayKinds?: readonly VenueSessionKind[];
+  verifiedClosures?: readonly VerifiedClosure[];
 };
 
 export type VenueSessionEvaluation = {
@@ -86,7 +90,14 @@ const NASDAQ_POSTLAUNCH_HOLIDAYS: Readonly<Record<string, Holiday>> = {
 };
 
 const NASDAQ_POSTLAUNCH_EARLY_CLOSES: Readonly<Record<string, EarlyClose>> = {
-  "2026-12-24": { endBySessionId: { "us-trading": "13:00" }, unknownRemainderFrom: "13:00" },
+  "2026-12-24": {
+    endBySessionId: { "us-trading": "13:00", "global-evening": "17:00" },
+    unknownRemainderFrom: "13:00",
+    unknownRemainderUntil: "16:00",
+    // Equity 1 gives the normal 16:00 business-day start; the dated alert gives the 17:00 cutoff.
+    // This confirms the overlap, not a 13:00 handoff or the earliest holiday extended trading.
+    verifiedSessionIds: ["global-evening"],
+  },
   "2027-11-26": { endBySessionId: { "us-trading": "13:00" }, unknownRemainderFrom: "13:00" },
 };
 
@@ -98,6 +109,8 @@ const NASDAQ_SOURCE = "https://www.nasdaq.com/market-activity/stock-market-holid
 const NASDAQ_HOLIDAY_ALERT_SOURCE = "https://www.nasdaq.com/holiday-trading-hours";
 const NASDAQ_2027_CALENDAR_SOURCE = "https://www.nasdaq.com/docs/2027-trading-calendar";
 const NASDAQ_LAUNCH_SOURCE = "https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-77";
+const NASDAQ_CHRISTMAS_2026_SOURCE = "https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-79";
+const NASDAQ_EQUITY_HOURS_SOURCE = "https://listingcenter.nasdaq.com/rulebook/nasdaq/rules/nasdaq-equity-1";
 
 export const VENUE_SESSION_SOURCE_RECORDS = [
   { id: "nyse-hours-calendars", url: NYSE_ARCA_SOURCE, label: "NYSE Holidays & Trading Hours" },
@@ -108,6 +121,8 @@ export const VENUE_SESSION_SOURCE_RECORDS = [
   { id: "nasdaq-holiday-hours", url: NASDAQ_HOLIDAY_ALERT_SOURCE, label: "Nasdaq U.S. Holiday & Trading Hours" },
   { id: "nasdaq-2027-calendar", url: NASDAQ_2027_CALENDAR_SOURCE, label: "Nasdaq 2027 Trading Calendar" },
   { id: "nasdaq-launch-alert", url: NASDAQ_LAUNCH_SOURCE, label: "Nasdaq 23/5 Launch Alert" },
+  { id: "nasdaq-christmas-2026-alert", url: NASDAQ_CHRISTMAS_2026_SOURCE, label: "Nasdaq Christmas 2026 Trader Alert" },
+  { id: "nasdaq-equity-hours-rule", url: NASDAQ_EQUITY_HOURS_SOURCE, label: "Nasdaq Equity Trading Hours Rule" },
 ] as const;
 
 export function labelVenueSessionSources(sourceUrls: readonly string[]) {
@@ -159,7 +174,9 @@ export const SUPPORTED_MARKET_SESSION_CALENDARS: readonly VenueMarketSessionCale
     effectiveFrom: "2026-12-06",
     effectiveThrough: "2027-12-31",
     evidenceObservedOn: "2026-12-14",
-    sourceUrls: [NASDAQ_SOURCE, NASDAQ_HOLIDAY_ALERT_SOURCE, NASDAQ_2027_CALENDAR_SOURCE, NASDAQ_LAUNCH_SOURCE],
+    sourceUrls: [NASDAQ_SOURCE, NASDAQ_HOLIDAY_ALERT_SOURCE, NASDAQ_2027_CALENDAR_SOURCE, NASDAQ_LAUNCH_SOURCE, NASDAQ_CHRISTMAS_2026_SOURCE, NASDAQ_EQUITY_HOURS_SOURCE],
+    // Alert 2026-79: extended close Thursday at 17:00 ET; equities resume Sunday at 21:00 ET.
+    verifiedClosures: [{ startsAt: "2026-12-24T22:00:00.000Z", endsAt: "2026-12-28T02:00:00.000Z" }],
     weeklySessions: [
       { id: "global-overnight", label: "Global trading session", kind: "overnight", start: "21:00", end: "09:30", startDays: [0, 1, 2, 3, 4] },
       { id: "us-trading", label: "U.S. trading session", kind: "regular", start: "09:30", end: "16:00", startDays: [1, 2, 3, 4, 5] },
@@ -269,12 +286,23 @@ function statusForHoliday(calendar: VenueMarketSessionCalendar, kind: VenueSessi
   return calendar.sessionOnHoliday[kind] ?? "unknown";
 }
 
+function isUnverifiedEarlyCloseWindow(earlyClose: EarlyClose | undefined, minute: number): boolean {
+  return !!earlyClose?.unknownRemainderFrom
+    && minute >= minuteOfDay(earlyClose.unknownRemainderFrom)
+    && (!earlyClose.unknownRemainderUntil || minute < minuteOfDay(earlyClose.unknownRemainderUntil));
+}
+
 export function evaluateCalendarSession(calendar: VenueMarketSessionCalendar, at: Date): VenueSessionEvaluation {
   const base = resultBase(calendar, at);
   if (!Number.isFinite(at.getTime())) return { ...base, reason: "outside-effective-dates" };
 
   const local = localParts(at, calendar.timeZone);
   if (!withinEffectiveDates(calendar, local.date)) return { ...base, reason: "outside-effective-dates" };
+
+  const asOf = at.getTime();
+  if (calendar.verifiedClosures?.some(({ startsAt, endsAt }) => asOf >= Date.parse(startsAt) && asOf < Date.parse(endsAt))) {
+    return { ...base, status: "closed" };
+  }
 
   for (const session of calendar.weeklySessions) {
     const range = sessionMatches(calendar, session, local.date, local.minute);
@@ -291,7 +319,8 @@ export function evaluateCalendarSession(calendar: VenueMarketSessionCalendar, at
     if (session.ordinaryTransitionOnly && (startHoliday || nextDayHoliday || earlyClose || !withinEffectiveDates(calendar, upcomingDate))) continue;
     let specialStatus: VenueSessionStatus | null = null;
 
-    if (nextDayHoliday && calendar.unknownSessionBeforeHolidayKinds?.includes(session.kind)) {
+    if (nextDayHoliday && calendar.unknownSessionBeforeHolidayKinds?.includes(session.kind)
+      && !earlyClose?.verifiedSessionIds?.includes(session.id)) {
       return { ...base, reason: "hours-unverified" };
     }
     if (endHoliday) specialStatus = calendar.overnightEndingOnHoliday;
@@ -299,7 +328,7 @@ export function evaluateCalendarSession(calendar: VenueMarketSessionCalendar, at
 
     if (specialStatus === "closed") continue;
     if (specialStatus === "unknown") return { ...base, reason: "hours-unverified" };
-    if (earlyClose?.unknownRemainderFrom && local.minute >= minuteOfDay(earlyClose.unknownRemainderFrom) && session.kind !== "regular") {
+    if (session.kind !== "regular" && isUnverifiedEarlyCloseWindow(earlyClose, local.minute)) {
       return { ...base, reason: "hours-unverified" };
     }
 
@@ -322,7 +351,7 @@ export function evaluateCalendarSession(calendar: VenueMarketSessionCalendar, at
   }
 
   const earlyClose = calendar.earlyCloses[local.date];
-  if (earlyClose?.unknownRemainderFrom && local.minute >= minuteOfDay(earlyClose.unknownRemainderFrom)) {
+  if (isUnverifiedEarlyCloseWindow(earlyClose, local.minute)) {
     return { ...base, reason: "hours-unverified" };
   }
 

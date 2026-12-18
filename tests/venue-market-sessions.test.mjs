@@ -53,6 +53,8 @@ test("2027 holiday dates and early closes are sourced separately for Arca and Na
     "https://www.nasdaq.com/holiday-trading-hours",
     "https://www.nasdaq.com/docs/2027-trading-calendar",
     "https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-77",
+    "https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-79",
+    "https://listingcenter.nasdaq.com/rulebook/nasdaq/rules/nasdaq-equity-1",
   ]);
 });
 
@@ -276,18 +278,27 @@ test("Nasdaq's 23/5 week closes Friday at 20:00 ET and resumes Sunday at 21:00 E
   }
 });
 
-test("Nasdaq keeps holiday extended hours and early-close system hours unknown", () => {
-  const holidayCore = evaluateVenueMarketSession("XNAS", at("2026-12-25T15:00:00.000Z"));
-  const holidayNonCore = evaluateVenueMarketSession("XNAS", at("2026-12-25T22:00:00.000Z"));
-  const holidayEveNight = evaluateVenueMarketSession("XNAS", at("2026-12-25T02:00:00.000Z"));
-  const earlyCore = evaluateVenueMarketSession("XNAS", at("2026-12-24T17:59:00.000Z"));
-  const earlyRemainder = evaluateVenueMarketSession("XNAS", at("2026-12-24T18:00:00.000Z"));
-  assert.equal(holidayCore.status, "closed");
-  assert.equal(holidayNonCore.status, "unknown");
-  assert.equal(holidayNonCore.reason, "hours-unverified");
-  assert.equal(holidayEveNight.status, "unknown");
-  assert.equal(earlyCore.session?.id, "us-trading");
-  assert.equal(earlyRemainder.status, "unknown");
+test("Nasdaq Christmas 2026 applies only the published close and restart boundaries", () => {
+  const fixtures = [
+    ["2026-12-24T17:59:59.999Z", "open", "us-trading"],
+    ["2026-12-24T18:00:00.000Z", "unknown", null],
+    ["2026-12-24T20:59:59.999Z", "unknown", null],
+    ["2026-12-24T21:00:00.000Z", "open", "global-evening"],
+    ["2026-12-24T21:59:59.999Z", "open", "global-evening"],
+    ["2026-12-24T22:00:00.000Z", "closed", null],
+    ["2026-12-25T02:00:00.000Z", "closed", null],
+    ["2026-12-25T15:00:00.000Z", "closed", null],
+    ["2026-12-25T22:00:00.000Z", "closed", null],
+    ["2026-12-28T01:59:59.999Z", "closed", null],
+    ["2026-12-28T02:00:00.000Z", "open", "global-overnight"],
+  ];
+  for (const [instant, status, sessionId] of fixtures) {
+    const result = evaluateVenueMarketSession("XNAS", at(instant));
+    assert.equal(result.status, status, instant);
+    assert.equal(result.session?.id ?? null, sessionId, instant);
+    assert.equal(result.reason, status === "unknown" ? "hours-unverified" : undefined, instant);
+    assert.ok(result.sourceUrls.includes("https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-79"));
+  }
 });
 
 test("the engine can report a maintenance interval when a calendar provides one", () => {
