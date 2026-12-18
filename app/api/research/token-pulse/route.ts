@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { aiJsonWithFallback, configuredAiProviders } from "@/lib/ai-fallback";
-import { filterPersistableTokenPulseSources } from "@/lib/token-pulse-sources";
+import { filterPersistableTokenPulseSources, parseTokenPulseCommunity, selectTokenPulseDiscovery } from "@/lib/token-pulse-sources";
 import { getTokenPulseBitgetReference } from "@/lib/token-pulse-bitget-reference";
 import { getTokenPulseSecEvidence } from "@/lib/research-answer-sec";
 import { takeResearchEvidence } from "@/lib/research-answer";
@@ -57,12 +57,7 @@ async function getCommunity(query: string): Promise<SearchItem[]> {
   url.search = new URLSearchParams({ q: query, sort: "new", t: "month", limit: "12", type: "link" }).toString();
   const response = await fetch(url, { headers: { "User-Agent": "TidelightResearch/1.0 (public source discovery)", Accept: "application/json" }, signal: AbortSignal.timeout(9000), cache: "no-store" });
   if (!response.ok) return [];
-  const payload = await response.json() as { data?: { children?: Array<{ data?: { title?: string; permalink?: string; subreddit_name_prefixed?: string; created_utc?: number; selftext?: string; score?: number; num_comments?: number } }> } };
-  return (payload.data?.children ?? []).map(({ data }) => data).filter((item): item is NonNullable<typeof item> => Boolean(item?.title && item.permalink)).map((item) => ({
-    title: item.title!, url: "https://www.reddit.com" + item.permalink!, publisher: item.subreddit_name_prefixed ?? "Reddit",
-    publishedAt: item.created_utc ? new Date(item.created_utc * 1000).toISOString() : null,
-    snippet: (item.selftext ?? "").slice(0, 800), channel: "Community" as const,
-  }));
+  return parseTokenPulseCommunity(await response.json());
 }
 async function savePulseReplaySource(db: Awaited<ReturnType<typeof createClient>>, userId: string, question: string, token: string, items: SearchItem[], analysis: Record<string, unknown>) {
   const stance = analysis.mood === "positive" ? "bullish" : analysis.mood === "negative" ? "bearish" : analysis.mood === "mixed" ? "mixed" : "unclear";
@@ -104,26 +99,13 @@ export async function POST(request: Request) {
     ...newsResults.flatMap((result) => result.status === "fulfilled" ? result.value : []),
     ...community,
   ];
-  const { items: eligibleCandidates, omittedOversizedLinks } = filterPersistableTokenPulseSources(gathered);
-  const unique = new Map<string, SearchItem>();
-  for (const item of eligibleCandidates) {
-    const lower = item.title.toLowerCase();
-    const publisherSuffix = ` - ${item.publisher.toLowerCase()}`;
-    const headline = lower.endsWith(publisherSuffix) ? lower.slice(0, -publisherSuffix.length) : lower;
-    const key = headline.replace(/[^a-z0-9]+/g, " ").trim();
-    if (key && !unique.has(key)) unique.set(key, item);
-  }
   const escapedToken = normalizedToken.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const equityHeadline = new RegExp(`(^|[^a-z0-9])${escapedToken}([^a-z0-9]|$)`);
-  const discovery = [...unique.values()]
-    .filter((item) => !item.publishedAt || (Date.parse(item.publishedAt) <= asOf && asOf - Date.parse(item.publishedAt) < 14 * 86400000))
-    .filter((item) => {
-      if (!looksLikeEquity) return true;
-      const title = item.title.toLowerCase();
-      return equityHeadline.test(title) || (issuerAliases[normalizedToken] ?? []).some((name) => title.includes(name)) || title.includes(token.toLowerCase());
-    })
-    .sort((a, b) => (Date.parse(b.publishedAt ?? "") || 0) - (Date.parse(a.publishedAt ?? "") || 0))
-    .slice(0, 24);
+  const { items: discovery, omittedOversizedLinks } = selectTokenPulseDiscovery(gathered, asOf, item => {
+    if (!looksLikeEquity) return true;
+    const title = item.title.toLowerCase();
+    return equityHeadline.test(title) || (issuerAliases[normalizedToken] ?? []).some(name => title.includes(name)) || title.includes(token.toLowerCase());
+  });
   const official: SearchItem[] = (primary?.sources ?? []).map(source => ({
     title: source.title, url: source.url, publisher: source.publisher, publishedAt: source.publishedAt,
     snippet: source.snippet, channel: "Official",
