@@ -180,15 +180,26 @@ export function parseOkxCurrentFundingPayload(input: {
 
   const scheduleResult = schedule(row.fundingTime, row.nextFundingTime);
   if (!scheduleResult.complete) out.warnings.push("OKX funding schedule timestamps were incomplete or invalid; schedule or interval remains unknown.");
+  const forecastCutoffMs = Math.max(input.retrievedAtMs, ts.ms ?? input.retrievedAtMs);
+  const { fundingTime, nextFundingTime } = scheduleResult.value;
   const candidates = [
-    { field: "fundingRate", rateType: "indicative_current", settlementTime: scheduleResult.value.fundingTime },
-    { field: "nextFundingRate", rateType: "indicative_next_period", settlementTime: scheduleResult.value.nextFundingTime },
+    { field: "fundingRate", rateType: "indicative_current", settlementTime: fundingTime },
+    { field: "nextFundingRate", rateType: "indicative_next_period", settlementTime: nextFundingTime },
   ] as const;
   for (const candidate of candidates) {
     const rate = rateString(row[candidate.field]);
     if (rate === "invalid") { out.rejectedRowCount += 1; out.warnings.push(`OKX ${candidate.field} was not a valid decimal string.`); continue; }
     if (rate === null) {
       if (candidate.field === "fundingRate") out.warnings.push("OKX omitted the predicted upcoming fundingRate.");
+      continue;
+    }
+    if (candidate.settlementTime !== null && Date.parse(candidate.settlementTime) <= forecastCutoffMs) {
+      out.warnings.push(`OKX ${candidate.field} targeted a settlement that was no longer upcoming; no forecast was accepted for it.`);
+      continue;
+    }
+    if (candidate.field === "nextFundingRate" && fundingTime !== null && nextFundingTime !== null
+      && Date.parse(nextFundingTime) <= Date.parse(fundingTime)) {
+      out.warnings.push("OKX nextFundingRate did not target a settlement after fundingTime; no next-period forecast was accepted.");
       continue;
     }
     out.observations.push(observation({
@@ -221,18 +232,31 @@ export function parseOkxFundingHistoryPayload(input: {
     { field: "fundingRate", rateType: "indicative_historical" },
     { field: "realizedRate", rateType: "historical_realized" },
   ] as const;
+  const bySettlement = new Map<string, Row[]>();
   for (const value of rows) {
     if (!isRecord(value)) { out.rejectedRowCount += 1; continue; }
     out.sourceRecords.push(value);
     const time = timestamp(value.fundingTime);
     const hasType = typeof value.instType === "string" && value.instType.trim() !== "";
-    if (value.instId !== instrumentId || (hasType && value.instType !== "SWAP") || time.ms === null || time.ms > input.retrievedAtMs + MAX_FUTURE_SKEW_MS) {
+    if (value.instId !== instrumentId || (hasType && value.instType !== "SWAP")
+      || time.ms === null || time.iso === null || time.ms > input.retrievedAtMs) {
       out.rejectedRowCount += 1;
       continue;
     }
-    if (!hasType) out.warnings.push("OKX historical funding row omitted instType; contract type remains unknown.");
+    const group = bySettlement.get(time.iso);
+    if (group) group.push(value);
+    else bySettlement.set(time.iso, [value]);
+  }
+  for (const [settlementTime, group] of bySettlement) {
+    if (group.length !== 1) {
+      out.rejectedRowCount += group.length;
+      out.warnings.push("OKX returned multiple history rows for the same settlement; none were accepted for it.");
+      continue;
+    }
+    const value = group[0];
+    if (value.instType !== "SWAP") out.warnings.push("OKX historical funding row omitted instType; contract type remains unknown.");
     const scheduleValue: OkxFundingSchedule = {
-      fundingTime: time.iso, nextFundingTime: null, scheduleStatus: "explicit", intervalMs: null, intervalStatus: "unknown",
+      fundingTime: settlementTime, nextFundingTime: null, scheduleStatus: "explicit", intervalMs: null, intervalStatus: "unknown",
     };
     let hasRealizedRate = false;
     for (const candidate of candidates) {
@@ -242,7 +266,7 @@ export function parseOkxFundingHistoryPayload(input: {
       if (candidate.field === "realizedRate") hasRealizedRate = true;
       out.observations.push(observation({
         instrumentId, instrumentType: value.instType === "SWAP" ? "SWAP" : "unknown",
-        rateType: candidate.rateType, rateField: candidate.field, rate, settlementTime: time.iso,
+        rateType: candidate.rateType, rateField: candidate.field, rate, settlementTime,
         schedule: scheduleValue, method: providerString(value.method), formulaType: providerString(value.formulaType),
         settlementState: null, providerTimestamp: null, retrievedAt, freshness: "historical", sourceUrl,
       }));
