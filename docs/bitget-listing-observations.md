@@ -31,3 +31,17 @@ A future private adapter must use a transactional durable store with one current
 Before enabling a scheduler, verify adapter concurrency and durability across separate instances/restarts, prove a healthy baseline plus a follow-up run on authorized data, accept the private evidence retention scope, choose explicit invocation cadence/timeout and a stop control, and document quota limits. No public feed or notification without separate data and delivery authorization. Offline, absence, and first-seen findings remain non-confirming; confirmed delistings still require distinct first-party evidence.
 
 A test-only SQLite canary exercises the store contract with synthetic observations, independent connections, a lease expiration fence, and a durable file reopen. It has no external adapter and never contacts Bitget. It also verifies that pruning the latest report cannot erase baseline evidence. This is not a retention policy for production evidence. Before staging with a real hosted store, verify its own transactional fencing across processes, use one authoritative storage clock, and choose an authorized retention policy for both observations and reports. Keep activation off pending those checks.
+
+### Run the synthetic canary across process restarts
+
+The offline CLI requires the explicit `--synthetic` switch. Use a new directory under a private, trusted parent on a local machine with Node 22.18 or newer:
+
+```sh
+node scripts/replay-synthetic-bitget-listing.mjs --synthetic seed ./synthetic-listing-state
+node scripts/replay-synthetic-bitget-listing.mjs --synthetic observe ./synthetic-listing-state
+node scripts/replay-synthetic-bitget-listing.mjs --synthetic observe ./synthetic-listing-state
+```
+
+The first process seeds a dummy online baseline, the second reopens it and records one synthetic `offline_or_maintenance` transition, and the third treats that same capture as a replay. A second seed refuses to reuse or replace the directory. The CLI neither accepts external capture files nor makes provider requests, and its output is explicitly labeled synthetic. It is not a hosted store or a verified bit of venue history.
+
+Use only a trusted POSIX filesystem and a canonical path with no symlink ancestors. The command checks directory ownership and metadata, refuses existing SQLite sidecars, and rechecks file identities around database opens. The SQLite marker identifies the demo format, not its origin. These checks do not isolate the process from a malicious same-user process or make arbitrary paths safe. If a crash leaves a journal, keep that database untouched and start the disposable demo in a new directory.
