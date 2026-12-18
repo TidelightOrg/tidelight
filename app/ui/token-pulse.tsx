@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLanguage } from "./language-provider";
 import ResearchReplayShare from "@/app/ui/research-replay-share";
@@ -21,9 +21,13 @@ export default function TokenPulse() {
   const [exposure, setExposure] = useState<Exposure[] | null>(null);
   const [exposureBusy, setExposureBusy] = useState(false);
   const [reviewSymbol, setReviewSymbol] = useState<string | null>(null);
+  const exposureGeneration = useRef(0);
+  useEffect(() => () => { exposureGeneration.current += 1; }, []);
   async function research(event: React.FormEvent) {
     event.preventDefault();
     if (!token.trim()) { setError("Enter a token name or symbol."); return; }
+    exposureGeneration.current += 1;
+    setExposureBusy(false);
     setBusy(true); setError(""); setResult(null); setExposure(null); setReviewSymbol(null);
     try {
       const response = await fetch("/api/research/token-pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
@@ -41,9 +45,20 @@ export default function TokenPulse() {
     finally { setBusy(false); }
   }
   async function resolveExposure() {
-    if (!token.trim()) return;
+    const requested = result?.token;
+    if (!requested) return;
+    const generation = ++exposureGeneration.current;
     setExposureBusy(true); setError("");
-    try { const response = await fetch("/api/research/exposure", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Exposure map unavailable."); setExposure(data.matches ?? []); } catch (cause) { setError(cause instanceof Error ? cause.message : "Exposure map unavailable."); } finally { setExposureBusy(false); }
+    try {
+      const response = await fetch("/api/research/exposure", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: requested }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Exposure map unavailable.");
+      if (generation === exposureGeneration.current) setExposure(data.matches ?? []);
+    } catch (cause) {
+      if (generation === exposureGeneration.current) setError(cause instanceof Error ? cause.message : "Exposure map unavailable.");
+    } finally {
+      if (generation === exposureGeneration.current) setExposureBusy(false);
+    }
   }
   return <section className="token-pulse" aria-labelledby="token-pulse-title">
     <div className="tp-heading"><div><span className="tp-kicker"><i /> TIDELIGHT / TOKEN PULSE</span><h2 id="token-pulse-title">A quick read on any token.</h2><p>Type a name or ticker. Tidelight gathers recent headlines and public community posts, then tells you what’s worth checking next.</p></div><span className="tp-live-badge">NEWS + COMMUNITY</span></div>
