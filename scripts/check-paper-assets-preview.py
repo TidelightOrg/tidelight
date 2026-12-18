@@ -80,11 +80,22 @@ def assert_no_guest_equity(region, expect, label):
         ).to_have_count(0, timeout=500)
 
 
-def assert_guest_assets(page, expect):
+def assert_guest_assets(page, expect, hydration_timeout=15000):
+    html = page.locator("html")
+    expect(html, "workspace hydration: initial client mode not observed").to_have_attribute(
+        "data-experience", "mini", timeout=hydration_timeout,
+    )
     gate = page.get_by_role("button", name="Switch to full view and continue", exact=True)
+    expect(gate, "workspace controls: expected one Full view gate").to_have_count(1)
     gate.click()
+    expect(html, "workspace selection: Full view did not become the active mode").to_have_attribute(
+        "data-experience", "pro", timeout=10000,
+    )
+    expect(page.get_by_label("Full workspace view", exact=True), "workspace selection: Full control not pressed").to_have_attribute(
+        "aria-pressed", "true",
+    )
     collateral = page.get_by_role("heading", name="Risk & collateral", exact=True)
-    expect(collateral).to_be_visible()
+    expect(collateral, "collateral render: panel absent after Full view selected").to_be_visible(timeout=10000)
     collateral_panel = collateral.locator("xpath=ancestor::section[1]")
     collateral_prompt = collateral_panel.get_by_role("link", name=SIGN_IN, exact=True)
     expect(collateral_prompt).to_be_visible()
@@ -121,19 +132,28 @@ def make_context(browser):
 
 def run_preview(browser, expect):
     verify_ready_status()
-    rejected_approved_reads = []
+    diagnostics = {"approvedRedirects": 0, "approvedReadErrors": 0, "approvedHttpErrors": 0,
+                   "blockedRequests": 0, "pageErrors": 0}
 
     def route_read(route):
         request = route.request
         if not allowed_read(request.method, request.url):
+            diagnostics["blockedRequests"] += 1
             route.abort()
             return
-        response = route.fetch(max_redirects=0, max_retries=0, timeout=8000)
+        try:
+            response = route.fetch(max_redirects=0, max_retries=0, timeout=8000)
+        except Exception:
+            diagnostics["approvedReadErrors"] += 1
+            route.abort()
+            return
         if 300 <= response.status < 400:
-            rejected_approved_reads.append(urlsplit(request.url).path)
+            diagnostics["approvedRedirects"] += 1
             route.abort()
             response.dispose()
             return
+        if response.status >= 400:
+            diagnostics["approvedHttpErrors"] += 1
         try:
             route.fulfill(response=response)
         finally:
@@ -142,28 +162,41 @@ def run_preview(browser, expect):
     with make_context(browser) as context:
         context.route("**/*", route_read)
         page = context.new_page()
-        response = page.goto(URL, wait_until="domcontentloaded", timeout=20000)
-        if response is None or response.status != 200 or page.url != URL:
-            raise RuntimeError("Approved preview did not return a direct 200")
-        evidence = assert_guest_assets(page, expect)
-        if rejected_approved_reads or page.url != URL:
-            raise RuntimeError("Unexpected approved-read redirect during acceptance")
+
+        def count_page_error(_error):
+            diagnostics["pageErrors"] += 1
+
+        page.on("pageerror", count_page_error)
+        try:
+            response = page.goto(URL, wait_until="domcontentloaded", timeout=20000)
+            if response is None or response.status != 200 or page.url != URL:
+                raise RuntimeError("preview navigation: approved preview did not return a direct 200")
+            evidence = assert_guest_assets(page, expect)
+            if diagnostics["approvedRedirects"] or page.url != URL:
+                raise RuntimeError("preview navigation: unexpected redirect during acceptance")
+        except Exception:
+            print(json.dumps({"mode": "live-preview-failure-counts", **diagnostics}, sort_keys=True), flush=True)
+            raise
         return {"mode": "live-preview", "host": HOST, "deployment": DEPLOYMENT_ID,
                 "previewCommit": PREVIEW_COMMIT, "githubVercelStatusVerified": True, **evidence}
 
 
-def run_fixture(browser, expect, corrupt_collateral=""):
+def run_fixture(browser, expect, corrupt_collateral="", hydrated=True):
     with make_context(browser) as context:
         context.route("**/*", lambda route: route.abort())
         page = context.new_page()
         page.set_content(f"""
-          <button type="button" onclick="this.hidden=true;document.querySelector('main').hidden=false">Switch to full view and continue</button>
+          <button type="button" aria-label="Full workspace view" aria-pressed="false">Full</button>
+          <button type="button" onclick="this.hidden=true;document.querySelector('main').hidden=false;document.documentElement.dataset.experience='pro';document.querySelector('[aria-label=&quot;Full workspace view&quot;]').setAttribute('aria-pressed','true')">Switch to full view and continue</button>
           <main hidden><section><h2>Risk &amp; collateral</h2><a href="/login">Sign in to view your paper balance</a>{corrupt_collateral}</section>
           <section aria-label="Account activity"><div role="tablist">
           <button type="button" role="tab" aria-selected="false" onclick="this.setAttribute('aria-selected','true');document.getElementById('notice').hidden=false">Assets</button>
           </div><a id="notice" href="/login" hidden>Sign in to view your paper balance</a></section></main>
         """)
-        return {"mode": "synthetic-fixture", **assert_guest_assets(page, expect)}
+        if hydrated:
+            page.evaluate("document.documentElement.dataset.experience = 'mini'")
+        evidence = assert_guest_assets(page, expect, hydration_timeout=500)
+        return {"mode": "synthetic-fixture", **evidence}
 
 
 def verify_corrupted_collateral_is_rejected(browser, expect):
@@ -182,6 +215,17 @@ def verify_corrupted_collateral_is_rejected(browser, expect):
     return sorted(cases)
 
 
+def verify_ssr_without_hydration_is_rejected(browser, expect):
+    try:
+        run_fixture(browser, expect, hydrated=False)
+    except AssertionError as error:
+        if "workspace hydration: initial client mode not observed" not in str(error):
+            raise
+    else:
+        raise AssertionError("An SSR-only Full view gate passed the browser check")
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live-preview", action="store_true")
@@ -194,6 +238,7 @@ def main():
         else:
             result = run_fixture(browser, expect)
             result["corruptedCollateralRejected"] = verify_corrupted_collateral_is_rejected(browser, expect)
+            result["unhydratedGateRejected"] = verify_ssr_without_hydration_is_rejected(browser, expect)
     print(json.dumps(result, sort_keys=True))
 
 
