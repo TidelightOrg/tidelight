@@ -8,13 +8,15 @@ URL = f'https://{HOST}/login'
 HEAD = '34eaa0e863d0b7098159d1e6d39c264ed90343b0'
 INSPECTOR = 'https://vercel.com/tidelight-latest/tidelight/F1fkVRqqQnD7v2ATSdhdRoaWrWaw'
 FIXTURE = 'synthetic-fixture-only'
-HTML = """<form><input id=password type=password autocomplete=current-password>
-<button type=button aria-controls=password>Show</button>
+HTML = """<form><button type=button id=passwordMethod>Password</button><div id=passwordPanel hidden><input id=password type=password autocomplete=current-password>
+<button type=button aria-controls=password>Show</button></div>
 <button type=button id=signup>Create an account</button></form>
 <script>
 const input = document.querySelector('input'), toggle=document.querySelector('[aria-controls]');
 toggle.onclick=()=>{ input.type=input.type==='password'?'text':'password'; toggle.textContent=input.type==='password'?'Show':'Hide'; CORRUPT };
-document.querySelector('#signup').onclick=()=>{input.type='password';input.autocomplete='new-password';toggle.textContent='Show';};
+document.documentElement.dataset.experience='mini';
+document.querySelector('#passwordMethod').onclick=()=>{document.querySelector('#passwordPanel').hidden=false;};
+document.querySelector('#signup').onclick=()=>{document.querySelector('#passwordPanel').hidden=false;input.type='password';input.autocomplete='new-password';toggle.textContent='Show';};
 </script>"""
 INIT = """() => {
   window.qa = { submits: 0, storage: 0 };
@@ -40,57 +42,82 @@ def status_check():
     assert obj['sha'] == HEAD and any(x.get('context') == 'Vercel – tidelight' and x.get('state') == 'success'
       and x.get('target_url') == INSPECTOR for x in obj.get('statuses',[]))
 
-def exercise(browser,width,live=False,damage=''):
-    with browser.new_context(viewport={'width':width,'height':900},service_workers='block',accept_downloads=False) as c:
-        deny=[]
-        def route(r):
-            req=r.request
-            if not live or not approved(req.method,req.url):
-                if req.method not in ('GET','HEAD'): deny.append(req.method)
-                return r.abort()
-            response=r.fetch(max_redirects=0,max_retries=0,timeout=8000)
-            try:
-                if 300 <= response.status < 400 or 'set-cookie' in response.headers: raise AssertionError('Unexpected redirect or cookie write')
-                r.fulfill(response=response)
-            finally: response.dispose()
-        c.route('**/*',route)
-        c.route_web_socket('**/*',lambda ws: ws.close())
-        c.add_init_script(INIT)
-        p=c.new_page()
-        if live:
-            assert '--confirmed-exact-pin' in sys.argv, 'Verify exact preview host and SHA through Vercel first'
-            response=p.goto(URL,wait_until='domcontentloaded',timeout=15000)
-            assert response.status==200 and p.url==URL
+class ProofFailure(RuntimeError): pass
+
+def exercise(browser,width,live=False,damage='',invoke_init=True):
+    stage='context'
+    try:
+        with browser.new_context(viewport={'width':width,'height':900},service_workers='block',accept_downloads=False) as c:
+            deny, response_guard = [], []
+            fixture_url='https://example.test/login'
+            def route(r):
+                req=r.request
+                if not live and req.method=='GET' and req.url==fixture_url:
+                    return r.fulfill(status=200,content_type='text/html',body=HTML.replace('CORRUPT',damage))
+                if not live or not approved(req.method,req.url):
+                    if req.method not in ('GET','HEAD'): deny.append(True)
+                    return r.abort()
+                try:
+                    response=r.fetch(max_redirects=0,max_retries=0,timeout=8000)
+                    try:
+                        if 300 <= response.status < 400 or 'set-cookie' in response.headers:
+                            response_guard.append(True)
+                            return r.abort()
+                        r.fulfill(response=response)
+                    finally: response.dispose()
+                except Exception:
+                    response_guard.append(True)
+                    r.abort()
+            c.route('**/*',route)
+            c.route_web_socket('**/*',lambda ws: ws.close())
+            c.add_init_script(f'({INIT})()' if invoke_init else INIT)
+            p=c.new_page()
+            stage='document-response'
+            target=URL if live else fixture_url
+            response=p.goto(target,wait_until='domcontentloaded',timeout=15000)
+            assert response and response.status==200 and p.url==target and not response_guard
+            stage='init-guard'
+            assert p.evaluate("window.qa?.submits === 0 && window.qa?.storage === 0")
+            stage='hydration-mini'
             expect(p.locator('html')).to_have_attribute('data-experience','mini',timeout=12000)
-        else:
-            p.evaluate(INIT)
-            p.set_content(HTML.replace('CORRUPT',damage))
-        for mode in ('current-password','new-password'):
-            if mode=='new-password': p.get_by_role('button',name='Create an account',exact=True).click()
-            field=p.locator('#password')
-            if not field.count(): p.get_by_role('button',name='Password',exact=True).click()
-            expect(field).to_have_attribute('autocomplete',mode)
-            expect(field).to_have_attribute('type','password')
-            control=p.locator('button[aria-controls="password"]')
-            expect(control.filter(visible=True)).to_have_count(1)
-            expect(control).to_have_attribute('type','button')
-            assert control.evaluate('(e)=>{const r=e.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth;}'),'Toggle outside viewport'
-            field.fill(FIXTURE)
-            identity=field.element_handle()
-            field.focus()
-            p.keyboard.press('Tab')
-            for key,kind,label in [('Space','text','Hide'),('Enter','password','Show')]:
+            for mode in ('signin','signup'):
+                stage=mode+'-method'
+                field=p.locator('#password')
+                if mode=='signup':
+                    p.get_by_role('button',name='Create an account',exact=True).filter(visible=True).click()
+                elif not field.is_visible():
+                    p.get_by_role('button',name='Password',exact=True).filter(visible=True).click()
+                expect(field).to_be_visible()
+                expect(field).to_have_attribute('autocomplete','current-password' if mode=='signin' else 'new-password')
+                expect(field).to_have_attribute('type','password')
+                stage=mode+'-geometry'
+                control=p.locator('button[aria-controls="password"]').filter(visible=True)
+                expect(control).to_have_count(1)
+                expect(control).to_have_attribute('type','button')
+                assert control.evaluate('(e)=>{const r=e.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth;}')
+                field.fill(FIXTURE)
+                identity=field.element_handle()
+                stage=mode+'-tab'
+                field.focus()
+                p.keyboard.press('Tab')
                 expect(control).to_be_focused()
-                p.keyboard.press(key)
-                expect(field).to_have_attribute('type',kind,timeout=1250)
-                expect(p.get_by_role('button',name=re.compile(r'^'+label+r'\b'))).to_be_focused()
-                assert field.input_value()==FIXTURE,'Input value changed'
-                assert p.evaluate("(el)=>el===document.querySelector('#password')",identity),'Input replaced'
-            field.fill('')
-        assert p.evaluate('window.qa.submits')==0 and not deny, 'Submission or write request occurred'
-        assert p.evaluate('window.qa.storage')==0, 'Storage write attempted'
-        if live: assert p.evaluate('localStorage.length===0 && sessionStorage.length===0'), 'Storage changed'
-        if live: assert p.url==URL and not c.cookies(), 'Unexpected navigation or cookie'
+                for key,kind,label in [('Space','text','Show'),('Enter','password','Hide')]:
+                    stage=mode+'-'+key.lower()
+                    expect(control).to_be_focused()
+                    p.keyboard.press(key)
+                    expect(field).to_have_attribute('type',kind,timeout=1250)
+                    expect(control).to_have_text(re.compile(r'^'+('Hide' if label=='Show' else 'Show')+r'\b'))
+                    expect(control).to_be_focused()
+                    assert field.input_value()==FIXTURE
+                    assert p.evaluate("(el)=>el===document.querySelector('#password')",identity)
+                field.fill('')
+            stage='final-guard'
+            assert p.evaluate('window.qa.submits')==0 and not deny and not response_guard
+            assert p.evaluate('window.qa.storage')==0
+            assert p.evaluate('localStorage.length===0 && sessionStorage.length===0')
+            assert p.url==target and not c.cookies()
+    except Exception:
+        raise ProofFailure(stage) from None
 def main():
     live='--live-exact' in sys.argv
     if live:
@@ -102,11 +129,12 @@ def main():
     with sync_playwright() as pw, pw.chromium.launch(executable_path=chrome,args=['--disable-dev-shm-usage']) as b:
         for width in (390,1366):
             try: exercise(b,width,live)
-            except Exception: raise RuntimeError(('live' if live else 'synthetic')+'-acceptance-'+str(width)) from None
+            except ProofFailure as e: raise RuntimeError(('live' if live else 'synthetic')+'-'+str(width)+'-'+str(e)) from None
         if not live:
-            try: exercise(b,390,damage="input.value='';")
-            except AssertionError as e:
-                if str(e)!='Input value changed': raise
-            else: raise AssertionError('Broken fixture passed')
+            for opts,stage in [({"damage":"input.value='';"},'signin-space'),({"invoke_init":False},'init-guard')]:
+                try: exercise(b,390,**opts)
+                except ProofFailure as e:
+                    if str(e)!=stage: raise RuntimeError('synthetic-negative-unexpected-'+str(e)) from None
+                else: raise RuntimeError('negative-fixture-passed')
         print(('live-exact '+HEAD+' dpl_F1fkVRqqQnD7v2ATSdhdRoaWrWaw' if live else 'offline synthetic clean + corrupt rejection')+'; 390/1366; sign-in + signup')
 if __name__=='__main__':main()
