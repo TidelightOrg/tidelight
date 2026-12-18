@@ -161,6 +161,10 @@ export function applyBitgetCatalogObservation(
       result.sources[category] = "identity_conflict";
       continue;
     }
+    if (!rows.some(instrument => statusFor(instrument) !== null)) {
+      result.sources[category] = "invalid_evidence";
+      continue;
+    }
     const acceptedAt = { observedAt: clock.observedAt, providerTimestamp: clock.providerTimestamp };
     clocks[category] = acceptedAt;
     for (const id of new Set(rows.map(row => row.id))) {

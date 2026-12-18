@@ -167,3 +167,19 @@ test("delayed evaluation cannot expand provider skew or poison the spot watermar
   assert.equal(recovery.events[0]?.status, "online");
   assert.equal(recovery.events[0]?.previousStatus, "listed_not_open");
 });
+
+test("an unrecognized-only scan does not commit a clock ahead of supported status evidence", () => {
+  const known = record("RNVDAUSDT", "SPOT", "online", 1);
+  const base = apply(null, [known], 1);
+  const unknown = record("RNVDAUSDT", "SPOT", "unrecognized_state", 4);
+  const rejected = apply(base.state, [unknown, record("EXAMPLEUSDT", "USDT-FUTURES", "online", 4)], 4);
+  assert.equal(rejected.sources.SPOT, "invalid_evidence");
+  assert.deepEqual(rejected.state.clocks.SPOT, base.state.clocks.SPOT);
+  assert.equal(rejected.sources["USDT-FUTURES"], "available");
+  const corrected = apply(rejected.state, [record("RNVDAUSDT", "SPOT", "offline", 4)], 4);
+  assert.equal(corrected.sources.SPOT, "available");
+  assert.equal(corrected.events[0]?.status, "offline_or_maintenance");
+  const mixed = apply(corrected.state, [record("RNVDAUSDT", "SPOT", "online", 5), record("EXAMPLEUSDT", "SPOT", "unrecognized_state", 5)], 5);
+  assert.equal(mixed.sources.SPOT, "available");
+  assert.deepEqual(mixed.events.map(event => event.nativeSymbol), ["RNVDAUSDT"]);
+});
