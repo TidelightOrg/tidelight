@@ -358,3 +358,44 @@ test("no broad ANY request, unsupported limits, or invalid timing configuration 
   await assert.rejects(getOkxFundingHistoryMetadata({ instrumentId, limit: 401, fetcher: async () => Response.json({}) }), /between 1 and 400/);
   assert.throws(() => parseOkxCurrentFundingPayload({ instrumentId, payload: {}, retrievedAtMs: now, staleAfterMs: 0 }), /must be positive/);
 });
+
+test("current and history transports reject partial or redirected responses before parsing evidence", async () => {
+  for (const [load, row] of [
+    [getOkxCurrentFundingMetadata, syntheticOkxCurrentFundingRow(now)],
+    [getOkxFundingHistoryMetadata, syntheticOkxHistoryRow(now)],
+  ]) {
+    for (const scenario of ["partial", "redirect", "followed", "redirect-error", "rate-limited", "valid"]) {
+      let calls = 0, reads = 0, request;
+      const result = await load({
+        instrumentId, now: () => now,
+        fetcher: async (url, options) => {
+          calls++;
+          request = { url, options };
+          if (scenario === "redirect-error") throw new TypeError("synthetic guarded redirect");
+          const status = { partial: 206, redirect: 302, "rate-limited": 429 }[scenario] ?? 200;
+          const response = new Response(null, { status });
+          if (scenario === "followed") Object.defineProperty(response, "redirected", { value: true });
+          Object.defineProperty(response, "json", { value: async () => {
+            reads++;
+            return syntheticOkxFundingEnvelope([row]);
+          } });
+          return response;
+        },
+      });
+      assert.equal(calls, 1);
+      assert.equal(request.options.cache, "no-store");
+      assert.equal(request.options.redirect, "error");
+      assert.ok(request.options.signal instanceof AbortSignal);
+      assert.equal(reads, scenario === "valid" ? 1 : 0, scenario);
+      assert.equal(result.status, scenario === "valid" ? "available" : scenario === "rate-limited" ? "rate_limited" : "unavailable", scenario);
+      assert.equal(result.sourceUrl, request.url);
+      if (scenario === "valid") assert.ok(result.observations.length > 0);
+      else {
+        assert.deepEqual(result.observations, [], scenario);
+        assert.deepEqual(result.sourceRecords, [], scenario);
+      }
+      assert.equal(result.dataRightsStatus, "review_required");
+      assert.equal(result.publicDistributionAllowed, false);
+    }
+  }
+});
