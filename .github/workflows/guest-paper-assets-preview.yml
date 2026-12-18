@@ -1,0 +1,35 @@
+name: Guest paper Assets preview
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/guest-paper-assets-preview.yml
+      - scripts/check-paper-assets-preview.py
+      - scripts/test-paper-assets-preview-guard.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: >-
+      github.repository == 'TidelightOrg/tidelight' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.head.ref == 'test/guest-paper-assets-preview'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test-paper-assets-preview-guard.py
+      - name: Install pinned browser driver
+        run: |
+          python3 -m venv "$RUNNER_TEMP/guest-paper-assets"
+          "$RUNNER_TEMP/guest-paper-assets/bin/python" -m pip install --disable-pip-version-check playwright==1.62.0
+      - name: Exercise browser assertions with no network
+        run: '"$RUNNER_TEMP/guest-paper-assets/bin/python" scripts/check-paper-assets-preview.py'
+      - name: Check exact public preview, signed out
+        run: '"$RUNNER_TEMP/guest-paper-assets/bin/python" scripts/check-paper-assets-preview.py --live-preview'
