@@ -43,3 +43,5 @@ node scripts/replay-synthetic-bitget-listing.mjs --synthetic observe ./synthetic
 ```
 
 The first process seeds a dummy online baseline, the second reopens it and records one synthetic `offline_or_maintenance` transition, and the third treats that same capture as a replay. A second seed refuses to reuse or replace the directory. The CLI neither accepts external capture files nor makes provider requests, and its output is explicitly labeled synthetic. It is not a hosted store or a verified bit of venue history.
+
+Use only a trusted POSIX filesystem and a canonical path with no symlink ancestors. The command checks directory ownership and metadata, refuses existing SQLite sidecars, and rechecks file identities around database opens. The SQLite marker identifies the demo format, not its origin. These checks do not isolate the process from a malicious same-user process or make arbitrary paths safe. If a crash leaves a journal, keep that database untouched and start the disposable demo in a new directory.

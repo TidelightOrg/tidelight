@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -170,9 +170,11 @@ test("explicit offline CLI proves baseline, follow-up and replay across separate
     throw error;
   }
   t.after(() => rm(root, { recursive: true, force: true }));
+  root = await realpath(root);
   const path = join(root, "demo");
   const script = fileURLToPath(new URL("../scripts/replay-synthetic-bitget-listing.mjs", import.meta.url));
-  const run = (...args) => spawnSync(process.execPath, [script, ...args, path], { encoding: "utf8", timeout: 5_000 });
+  const atPath = (target, ...args) => spawnSync(process.execPath, [script, ...args, target], { encoding: "utf8", timeout: 5_000 });
+  const run = (...args) => atPath(path, ...args);
   assert.equal(run("seed").status, 2);
   const first = run("--synthetic", "seed");
   assert.equal(first.status, 0, first.stderr);
@@ -191,4 +193,26 @@ test("explicit offline CLI proves baseline, follow-up and replay across separate
   assert.equal(third.status, 0, third.stderr);
   assert.equal(JSON.parse(third.stdout).status, "no_evidence");
   assert.equal(JSON.parse(third.stdout).revision, "2");
+
+  const dbPath = join(path, "synthetic-listing.sqlite");
+  const before = await readFile(dbPath);
+  const linkedRoot = join(root, "linked-parent");
+  await symlink(root, linkedRoot);
+  assert.equal(atPath(join(linkedRoot, "demo"), "--synthetic", "observe").status, 1);
+  for (const suffix of ["-journal", "-wal", "-shm"]) {
+    await writeFile(dbPath + suffix, "synthetic marker", { mode: 0o600 });
+    assert.equal(run("--synthetic", "observe").status, 1);
+    assert.equal((await readFile(dbPath + suffix, "utf8")), "synthetic marker");
+    await unlink(dbPath + suffix);
+  }
+  await chmod(dbPath, 0o644);
+  assert.equal(run("--synthetic", "observe").status, 1);
+  await chmod(dbPath, 0o600);
+  assert.deepEqual(await readFile(dbPath), before);
+  const fd = new DatabaseSync(dbPath);
+  try { fd.exec("PRAGMA application_id=0"); }
+  finally { fd.close(); }
+  const foreign = await readFile(dbPath);
+  assert.equal(run("--synthetic", "observe").status, 1);
+  assert.deepEqual(await readFile(dbPath), foreign);
 });

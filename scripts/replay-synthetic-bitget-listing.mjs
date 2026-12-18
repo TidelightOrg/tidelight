@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
-import { chmod, lstat, mkdir, open } from "node:fs/promises";
-import { resolve, join } from "node:path";
+import { lstat, mkdir, open, realpath } from "node:fs/promises";
+import { dirname, resolve, join } from "node:path";
 import { buildMarketInstrumentId } from "../lib/market-instrument-schema.ts";
 import { openSyntheticListingCanary } from "./lib/bitget-synthetic-listing-store.mjs";
 
@@ -27,20 +27,53 @@ function fixture(tick, venueStatus) {
   };
 }
 
-async function assertDemoFile(directory, path) {
+async function trustedDirectory(directory) {
+  const uid = process.getuid?.();
+  if (!Number.isInteger(uid) || await realpath(directory) !== directory) {
+    throw new Error("Use a canonical directory on a trusted POSIX filesystem");
+  }
+  for (let path = directory;; path = dirname(path)) {
+    const info = await lstat(path);
+    const stickyRoot = info.uid === 0 && (info.mode & 0o1000) !== 0;
+    if (!info.isDirectory() || (info.uid !== 0 && info.uid !== uid) || ((info.mode & 0o022) !== 0 && !stickyRoot)) {
+      throw new Error("Unsafe directory ancestry for the synthetic replay");
+    }
+    if (dirname(path) === path) return uid;
+  }
+}
+
+async function checkedFile(directory, path, expected) {
+  const uid = await trustedDirectory(directory);
   const dir = await lstat(directory);
   const file = await lstat(path);
-  if (!dir.isDirectory() || !file.isFile() || file.nlink !== 1 || (dir.mode & 0o077) !== 0 || (file.mode & 0o077) !== 0) {
-    throw new Error("Expected a private synthetic directory and a regular private database");
+  if (dir.uid !== uid || file.uid !== uid || !file.isFile() || file.nlink !== 1 ||
+      (dir.mode & 0o077) !== 0 || (file.mode & 0o077) !== 0 ||
+      (expected && (expected.dev !== file.dev || expected.ino !== file.ino ||
+        expected.dirDev !== dir.dev || expected.dirIno !== dir.ino))) {
+    throw new Error("Expected the same owner-only synthetic directory and database");
   }
+  for (const suffix of ["-wal", "-shm", "-journal"]) {
+    const sidecar = await lstat(path + suffix).catch(error => {
+      if (error?.code === "ENOENT") return null;
+      throw error;
+    });
+    if (sidecar) throw new Error("Unexpected SQLite sidecar; leave the demo database untouched");
+  }
+  return { dev: file.dev, ino: file.ino, dirDev: dir.dev, dirIno: dir.ino };
+}
+
+async function assertDemoFile(directory, path) {
+  const fingerprint = await checkedFile(directory, path);
   const probe = new DatabaseSync(path, { readOnly: true });
   try {
-    if (probe.prepare("PRAGMA application_id").get().application_id !== applicationId) {
-      throw new Error("Refusing to modify a database not created by this synthetic replay");
+    if (probe.prepare("PRAGMA application_id").get().application_id !== applicationId ||
+        probe.prepare("PRAGMA journal_mode").get().journal_mode !== "delete") {
+      throw new Error("Refusing a database that does not match the synthetic replay format");
     }
   } finally {
     probe.close();
   }
+  return checkedFile(directory, path, fingerprint);
 }
 
 const [mode, action, target, ...extra] = process.argv.slice(2);
@@ -50,13 +83,14 @@ if (mode !== "--synthetic" || !["seed", "observe"].includes(action) || !target |
 } else {
   const directory = resolve(target), path = join(directory, stateName);
   const clock = demoTime + (action === "seed" ? 0 : 60_000);
-  let store;
+  let store, pendingConnection;
   try {
     if (action === "seed") {
+      await trustedDirectory(dirname(directory));
       await mkdir(directory, { mode: 0o700 });
       const handle = await open(path, "wx", 0o600);
       await handle.close();
-      await chmod(path, 0o600);
+      await checkedFile(directory, path);
       const db = new DatabaseSync(path);
       try {
         db.exec("PRAGMA application_id = " + applicationId);
@@ -64,8 +98,11 @@ if (mode !== "--synthetic" || !["seed", "observe"].includes(action) || !target |
         db.close();
       }
     }
-    await assertDemoFile(directory, path);
-    store = openSyntheticListingCanary(path, Date.now, 10_000, () => clock);
+    const fingerprint = await assertDemoFile(directory, path);
+    pendingConnection = new DatabaseSync(path);
+    await checkedFile(directory, path, fingerprint);
+    store = openSyntheticListingCanary(path, Date.now, 10_000, () => clock, pendingConnection, action === "seed");
+    pendingConnection = undefined;
     if (action === "observe" && store.read() === null) throw new Error("The synthetic baseline has not been seeded");
     const result = await store.observe({
       enabled: true, loadCatalog: () => fixture(clock, action === "seed" ? "online" : "offline"),
@@ -83,5 +120,6 @@ if (mode !== "--synthetic" || !["seed", "observe"].includes(action) || !target |
     process.exitCode = 1;
   } finally {
     store?.close();
+    pendingConnection?.close();
   }
 }

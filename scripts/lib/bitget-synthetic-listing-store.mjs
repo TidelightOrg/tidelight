@@ -1,10 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 import { runBitgetHostedListingObservation } from "../../lib/bitget-hosted-listing-observation.mjs";
 
-export function openSyntheticListingCanary(path, clock, leaseMs, observationClock = clock) {
+export function openSyntheticListingCanary(path, clock, leaseMs, observationClock = clock, connection, initialize = true) {
   if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) throw new TypeError("Invalid synthetic lease");
-  const db = new DatabaseSync(path);
-  db.exec(`
+  const db = connection ?? new DatabaseSync(path);
+  if (initialize) db.exec(`
     CREATE TABLE IF NOT EXISTS listing_canary (
       id INTEGER PRIMARY KEY CHECK(id = 1),
       lease_epoch INTEGER NOT NULL DEFAULT 0,
