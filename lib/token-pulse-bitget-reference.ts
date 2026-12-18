@@ -70,7 +70,6 @@ export function getTokenPulseBitgetReference(ticker: string, signal: AbortSignal
   if (cached) live.delete(ticker);
   const inFlight = pending.get(ticker);
   if (inFlight) return inFlight;
-  // Shared by callers in this warm instance only; no cross-instance or persistent Next cache.
   if (now < nextRealityStart || pending.size >= 1) return Promise.resolve(null);
   nextRealityStart = now + 1_001;
   const shared = readTokenPulseBitgetReference(ticker, AbortSignal.timeout(2_500)).then(value => {
