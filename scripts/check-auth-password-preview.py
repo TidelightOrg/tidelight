@@ -27,8 +27,9 @@ INIT = """() => {
   let sealed=false;
   window.addEventListener('submit',e=>{counters.submit++;e.preventDefault();e.stopImmediatePropagation();},true);
   for(const name of ['setItem','removeItem','clear']) Storage.prototype[name]=function(){counters.clientStorage++;};
-  const getter=Object.getOwnPropertyDescriptor(Document.prototype,'cookie').get;
-  Object.defineProperty(document,'cookie',{get:()=>getter.call(document),set:(value)=>{
+  const descriptor=Object.getOwnPropertyDescriptor(Document.prototype,'cookie');
+  if(!descriptor?.configurable || typeof descriptor.get!=='function' || typeof descriptor.set!=='function') throw Error('document-cookie-guard');
+  const blockCookie=function(value){
     const theme=value==='tidelight-theme=dark; Path=/; SameSite=Lax; Max-Age=31536000'
       || value==='tidelight-theme=white; Path=/; SameSite=Lax; Max-Age=31536000';
     const tz=value==='tidelight-timezone=UTC; Path=/; SameSite=Lax; Max-Age=31536000';
@@ -37,14 +38,25 @@ INIT = """() => {
     else if(theme)counters.bootTheme++;
     else counters.bootTimezone++;
     // Never forward any value to the browser cookie setter.
-  }});
+  };
+  const guardedCookie={get:descriptor.get,set:blockCookie,enumerable:descriptor.enumerable,configurable:false};
+  Object.defineProperty(Document.prototype,'cookie',guardedCookie);
+  Object.defineProperty(document,'cookie',guardedCookie);
+  if(Object.getOwnPropertyDescriptor(Document.prototype,'cookie')?.set!==blockCookie ||
+     Object.getOwnPropertyDescriptor(document,'cookie')?.set!==blockCookie) throw Error('document-cookie-guard');
   if ('cookieStore' in window) {
     const api=window.cookieStore;
     if (!api || typeof api.set!=='function' || typeof api.delete!=='function') throw Error('cookie-store-guard');
     for (const method of ['set','delete']) {
       const block=()=>{counters.cookieUnknown++;return Promise.resolve();};
-      Object.defineProperty(api,method,{value:block,configurable:false,writable:false});
-      if (api[method]!==block) throw Error('cookie-store-guard');
+      const proto=Object.getPrototypeOf(api);
+      let owner=proto;
+      while(owner && !Object.hasOwn(owner,method)) owner=Object.getPrototypeOf(owner);
+      if(!owner || !Object.getOwnPropertyDescriptor(owner,method)?.configurable) throw Error('cookie-store-guard');
+      const guardedMethod={value:block,configurable:false,writable:false};
+      Object.defineProperty(owner,method,guardedMethod);
+      Object.defineProperty(api,method,guardedMethod);
+      if (api[method]!==block || proto[method]!==block) throw Error('cookie-store-guard');
     }
   }
   Object.defineProperty(window,'qa',{value:Object.freeze({snapshot:()=>({...counters}),seal:()=>{sealed=true;}})});
@@ -177,6 +189,7 @@ def main():
                 ({"startup":"document.documentElement.dataset.experience='pro'; document.cookie='tidelight-theme=white; Path=/; SameSite=Lax; Max-Age=31536000';"},'final-cookieLate'),
                 ({"startup":"document.cookie='tidelight-theme=dark; Path=/; SameSite=None; Max-Age=31536000';"},'final-cookieUnknown'),
                 ({"damage":"document.cookie='tidelight-theme=white; Path=/; SameSite=Lax; Max-Age=31536000';"},'final-cookieLate'),
+                ({"damage":"Reflect.apply(Object.getOwnPropertyDescriptor(Document.prototype,'cookie').set,document,['auth-token=synthetic']);"},'final-cookieUnknown'),
                 ({"damage":"localStorage.setItem('synthetic-test','value');"},'final-clientStorage'),
                 ({"damage":"input.form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));"},'final-submit'),
             ]:
