@@ -16,6 +16,7 @@ export default function ResearchReplayShare({ researchRunId, compact = false, sh
   const [url, setUrl] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
   const [links, setLinks] = useState<ReplayLink[]>([]);
+  const revokedPaths = useRef(new Set<string>());
   const [linksLoaded, setLinksLoaded] = useState(false);
   useModalKeyboard({ open, dialogRef, initialFocusRef: closeButtonRef, returnFocusRef, onEscape: () => setOpen(false), closeOnEscape: !busy });
 
@@ -38,6 +39,9 @@ export default function ResearchReplayShare({ researchRunId, compact = false, sh
       const response = await fetch(`/api/research/replays/${encodeURIComponent(token ?? "")}`, { method: "DELETE" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not revoke this replay.");
+      const revokedPath = `/replay/${token}`;
+      revokedPaths.current.add(revokedPath);
+      setLinks(current => current.map(link => link.url === revokedPath ? { ...link, revoked: true } : link));
       setUrl(""); setExpiresAt(""); setOpen(false);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not revoke this replay."); }
     finally { setBusy(false); }
@@ -49,7 +53,7 @@ export default function ResearchReplayShare({ researchRunId, compact = false, sh
       const response = await fetch("/api/research/replays", { cache: "no-store" });
       const data = await response.json();
       if (!response.ok || !Array.isArray(data.replays)) throw new Error(data.error || "Could not load replay links.");
-      setLinks(data.replays);
+      setLinks(data.replays.map((link: ReplayLink) => revokedPaths.current.has(link.url) ? { ...link, revoked: true } : link));
       setLinksLoaded(true);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load replay links."); }
     finally { setBusy(false); }
@@ -62,6 +66,7 @@ export default function ResearchReplayShare({ researchRunId, compact = false, sh
       const response = await fetch(`/api/research/replays/${encodeURIComponent(token ?? "")}`, { method: "DELETE" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not revoke this replay.");
+      revokedPaths.current.add(link.url);
       setLinks(current => current.map(item => item.url === link.url ? { ...item, revoked: true } : item));
       if (url.endsWith(token ?? "")) { setUrl(""); setExpiresAt(""); }
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not revoke this replay."); }
