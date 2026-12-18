@@ -39,13 +39,13 @@ test("Market Map does not invent a marker for missing or inconsistent price rang
     const compiled = ts.transpileModule(readFileSync(new URL("../app/ui/market-universe.tsx", import.meta.url), "utf8"), {
       compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, esModuleInterop: true },
     }).outputText;
-    const module = { exports: {} };
+    const compiledModule = { exports: {} };
     new Function("module", "exports", "require", compiled)(
-      module, module.exports, (id) => Object.hasOwn(stubs, id) ? stubs[id] : require(id),
+      compiledModule, compiledModule.exports, (id) => Object.hasOwn(stubs, id) ? stubs[id] : require(id),
     );
     const target = document.getElementById("test");
     root = createRoot(target);
-    await React.act(async () => root.render(React.createElement(module.exports.default)));
+    await React.act(async () => root.render(React.createElement(compiledModule.exports.default)));
     assert.deepEqual(Array.from(target.querySelectorAll(".range-line"), (el) => el.querySelector("i")?.style.left ?? null),
       [null, null, null, null, "25%", "100%"]);
     assert.match(target.querySelector(".universe-range").textContent, /24H LOW.*24H HIGH.*20\.00/);
