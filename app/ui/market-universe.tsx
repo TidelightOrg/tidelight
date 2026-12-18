@@ -52,14 +52,22 @@ export default function MarketUniverse() {
 
   useEffect(() => {
     let active = true;
+    let latestSettled = 0;
+    let nextRequest = 0;
+    const settle = (id: number) => {
+      if (!active || id < latestSettled) return false;
+      latestSettled = id;
+      return true;
+    };
     const load = async () => {
+      const requestId = ++nextRequest;
       try {
         const response = await fetch("/api/market/universe", { cache: "no-store" });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error ?? "Market data unavailable");
-        if (active) { setPayload(body as MarketPayload); setError(""); setNow(Date.now()); }
+        if (settle(requestId)) { setPayload(body as MarketPayload); setError(""); setNow(Date.now()); }
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : "Could not load market data");
+        if (settle(requestId)) setError(cause instanceof Error ? cause.message : "Could not load market data");
       }
     };
     void load();
