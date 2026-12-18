@@ -78,6 +78,7 @@ function Result({ result, sheet }: { result: Extract<Comparison, { status: "calc
       {[sheet.left, sheet.right].map((leg, index) => <p key={index}>
         {index ? "B" : "A"} · {leg.source} · {leg.instrument} · {leg.assetId} · {leg.currency}<br />
         {leg.observedAt.replace("T", " ")} UTC · {funding ? "Settlement " + leg.settlementAt.replace("T", " ") + " UTC" : leg.session}
+        {funding && <><br />Entered rate: {leg.ratePct}% · Positive rate paid by {leg.positivePayer === "Long" ? "longs" : "shorts"} · Every {leg.intervalHours} {leg.intervalHours === "1" ? "hour" : "hours"}</>}
       </p>)}
     </details>
   </section>;
