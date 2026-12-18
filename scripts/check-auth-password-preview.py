@@ -1,4 +1,4 @@
-import re, sys
+import json, re, sys
 from urllib.parse import urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 from shutil import which
