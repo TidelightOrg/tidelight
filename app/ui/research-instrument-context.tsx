@@ -82,10 +82,15 @@ export function useResearchSessionSnapshot({ symbol, enabled, expectedUnderlying
   const catalogLoad = !current ? "loading" : catalog ? "loaded" : "unavailable";
   const evaluationTime = current && issuerResponseReceivedAt
     ? selectResearchSessionEvaluationTime(current.receivedAt, issuerResponseReceivedAt) : null;
-  const { instrument, underlying, context } = useMemo(() => spotVenueSnapshot({
+  const { instrument, underlying: evaluatedUnderlying, context } = useMemo(() => spotVenueSnapshot({
     symbol, catalog, expectedUnderlyingTicker, issuer, issuerFreshness,
     at: new Date(evaluationTime ?? NaN),
   }), [symbol, catalog, expectedUnderlyingTicker, issuer, issuerFreshness, evaluationTime]);
+  const receipt = current?.receivedAt;
+  const underlying = useMemo(() => {
+    if (evaluationTime || !receipt || !catalog) return evaluatedUnderlying;
+    return spotVenueSnapshot({ symbol, catalog, expectedUnderlyingTicker, issuer: null, issuerFreshness: null, at: new Date(receipt) }).underlying;
+  }, [evaluatedUnderlying, evaluationTime, receipt, symbol, catalog, expectedUnderlyingTicker]);
   return { symbol, underlying, issuer, issuerLoading, enabled, catalog, catalogLoad, instrument, context, evaluationTime };
 }
 
