@@ -113,6 +113,36 @@ test("baseline markers require a backed known status in the same product before 
   assert.deepEqual(next.report.changes.map(change => change.category), ["USDT-FUTURES"]);
 });
 
+test("rejects spoofed provenance even when identity, scope, and status are otherwise valid", async t => {
+  const store = storage(t);
+  await scan(store, [row("SPOT", "online", 1), row("USDT-FUTURES", "online", 1)], 1);
+  const tamper = [
+    entry => { entry.instrument.venueStatus = "offline"; entry.instrument.evidence[0].sourceUrl = "https://example.test/not-bitget"; },
+    entry => { entry.instrument.evidence[0].recordId = "SPOT:WRONGUSDT"; },
+    entry => { entry.instrument.evidence[0].publisher = "Not Bitget"; },
+    entry => { entry.instrument.evidence[0].observedAt = at(0); },
+    entry => { entry.providerTimestamp = at(0); },
+    entry => { entry.sourceUrl = "https://example.test/registry"; },
+    entry => { entry.snapshotId = "bitget-catalog:SPOT:" + at(0); },
+    entry => { entry.instrument.evidence.push({ ...entry.instrument.evidence[0] }); },
+  ];
+  for (const mutate of tamper) {
+    const corrupt = store.read();
+    const spot = Object.values(corrupt.value.observation.lastGoodEntries).find(entry => entry.instrument.venueProductId === "SPOT");
+    mutate(spot);
+    let catalogCalls = 0, casCalls = 0;
+    const result = await run({ enabled: true, store: { read: () => corrupt, compareAndSwap() { ++casCalls; } },
+      loadCatalog() { ++catalogCalls; return catalog([row("SPOT", "online", 2), row("USDT-FUTURES", "online", 2)]); },
+      now: () => Date.parse(at(2)) });
+    assert.deepEqual(result, { status: "invalid_state" });
+    assert.equal(catalogCalls, 0);
+    assert.equal(casCalls, 0);
+  }
+  const unchanged = await scan(store, [row("SPOT", "online", 2), row("USDT-FUTURES", "online", 2)], 2);
+  assert.equal(unchanged.status, "committed");
+  assert.equal(unchanged.report.changeCount, 0);
+});
+
 test("concurrent attempts against one revision yield a single committed baseline", async t => {
   const store = storage(t);
   let arrived = 0, open;
