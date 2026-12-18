@@ -10,7 +10,7 @@ import { PackageLanguageMark } from "./package-language-mark";
 import { RegistryFacts } from "./registry-facts";
 const snippets = {
   source: `cd public/components/mcp/server\nnpm ci\nnpm test\nnpm run build\n\nexport TIDELIGHT_API_KEY='YOUR_TIDELIGHT_PROJECT_KEY'\nnode ./dist/cli.js`,
-  client: `// General stdio client shape from the built source package\n{\n  "mcpServers": {\n    "tidelight": {\n      "command": "node",\n      "args": ["/absolute/path/to/tidelight/public/components/mcp/server/dist/cli.js"],\n      "env": {\n        "TIDELIGHT_API_KEY": "YOUR_TIDELIGHT_PROJECT_KEY"\n      }\n    }\n  }\n}`,
+  client: `{\n  "mcpServers": {\n    "tidelight": {\n      "command": "node",\n      "args": ["/absolute/path/to/tidelight/public/components/mcp/server/dist/cli.js"],\n      "env": {\n        "TIDELIGHT_API_KEY": "YOUR_TIDELIGHT_PROJECT_KEY"\n      }\n    }\n  }\n}`,
   hosted: `Endpoint: https://mcp.tidelight.app/mcp\nTransport: Streamable HTTP\nAuthentication:\n  OAuth when supported, or a scoped key\n  with bearer auth on the client.\n\nThis is an endpoint and authentication\nreference, not client-specific config.\nNever put live keys in shared config\nor source control.`,
 };
 type Snippet = keyof typeof snippets;
