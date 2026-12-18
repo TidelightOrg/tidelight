@@ -95,6 +95,7 @@ export default function MarketUniverse() {
       {error ? <div className="universe-stale" role="status">Showing the last Bitget response with its original timestamps. {error}</div> : null}
       <div className="universe-grid">{filteredAssets.slice(0, visibleCount).map((asset) => {
         const age = freshness(asset.providerTimestamp, payload.staleAfterMs, now);
+        const rangePosition = asset.low24h !== null && asset.high24h !== null && asset.low24h > 0 && asset.high24h > asset.low24h && asset.lastPrice >= asset.low24h && asset.lastPrice <= asset.high24h ? ((asset.lastPrice - asset.low24h) / (asset.high24h - asset.low24h)) * 100 : null;
         const instrument = asset.underlyingTicker ? `${asset.underlyingTicker} · ${asset.symbol}` : asset.symbol;
         return <article className="universe-card" key={asset.symbol}>
           <div className="universe-card-head">
@@ -105,7 +106,7 @@ export default function MarketUniverse() {
             <span className={`asset-class ${asset.kind}`}>{asset.kind === "rtoken" ? "rTOKEN" : asset.kind === "rwa" ? "RWA" : "SPOT"}</span>
           </div>
           <div className="universe-price">${price(asset.lastPrice)} <span className={asset.change24h !== null && asset.change24h < 0 ? "negative" : "positive"}>{asset.change24h === null ? "—" : `${asset.change24h >= 0 ? "+" : ""}${(asset.change24h * 100).toFixed(2)}%`}</span></div>
-          <div className="universe-range"><span><small>24H LOW</small><b>${price(asset.low24h)}</b></span><span className="range-line"><i style={{ left: `${asset.high24h && asset.low24h && asset.high24h > asset.low24h ? Math.max(0, Math.min(100, ((asset.lastPrice - asset.low24h) / (asset.high24h - asset.low24h)) * 100)) : 50}%` }} /></span><span><small>24H HIGH</small><b>${price(asset.high24h)}</b></span></div>
+          <div className="universe-range"><span><small>24H LOW</small><b>${price(asset.low24h)}</b></span><span className="range-line">{rangePosition === null ? null : <i style={{ left: `${rangePosition}%` }} />}</span><span><small>24H HIGH</small><b>${price(asset.high24h)}</b></span></div>
           <div className="universe-card-foot"><span className={age.fresh ? "quote-fresh" : "quote-stale"}><i /> {age.label}</span><span>VOL ${price(asset.turnover24h, 0)}</span></div>
           {asset.kind === "rtoken" ? <div className="universe-token-details"><span>Weekend flag: {asset.weekendTradable === true ? "Yes" : asset.weekendTradable === false ? "No" : "Unknown"}</span><span>{asset.tradingSessions.length ? asset.tradingSessions.map((value) => value.replaceAll("_", " ")).join(" · ") : "Session details pending"}</span></div> : null}
         </article>;
