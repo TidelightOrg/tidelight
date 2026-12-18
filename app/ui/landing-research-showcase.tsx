@@ -102,7 +102,7 @@ export default function LandingResearchShowcase() {
         <span className={styles.demoMark} aria-hidden="true">≈</span>
         {stages.map((item) => <button type="button" key={item.id} role="tab" id={`research-tab-${item.id}`} aria-selected={stageId === item.id} aria-controls="research-stage-panel" tabIndex={stageId === item.id ? 0 : -1} onClick={() => setStageId(item.id)}><span>{item.label}</span></button>)}
       </div>
-      <div className={styles.demoBody} id="research-stage-panel" role="tabpanel" aria-labelledby={`research-tab-${stage.id}`}>
+      <div className={styles.demoBody} id="research-stage-panel" role="tabpanel" tabIndex={0} aria-labelledby={`research-tab-${stage.id}`}>
         <div className={styles.story}><h3>{stage.title}</h3><p>{stage.summary}</p></div>
         <div className={styles.path}>
           <span className={styles.pathRail} aria-hidden="true"/>
@@ -122,10 +122,12 @@ export default function LandingResearchShowcase() {
         <div className={styles.frameworkTabs} role="tablist" aria-label="Choose a Tidelight integration" onKeyDown={(event) => handleTabKey(event, integrations, integrationId, (id) => setIntegrationId(id as typeof integrationId), "integration-tab")}>
           {integrations.map((item) => <button key={item.id} type="button" role="tab" id={`integration-tab-${item.id}`} aria-selected={integrationId === item.id} aria-controls="integration-code-panel" tabIndex={integrationId === item.id ? 0 : -1} onClick={() => { setIntegrationId(item.id); setCopied(false); }}><span className={styles.frameworkGlyph}><IntegrationMark id={item.id} /></span><span className={styles.frameworkLabel}>{item.label}</span></button>)}
         </div>
-        <div className={styles.codeHeading} id="integration-code-panel" role="tabpanel" aria-labelledby={`integration-tab-${integration.id}`}><div><span className={styles.codeDot}/><h3>{integration.title}</h3></div><button type="button" onClick={copyExample} aria-label={copied ? "Copied integration example" : "Copy integration example"}>{copied ? "Copied" : "Copy"}</button></div>
+        <div id="integration-code-panel" role="tabpanel" aria-labelledby={`integration-tab-${integration.id}`}>
+        <div className={styles.codeHeading}><div><span className={styles.codeDot}/><h3>{integration.title}</h3></div><button type="button" onClick={copyExample} aria-label={copied ? "Copied integration example" : "Copy integration example"}>{copied ? "Copied" : "Copy"}</button></div>
         <div className={styles.install}><span>GET STARTED</span><code>{integration.install}</code></div>
         <pre className={styles.code} aria-label={`${integration.label} code example`} tabIndex={0}><code>{highlightCode(integration.code)}</code></pre>
         <div className={styles.codeFoot}><span>SERVER-SIDE EXAMPLE</span><a href={integration.href} target="_blank" rel="noreferrer">Read the {integration.label} guide <b aria-hidden="true">↗</b></a></div>
+        </div>
       </div>
     </div>
   </section>;
