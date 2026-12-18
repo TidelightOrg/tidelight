@@ -182,8 +182,10 @@
   .workflowCopy small { margin-top: 3px; font-size: 13px; }
   .resources { display: grid; gap: 5px; }
   .resources ul { gap: 0 15px; }
-  .markets { column-gap: 10px; }
-  .marketList { order: 1; width: 100%; }
+  .markets { display: grid; gap: 10px; }
+  .marketList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .marketList a { padding-inline: 10px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+  .catalog { margin-inline-start: 0; justify-self: start; min-height: 44px; }
 }
 
 @media (forced-colors: active) {
