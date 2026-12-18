@@ -103,8 +103,9 @@ export function tokenPulsePrimaryEvidence(input: {
   const compares = [release.revenue.qoq, release.revenue.yoy].some(value => value && Number.isFinite(value.value));
   const comparisonNote = compares ? "" : " This source did not establish a comparable prior-period revenue change.";
   const reportedAmount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 }).format(release.revenue.value);
-  const sources = takeResearchEvidence([{ url: release.url, publisher: "SEC EDGAR", via: "Official source", publishedAt: release.publishedAt,
-    title: `SEC ${form} issuer earnings exhibit`, snippet: `Issuer reported ${reportedAmount} in revenue for the quarter ended ${release.periodEnd}.` }, reference]);
+  const citation: FlowEvidence = { url: release.url, publisher: "SEC EDGAR", via: "Official source", publishedAt: release.publishedAt,
+    title: `SEC ${form} issuer earnings exhibit`, snippet: `Issuer reported ${reportedAmount} in revenue for the quarter ended ${release.periodEnd}.` };
+  const sources = takeResearchEvidence([citation, reference]);
   return { issuer: issuerName, ticker, symbol, overview: `${intro} ${finding.text}${comparisonNote}${reconciliation}`,
     significance: `The filing is about ${issuerName}, not how r${ticker} moved on Bitget. The product reference establishes an issuer link, not the token’s price, liquidity, availability, or reaction.`,
     publishedAt: release.publishedAt, historical, earlierRelease: historical || hasLaterSamePeriod, filingUrls: finding.sourceUrls, sources };
