@@ -1,4 +1,12 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "test/guest-paper-assets-preview": false,
+      "test/corporate-action-preview-proof": false,
+      "test/auth-password-visibility-proof": false,
+      "review/pr913-pinned-public-acceptance": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/community-media-retention",
