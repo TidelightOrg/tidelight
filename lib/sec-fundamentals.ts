@@ -1,4 +1,7 @@
 import "server-only";
+import { normalizeSecCik, SecIssuerNotFoundError, secIdentityFromSubmissions, secUniqueTickerCik, type SecCompanyIdentity } from "./sec-issuer-identity.ts";
+export { SecIssuerNotFoundError };
+export type { SecCompanyIdentity };
 
 export type SecFact = { val: number; end: string; filed: string; form: string; fy?: number; fp?: string; start?: string };
 type CompanyFacts = { cik: number | string; entityName: string; facts: { [taxonomy: string]: Record<string, { label?: string; units?: Record<string, SecFact[]> }> } };
@@ -10,20 +13,6 @@ const SEC = "https://data.sec.gov";
 const SEC_WEB = "https://www.sec.gov";
 const identity = process.env.SEC_USER_AGENT || "Tidelight contact research@tidelight.app";
 const requestHeaders = { "User-Agent": identity, Accept: "application/json" };
-
-function normalizeSecCik(value: unknown): number | null {
-  const raw = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : typeof value === "string" ? value : "";
-  if (!/^\d{1,10}$/.test(raw)) return null;
-  const cik = Number(raw);
-  return Number.isSafeInteger(cik) && cik > 0 ? cik : null;
-}
-
-export class SecIssuerNotFoundError extends Error {
-  constructor(ticker: string) {
-    super(`No SEC registrant was found for ${ticker}.`);
-    this.name = "SecIssuerNotFoundError";
-  }
-}
 
 async function secJson<T>(url: string): Promise<T> {
   const response = await fetch(url, { headers: requestHeaders, next: { revalidate: 21600 }, signal: AbortSignal.timeout(12000) });
@@ -57,48 +46,15 @@ export type CompanyResearch = {
   analystTargets: { status: "available"; high: number | null; low: number | null; mean: number | null; median: number | null; updatedAt: string; source: "Finnhub" } | { status: "not_configured" } | { status: "unavailable" };
 };
 
-export type SecCompanyIdentity = {
-  ticker: string;
-  cik: string;
-  companyName: string;
-  exchange: string | null;
-  exchanges: string[];
-  exchangeRecordCount: number;
-  issuerRecordMatchCount: 1;
-  issuerIdentityVerified: true;
-  sourceUrl: string;
-  retrievedAt: string;
-};
-
 export async function getSecCompanyIdentity(ticker: string): Promise<SecCompanyIdentity> {
   const normalized = ticker.trim().toUpperCase();
   if (!/^[A-Z][A-Z0-9.]{0,9}$/.test(normalized)) throw new Error("sec-company-identity-invalid-ticker");
   const index = await secJson<TickerIndex>(`${SEC_WEB}/files/company_tickers.json`);
-  const matches = Object.values(index).filter((item) => typeof item?.ticker === "string" && item.ticker.toUpperCase() === normalized);
-  if (!matches.length) throw new SecIssuerNotFoundError(normalized);
-  if (matches.length !== 1) throw new Error(`SEC returned ${matches.length} registrant records for ${normalized}; issuer identity is ambiguous.`);
-  const matchCik = normalizeSecCik(matches[0].cik_str);
-  if (matchCik === null) throw new Error(`SEC returned an invalid registrant CIK for ${normalized}.`);
-  const cik = String(matchCik).padStart(10, "0");
+  const cik = secUniqueTickerCik(index, normalized);
   const submissions = await secJson<Submissions>(`${SEC}/submissions/CIK${cik}.json`);
-  if (normalizeSecCik(submissions.cik) !== matchCik) throw new Error(`SEC ticker and submissions records did not resolve to one issuer for ${normalized}.`);
-  const rawExchanges = submissions.exchanges ?? [];
-  if (!Array.isArray(rawExchanges) || rawExchanges.some((item) => typeof item !== "string")) throw new Error(`SEC returned malformed exchange records for ${normalized}.`);
-  const exchanges = rawExchanges;
-  const distinctExchanges = [...new Set(exchanges)];
-  return {
-    ticker: normalized,
-    cik,
-    companyName: submissions.name,
-    exchange: distinctExchanges.length === 1 ? distinctExchanges[0] : null,
-    exchanges,
-    exchangeRecordCount: exchanges.length,
-    issuerRecordMatchCount: 1,
-    issuerIdentityVerified: true,
-    sourceUrl: `${SEC_WEB}/edgar/browse/?CIK=${matchCik}`,
-    retrievedAt: new Date().toISOString(),
-  };
+  return secIdentityFromSubmissions(normalized, cik, submissions);
 }
+
 
 async function analystTargets(ticker: string): Promise<CompanyResearch["analystTargets"]> {
   const token = process.env.FINNHUB_API_KEY;
