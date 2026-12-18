@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { realityTimetable } from "@/lib/bitget-reality-timetable";
 import type { MarketAsset } from "@/lib/bitget-market";
@@ -46,6 +46,7 @@ export default function MarketUniverse() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<MarketUniverseFilter>("all");
   const [visibleCount, setVisibleCount] = useState(6);
+  const focusNewCardAt = useRef<number | null>(null);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
 
@@ -94,13 +95,18 @@ export default function MarketUniverse() {
     {!payload && !error ? <div className="universe-loading" role="status">Connecting to Bitget spot instruments and tickers…</div> : null}
     {payload ? <>
       {error ? <div className="universe-stale" role="status">Showing the last Bitget response with its original timestamps. {error}</div> : null}
-      <div className="universe-grid">{filteredAssets.slice(0, visibleCount).map((asset) => {
+      <div className="universe-grid">{filteredAssets.slice(0, visibleCount).map((asset, index) => {
         const age = freshness(asset.providerTimestamp, payload.staleAfterMs, now);
         const instrument = asset.underlyingTicker ? `${asset.underlyingTicker} · ${asset.symbol}` : asset.symbol;
         return <article className="universe-card" key={asset.symbol}>
           <div className="universe-card-head">
             <IssuerLogo className={`universe-logo ${asset.kind}`} ticker={asset.underlyingTicker ?? asset.baseCoin} logoUrl={asset.logoUrl ?? issuerLogoUrl(asset)} />
-            <Link className="universe-card-link universe-identity" href={`/markets/${encodeURIComponent(asset.symbol)}`} aria-label={`${asset.name} ${instrument} market details`}>
+            <Link ref={node => {
+              if (node && focusNewCardAt.current === index) {
+                focusNewCardAt.current = null;
+                node.focus();
+              }
+            }} className="universe-card-link universe-identity" href={`/markets/${encodeURIComponent(asset.symbol)}`} aria-label={`${asset.name} ${instrument} market details`}>
               <b>{asset.name}</b>{" "}<span>{instrument}</span>
             </Link>
             <span className={`asset-class ${asset.kind}`}>{asset.kind === "rtoken" ? "rTOKEN" : asset.kind === "rwa" ? "RWA" : "SPOT"}</span>
@@ -112,7 +118,10 @@ export default function MarketUniverse() {
         </article>;
       })}</div>
       {!filteredAssets.length ? <div className="universe-message">No Bitget spot assets match that search. Try another symbol or asset class.</div> : null}
-      {filteredAssets.length > visibleCount ? <button className="universe-more" type="button" onClick={() => setVisibleCount((count) => count + 6)}>Show 6 more assets <span>{visibleCount} of {filteredAssets.length}</span></button> : null}
+      {filteredAssets.length > visibleCount ? <button className="universe-more" type="button" onClick={(event) => {
+        if (document.activeElement === event.currentTarget) focusNewCardAt.current = visibleCount;
+        setVisibleCount((count) => count + 6);
+      }}>Show 6 more assets <span>{visibleCount} of {filteredAssets.length}</span></button> : null}
       <p className="universe-disclaimer"><span>i</span> Quotes are public Bitget spot snapshots, refreshed about every 15 seconds. Feed timestamps and asset classification are shown separately; this is not an order book or an instruction to trade.</p>
     </> : null}
   </section>;
