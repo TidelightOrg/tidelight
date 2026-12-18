@@ -33,9 +33,9 @@ function renderMatrix(market, versions) {
     if (id === "next/link" || id.startsWith("@/app/ui/")) return { default: EmptyPanel };
     return {};
   }
-  const module = { exports: {} };
-  new Function("require", "module", "exports", "React", outputText)(load, module, module.exports, React);
-  const html = renderToStaticMarkup(React.createElement(module.exports.default, { signedIn: true, initialRuns: [], initialMarketCategory: market }));
+  const moduleRecord = { exports: {} };
+  new Function("require", "module", "exports", "React", outputText)(load, moduleRecord, moduleRecord.exports, React);
+  const html = renderToStaticMarkup(React.createElement(moduleRecord.exports.default, { signedIn: true, initialRuns: [], initialMarketCategory: market }));
   const note = html.match(/<p class="strategy-history-note matrix-note">([^<]*)<\/p>/)?.[1];
   assert.ok(note?.includes("not a rotation portfolio"));
   return note;
