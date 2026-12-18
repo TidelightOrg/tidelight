@@ -8,6 +8,7 @@ import { describeInstrumentFreshness } from "@/lib/instrument-identity";
 import { countFreshBitgetRealityQuotes } from "@/lib/bitget-spot-quote-evidence";
 import { issuerLogoUrl } from "@/lib/issuer-logo";
 import IssuerLogo from "@/app/ui/issuer-logo";
+import { searchMarketUniverse, type MarketUniverseFilter } from "@/lib/market-universe-search";
 
 type MarketPayload = {
   provider: string;
@@ -21,8 +22,7 @@ type MarketPayload = {
   marketSessionStatus?: "available" | "empty" | "unavailable";
 };
 
-type Filter = "all" | "rtoken" | "rwa" | "crypto";
-const filterOptions: { value: Filter; label: string }[] = [
+const filterOptions: { value: MarketUniverseFilter; label: string }[] = [
   { value: "all", label: "All spot assets" }, { value: "rtoken", label: "rTokens" }, { value: "rwa", label: "Other RWA" }, { value: "crypto", label: "Crypto" },
 ];
 
@@ -44,7 +44,7 @@ function freshness(timestamp: number | null, staleAfterMs: number, now: number) 
 export default function MarketUniverse() {
   const [payload, setPayload] = useState<MarketPayload | null>(null);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<MarketUniverseFilter>("all");
   const [visibleCount, setVisibleCount] = useState(6);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
@@ -67,14 +67,7 @@ export default function MarketUniverse() {
     return () => { active = false; window.clearInterval(timer); window.clearInterval(clockTimer); };
   }, []);
 
-  const filteredAssets = useMemo(() => {
-    const text = query.trim().toLowerCase();
-    return (payload?.assets ?? []).filter((asset) => {
-      const matchesFilter = filter === "all" || (filter === "rtoken" ? asset.kind === "rtoken" : asset.kind === filter);
-      const matchesQuery = !text || `${asset.symbol} ${asset.baseCoin} ${asset.name} ${asset.underlyingTicker ?? ""}`.toLowerCase().includes(text);
-      return matchesFilter && matchesQuery;
-    });
-  }, [payload, query, filter]);
+  const filteredAssets = useMemo(() => searchMarketUniverse(payload?.assets ?? [], query, filter), [payload, query, filter]);
 
   const freshRealityCount = payload ? countFreshBitgetRealityQuotes(payload.assets, now, payload.staleAfterMs) : null;
   const listedRealityCount = payload ? payload.coverage.listedRTokens ?? payload.coverage.rTokens : null;
