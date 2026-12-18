@@ -58,6 +58,8 @@
 .sheet input::placeholder { color: var(--muted); opacity: 1; }
 .sheet input + .passwordLabel, .sheet button[type="submit"] { margin-top: 10px; }
 .passwordLabel { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.passwordField { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.passwordField button { padding-inline: 10px; font-size: 13px; min-height: 44px; }
 .passwordLabel span { color: var(--muted); font: 400 13px/1.4 var(--font); }
 .methods { display: flex; gap: 16px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
 .methods button {

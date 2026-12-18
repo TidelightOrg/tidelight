@@ -4,11 +4,21 @@ import { TidalPrint } from "../ui/tidal-print";
 import styles from "./entry.module.css";
 import Image from "next/image";
 import Link from "next/link";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { type ComponentProps, FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeInternalRedirect } from "@/lib/auth/safe-redirect";
 import { classifyServerSessionState, type ServerSessionState } from "@/lib/auth/session-check";
+
+function PasswordField(props: ComponentProps<"input">) {
+  const [visible, setVisible] = useState(false);
+  return <div className={styles.passwordField}>
+    <input {...props} type={visible ? "text" : "password"} spellCheck={false} autoCapitalize="none" />
+    <button type="button" aria-controls={props.id} onClick={() => setVisible(!visible)}>
+      {visible ? "Hide password" : "Show password"}
+    </button>
+  </div>;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -178,7 +188,7 @@ export default function LoginPage() {
         <h1>Choose a new password.</h1>
         <form onSubmit={submit}>
           <label htmlFor="password">New password</label>
-          <input id="password" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters" />
+          <PasswordField id="password" required minLength={8} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters" />
           <button type="submit" disabled={busy}>{busy ? "Updating…" : "Update password"}</button>
           {feedback}
         </form>
@@ -220,7 +230,7 @@ export default function LoginPage() {
               <label htmlFor="password">Password</label>
               {isSignUp && <span id="password-length">At least 8 characters</span>}
             </div>
-            <input id="password" type="password" required minLength={8} autoComplete={isSignUp ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} aria-describedby={isSignUp ? "password-length" : undefined} />
+            <PasswordField key={isSignUp ? "signup" : "signin"} id="password" required minLength={8} autoComplete={isSignUp ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} aria-describedby={isSignUp ? "password-length" : undefined} />
           </>}
           <button type="submit" disabled={pending}>{busy ? "Working…" : method === "link" ? "Send sign-in link" : method === "code" ? "Send email code" : isSignUp ? "Create account" : "Sign in with password"}</button>
           {feedback}
