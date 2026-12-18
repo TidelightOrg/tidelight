@@ -55,3 +55,45 @@ The existing META contract card remains scoped to METAUSDT. The public historica
 - [EWYUSDT cash dividend](https://www.bitget.com/support/articles/12560603903194): the later notice announced provisional USD 16.08/share, adding an amount to the [earlier schedule](https://www.bitget.com/support/articles/12560603902997), not proving payment. The [separate reduce-only announcement](https://www.bitget.com/support/articles/12560603903150) is not order-state or settlement evidence.
 
 The public archive uses the time the official-source text was checked, not an inferred publication instant. It did not capture raw notice bytes or digests. Bitget’s [methodology](https://www.bitget.com/support/articles/12560603902980) distinguishes its paid-dividends list from upcoming events. The [cash-dividend API changelog](https://www.bitget.com/docs/uta/changelog/2026-06) names a market endpoint, but its response and qualifications were not verified for these events. No actual settlement or split result record is included. The engine accepts a recorded result only when the source and digest differ from the announcement, it identifies the exact notice and contract, the dates are observable by the check time, and its claims match the result. Result acceptance is exercised with synthetic fixtures, not asserted for an account or these published events.
+
+## Offline review of a completed dividend record
+
+[Bitget’s public corporate-action page](https://www.bitget.com/trade-info/corporate-action) separates **Distributed** from **Pending**. Its [methodology](https://www.bitget.com/support/articles/12560603902980) describes the paid list as completed venue settlements. On 18 December a signed-out browser showed those two tabs but did not expose matching rows for the archive; the [documented market route](https://www.bitget.com/docs/uta/changelog/2026-06) did not supply a usable result in the bounded public checks. That is not evidence that either payment did or did not occur.
+
+The offline audit compares a **human-reviewed transcription of one public Distributed view** against the read-only Tidelight archive for the exact Bitget stock perpetual, USDT-FUTURES category and underlying ET ex-date. It never fetches Bitget, treats a schedule as a result, converts currencies, or verifies user account payments. It does not edit the archive or activate any position adjustment. Preserve the original public evidence separately for review; the local JSON SHA-256 binds the transcription, not the authenticity of the provider page or screenshot.
+
+1. Only transcribe rows whose Distributed status, exact contract and category, ex-date, per-share amount/currency and actual settlement timestamp are explicit in first-party evidence. If an identity or timezone is unclear, leave the result unverified. Remove all account and unrelated information.
+2. Create a UTF-8 JSON file with the following shape after reviewing it against that evidence. Include only one contract, use UTC for capture/review time, and use explicit UTC or UTC+08:00 for the venue result, never your browser’s default timezone. The row below is **synthetic**, not a payment claim:
+
+    ```json
+    {
+      "schema": "tidelight.bitget-distributed-dividend-transcript/v1",
+      "sourceUrl": "https://www.bitget.com/trade-info/corporate-action",
+      "view": "distributed",
+      "capturedAt": "2026-12-17T08:15:00Z",
+      "reviewedAt": "2026-12-17T08:20:00Z",
+      "rows": [
+        {
+          "venue": "Bitget",
+          "category": "USDT-FUTURES",
+          "productType": "stock_perpetual",
+          "contractSymbol": "EWYUSDT",
+          "underlyingExDateET": "2026-12-15",
+          "status": "distributed",
+          "settlementAt": "2026-12-15T09:03:00+08:00",
+          "amountPerShare": "16.09",
+          "currency": "USDT"
+        }
+      ]
+    }
+    ```
+
+3. Record its SHA-256 at review and supply that saved digest, not an automatically regenerated one:
+
+    ```sh
+    node scripts/audit-bitget-distributed-dividend.mjs \
+      --contract EWYUSDT --capture ./reviewed-dividends.json \
+      --sha256 <recorded-sha256> --as-of 2026-12-17T08:20:00.000Z
+    ```
+
+A match retains both the announced and transcript amounts and times; amounts with different stated currency units stay separate. Missing or duplicated matches, records before the announced settlement schedule, and results not observable at the supplied cutoff are withheld. An earlier official rescheduling requires separate evidence, not an override to this audit. A result labeled `matched_reviewed_transcript` does not confirm an exchange or account outcome independently of the supplied evidence. Nothing is written by the audit.
