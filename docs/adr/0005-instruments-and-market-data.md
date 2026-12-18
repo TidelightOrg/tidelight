@@ -41,6 +41,8 @@ A ticker string is not an instrument. Reality spot, listed perpetuals, and equit
 - SEC's fy/fp describe the filing that contains a fact. Retain these fields from the first eligible filing for this exact reporting interval so later comparative filings cannot rewrite its fiscal identity. (`lib/sec-fundamentals.ts`)
 - Keep links that fit the persisted research-source contract, without discarding other results. (`lib/token-pulse-sources.ts`)
 
+- A dated exchange holiday close can narrow only that venue’s schedule. For Nasdaq Christmas 2026, the dated alert and the ordinary matching rule establish the 16:00–17:00 ET overlap, not an earlier opening or a 13:00 handoff. Reporting windows do not establish exchange matching; the published closure ends at the explicitly announced Sunday restart. See [venue session calendars](../market-session-calendars.md). (`lib/venue-market-sessions.ts`)
+
 ## Consequences
 
 Code no longer repeats these constraints. Change the behavior only by updating this record and the implementation together. Applied migrations under `supabase/migrations/` are not rewritten.
