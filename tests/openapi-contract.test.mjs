@@ -72,3 +72,13 @@ test("free-form research admits optional owned context via an additive endpoint"
   assert.ok(operation.responses["404"]);
   assert.ok(operation.responses["409"]);
 });
+
+test("research job polling and cancellation document their runtime validation and outage responses", () => {
+  const { get, delete: cancel } = spec.paths["/research/jobs/{job_id}"];
+  for (const operation of [get, cancel]) {
+    for (const status of ["400", "503"]) {
+      assert.equal(operation.responses[status]?.$ref, "#/components/responses/Error");
+    }
+  }
+  assert.match(get.responses["200"].description, /result is null until successful completion/);
+});
