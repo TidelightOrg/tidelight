@@ -25,19 +25,29 @@ COUNTERS = ('submit','bootTheme','bootTimezone','cookieUnknown','cookieLate','cl
 INIT = """() => {
   const counters={submit:0,bootTheme:0,bootTimezone:0,cookieUnknown:0,cookieLate:0,clientStorage:0};
   let sealed=false;
-  Object.defineProperty(window,'qa',{value:Object.freeze({snapshot:()=>({...counters}),seal:()=>{sealed=true;}})});
   window.addEventListener('submit',e=>{counters.submit++;e.preventDefault();e.stopImmediatePropagation();},true);
   for(const name of ['setItem','removeItem','clear']) Storage.prototype[name]=function(){counters.clientStorage++;};
   const getter=Object.getOwnPropertyDescriptor(Document.prototype,'cookie').get;
   Object.defineProperty(document,'cookie',{get:()=>getter.call(document),set:(value)=>{
-    const theme=/^tidelight-theme=(dark|white); Path=\\/; SameSite=Lax; Max-Age=31536000$/.test(value);
+    const theme=value==='tidelight-theme=dark; Path=/; SameSite=Lax; Max-Age=31536000'
+      || value==='tidelight-theme=white; Path=/; SameSite=Lax; Max-Age=31536000';
     const tz=value==='tidelight-timezone=UTC; Path=/; SameSite=Lax; Max-Age=31536000';
     if(!theme&&!tz)counters.cookieUnknown++;
-    else if(sealed || document.documentElement?.dataset.experience==='mini')counters.cookieLate++;
+    else if(sealed || document.documentElement?.hasAttribute('data-experience'))counters.cookieLate++;
     else if(theme)counters.bootTheme++;
     else counters.bootTimezone++;
     // Never forward any value to the browser cookie setter.
   }});
+  if ('cookieStore' in window) {
+    const api=window.cookieStore;
+    if (!api || typeof api.set!=='function' || typeof api.delete!=='function') throw Error('cookie-store-guard');
+    for (const method of ['set','delete']) {
+      const block=()=>{counters.cookieUnknown++;return Promise.resolve();};
+      Object.defineProperty(api,method,{value:block,configurable:false,writable:false});
+      if (api[method]!==block) throw Error('cookie-store-guard');
+    }
+  }
+  Object.defineProperty(window,'qa',{value:Object.freeze({snapshot:()=>({...counters}),seal:()=>{sealed=true;}})});
 }"""
 def approved(method, url):
     p=urlsplit(url)
@@ -161,6 +171,10 @@ def main():
                 ({"damage":"input.value='';"},'signin-space'),
                 ({"invoke_init":False},'init-guard'),
                 ({"startup":"document.cookie='auth-token=synthetic';"},'final-cookieUnknown'),
+                ({"startup":"document.cookie='tidelight-theme=purple; Path=/; SameSite=Lax; Max-Age=31536000';"},'final-cookieUnknown'),
+                ({"startup":"document.cookie='tidelight-theme=dark; Path=/; SameSite=Lax; Max-Age=31536000\\n';"},'final-cookieUnknown'),
+                ({"startup":"document.cookie='tidelight-theme=dark; Path=/; SameSite=Lax; Max-Age=31536000';"},'bootstrap-counts'),
+                ({"startup":"document.documentElement.dataset.experience='pro'; document.cookie='tidelight-theme=white; Path=/; SameSite=Lax; Max-Age=31536000';"},'final-cookieLate'),
                 ({"startup":"document.cookie='tidelight-theme=dark; Path=/; SameSite=None; Max-Age=31536000';"},'final-cookieUnknown'),
                 ({"damage":"document.cookie='tidelight-theme=white; Path=/; SameSite=Lax; Max-Age=31536000';"},'final-cookieLate'),
                 ({"damage":"localStorage.setItem('synthetic-test','value');"},'final-clientStorage'),
