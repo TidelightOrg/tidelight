@@ -1,0 +1,7 @@
+# Guest paper Assets browser acceptance
+
+The check uses Playwright and the existing Chrome or Chromium binary. It signs in to nothing, uses a clean guest context, and blocks all browser writes, WebSockets, service workers, redirects, cross-origin requests and unapproved paths. It does not exercise orders, funding or quote availability. The browser reads the approved deployment's actual document and static files.
+
+The current immutable preview is the active Tidelight Latest deployment `dpl_981gQ7JiLvsFU1wU2TxiQtXL4CjK`, git source `c3392f02428572d410eac2f52c0777a8b46b81f7`, serving `tidelight-8spf51kf5-tidelight-latest.vercel.app`. Verify the exact team, project, READY preview state and git source in Vercel before any run. Never substitute production, a branch alias, a protected deployment, or an arbitrary URL. To accept a later revision, update the reviewed pinned host, deployment and commit together; do not reuse this result for a different revision.
+
+The GitHub workflow runs on its dedicated same-repository acceptance branch once, or manually after landing on the default branch. It runs the pure guard tests, Chrome against an offline synthetic fixture, then Chrome against the pinned preview. The fixture proves the assertions are usable; only log output with mode `live-preview` verifies the deployed guest flow. Set a new approved pin in source for a different preview; workflow inputs do not accept URLs.
