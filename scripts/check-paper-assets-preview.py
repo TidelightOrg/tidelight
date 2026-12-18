@@ -7,9 +7,9 @@ from shutil import which
 from urllib.parse import parse_qsl, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-HOST = "tidelight-8spf51kf5-tidelight-latest.vercel.app"
-DEPLOYMENT_ID = "dpl_981gQ7JiLvsFU1wU2TxiQtXL4CjK"
-PREVIEW_COMMIT = "c3392f02428572d410eac2f52c0777a8b46b81f7"
+HOST = "tidelight-rlmyev8ad-tidelight-latest.vercel.app"
+DEPLOYMENT_ID = "dpl_9j2N4LvwCGSTZWfo3ReiMNhNJVK2"
+PREVIEW_COMMIT = "aed0d631b323da7513d51cd4694f9212ea4db9c0"
 URL = f"https://{HOST}/futures"
 SIGN_IN = "Sign in to view your paper balance"
 GITHUB_STATUS = f"https://api.github.com/repos/TidelightOrg/tidelight/commits/{PREVIEW_COMMIT}/status"
