@@ -23,6 +23,8 @@ function PasswordField(props: ComponentProps<"input">) {
 export default function LoginPage() {
   const router = useRouter();
   const emailInput = useRef<HTMLInputElement>(null);
+  const emailLinkHeading = useRef<HTMLHeadingElement>(null);
+  const emailLinkFocusIntent = useRef<"confirmation" | "email" | null>(null);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [method, setMethod] = useState<"link" | "code" | "password">("link");
@@ -39,6 +41,16 @@ export default function LoginPage() {
   const passkeysEnabled = process.env.NEXT_PUBLIC_SUPABASE_PASSKEYS_ENABLED === "true";
   const googleEnabled = process.env.NEXT_PUBLIC_SUPABASE_GOOGLE_ENABLED === "true";
   const emailCodesEnabled = process.env.NEXT_PUBLIC_SUPABASE_EMAIL_OTP_ENABLED === "true";
+
+  useEffect(() => {
+    if (sent && emailLinkFocusIntent.current === "confirmation") {
+      emailLinkFocusIntent.current = null;
+      emailLinkHeading.current?.focus();
+    } else if (!sent && emailLinkFocusIntent.current === "email") {
+      emailLinkFocusIntent.current = null;
+      emailInput.current?.focus();
+    }
+  }, [sent]);
 
   function requestedNext() {
     const candidate = new URLSearchParams(window.location.search).get("next");
@@ -133,7 +145,10 @@ export default function LoginPage() {
       const authError = authResult && typeof authResult === "object" && "error" in authResult ? authResult.error : authResult;
       if (authError) throw authError;
       if (method === "code") setCodeSent(true);
-      else if (method === "link" || isSignUp) setSent(true);
+      else if (method === "link" || isSignUp) {
+        if (method === "link" && !isSignUp) emailLinkFocusIntent.current = "confirmation";
+        setSent(true);
+      }
       else { const serverSession = await confirmServerSession(); if (serverSession !== "authenticated") throw new Error(serverSessionError(serverSession)); router.replace(requestedNext()); router.refresh(); }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "";
@@ -193,9 +208,12 @@ export default function LoginPage() {
           {feedback}
         </form>
       </> : sent ? <>
-        <h1>{isSignUp ? "Confirm your account." : "Check your email."}</h1>
+        <h1 ref={isSignUp ? undefined : emailLinkHeading} tabIndex={isSignUp ? undefined : -1}>{isSignUp ? "Confirm your account." : "Check your email."}</h1>
         <p>Open the link sent to <b>{email}</b> on this device to continue.</p>
-        <button onClick={() => setSent(false)}>{isSignUp ? "Back to account creation" : "Use a different method"}</button>
+        <button onClick={() => {
+          if (!isSignUp) emailLinkFocusIntent.current = "email";
+          setSent(false);
+        }}>{isSignUp ? "Back to account creation" : "Use a different method"}</button>
       </> : codeSent ? <>
         <h1>Enter your 6-digit code.</h1>
         <p>We sent a one-time code to <b>{email}</b>. It expires in 10 minutes and can only be used once.</p>
