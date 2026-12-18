@@ -296,7 +296,6 @@ class Client:
             yield from page.data
             if page.next_cursor is None:
                 return
-            # Brent-style checkpointing detects longer cursor cycles without retaining every page.
             if page.next_cursor == cursor or page.next_cursor == checkpoint:
                 raise ApiError(0, "invalid_response", "The API returned a repeated pagination cursor.", page.request_id)
             cursor = page.next_cursor
