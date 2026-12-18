@@ -198,7 +198,7 @@ paths:
       summary: Get a research job status and completed snapshot
       responses:
         '200':
-          description: Job status; result is present only after successful completion
+          description: Job status; result is null until successful completion
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ResearchJob' }
@@ -207,6 +207,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
     delete:
       operationId: cancelResearchJob
       summary: Cancel a queued job or request cancellation of a running job
@@ -222,11 +223,13 @@ paths:
                   job_id: { type: string, format: uuid }
                   status: { type: string, enum: [cancelled, cancellation_requested] }
                   request_id: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /webhooks:
     get:
       operationId: listWebhooks
