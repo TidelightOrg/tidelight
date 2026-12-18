@@ -15,7 +15,7 @@ function clock(at: string, zone: string) {
 export default function MarketSessionIndicator({ snapshot, onInspect }: { snapshot: ResearchSnapshot; onInspect: () => void }) {
   const shell = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
-  const { context, issuerLoading, enabled, evaluationTime, expectedUnderlyingTicker, catalogLoad } = snapshot;
+  const { context, issuerLoading, enabled, evaluationTime, underlying, catalogLoad } = snapshot;
   const pending = enabled && (catalogLoad === "loading" || issuerLoading);
   const ready = enabled && !pending && evaluationTime;
   const exchange = context.provenance.issuer.exchange;
@@ -56,7 +56,7 @@ export default function MarketSessionIndicator({ snapshot, onInspect }: { snapsh
       </svg>
       <span className={styles.summaryCopy} aria-live="polite">
         <b>{title}</b>
-        <small>{ready ? `As of ${clock(ready, "America/New_York")}` : expectedUnderlyingTicker ? `${expectedUnderlyingTicker} · underlying stock` : "Underlying stock"}</small>
+        <small>{ready ? `As of ${clock(ready, "America/New_York")}` : underlying?.assetClass === "equity" ? `${underlying.symbol} · underlying stock` : "Underlying venue schedule"}</small>
       </span>
       <span className={styles.chevron} aria-hidden="true">⌄</span>
     </summary>
