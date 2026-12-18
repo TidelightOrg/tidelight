@@ -1,0 +1,31 @@
+name: Corporate action preview proof
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/corporate-action-preview-proof.yml
+      - scripts/check-corporate-action-preview-proof.py
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    if: >-
+      github.repository == 'TidelightOrg/tidelight' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'test/corporate-action-preview-proof'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install pinned browser driver
+        run: |
+          python3 -m venv "$RUNNER_TEMP/corporate-action-proof"
+          "$RUNNER_TEMP/corporate-action-proof/bin/python" -m pip install --disable-pip-version-check playwright==1.62.0
+      - name: Exercise isolated browser fixtures
+        run: '"$RUNNER_TEMP/corporate-action-proof/bin/python" scripts/check-corporate-action-preview-proof.py'
+      - name: Verify exact signed-out preview
+        run: '"$RUNNER_TEMP/corporate-action-proof/bin/python" scripts/check-corporate-action-preview-proof.py --live-preview'
