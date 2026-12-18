@@ -20,7 +20,7 @@ test("landing showcase panels expose their associated content and preserve arrow
     const componentModule = { exports: {} };
     runInNewContext(output, { module: componentModule, exports: componentModule.exports, document, require(name) {
       if (name === "react" || name === "react/jsx-runtime") return require(name);
-      if (name === "next/link") return ({ children, ...props }) => React.createElement("a", props, children);
+      if (name === "next/link") return function FixtureLink({ children, ...props }) { return React.createElement("a", props, children); };
       if (name.endsWith(".module.css")) return new Proxy({}, { get: (_, key) => key === "__esModule" ? false : key });
       throw new Error("Unexpected fixture import: " + name);
     } });
