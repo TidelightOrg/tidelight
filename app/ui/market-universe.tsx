@@ -90,6 +90,7 @@ export default function MarketUniverse() {
       <div className="universe-filters" role="group" aria-label="Filter asset class">{filterOptions.map((item) => <button type="button" key={item.value} className={filter === item.value ? "selected" : ""} aria-pressed={filter === item.value} onClick={() => { setFilter(item.value); setVisibleCount(6); }}>{item.label}</button>)}</div>
     </div>
     {error && !payload ? <div className="universe-message" role="alert"><b>Live feed is unavailable right now.</b><span>{error}</span><small>We won’t substitute sample or stale prices.</small></div> : null}
+    <p className="sr-only" role="status" aria-atomic="true">{payload && (query.trim() || filter !== "all") ? filteredAssets.length === 0 ? "No matching assets." : `Showing ${Math.min(visibleCount, filteredAssets.length)} of ${filteredAssets.length} matching ${filteredAssets.length === 1 ? "asset" : "assets"}.` : ""}</p>
     {!payload && !error ? <div className="universe-loading" role="status">Connecting to Bitget spot instruments and tickers…</div> : null}
     {payload ? <>
       {error ? <div className="universe-stale" role="status">Showing the last Bitget response with its original timestamps. {error}</div> : null}
