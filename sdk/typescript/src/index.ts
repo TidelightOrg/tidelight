@@ -354,11 +354,20 @@ export class TidelightClient {
 
   async *tokenizedEquities(options: { limit?: number; signal?: AbortSignal } = {}): AsyncGenerator<TokenizedEquityInstrument> {
     let cursor: string | undefined;
+    let checkpoint: string | undefined;
+    let stride = 1;
+    let distance = 0;
     do {
       const page = await this.listTokenizedEquities({ ...options, cursor });
       yield* page.data;
-      if (page.next_cursor === cursor) throw new TidelightApiError(0, "invalid_response", "The API returned a repeated pagination cursor.", page.request_id);
+      // Brent-style checkpointing detects longer cursor cycles without retaining every page.
+      if (page.next_cursor === cursor || (page.next_cursor && page.next_cursor === checkpoint)) throw new TidelightApiError(0, "invalid_response", "The API returned a repeated pagination cursor.", page.request_id);
       cursor = page.next_cursor ?? undefined;
+      if (cursor && ++distance === stride) {
+        checkpoint = cursor;
+        stride *= 2;
+        distance = 0;
+      }
     } while (cursor);
   }
 
