@@ -295,7 +295,7 @@ export default function ResearchWorkspace({ qwenAvailable, initialQuestion = "",
               }}
               placeholder={mode === "mini" ? "What does this news mean for the company?" : "What could this weekend’s chip restrictions mean for NVDA?"}
               autoComplete="off" />
-            {question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { handoff?.clear(); setQuestion(""); setError(""); }}>×</button> : null}
+            {question ? <button type="button" className="research-clear" aria-label="Clear research question" title="Clear question" onClick={() => { handoff?.clear(); setQuestion(""); setError(""); questionInput.current?.focus(); }}>×</button> : null}
             <small>{question.length} / {questionMaxLength}</small>
             <button type="submit" id="analyze-button" disabled={isPending}><span>{isPending ? "Preparing" : !question.trim() ? translate("Enter a research question") : mode === "mini" ? translate("Choose a source to read") : translate("Analyze")}{mode !== "mini" && question.trim() ? copy(" with my sources", "我的来源") : null}</span><b>↗</b></button>
           </form>
