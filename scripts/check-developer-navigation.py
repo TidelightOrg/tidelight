@@ -20,7 +20,15 @@ def check_menu(page, width):
     expect(close).to_be_focused()
     expect(dock).to_be_hidden()
     assert dialog.evaluate("e => e.scrollWidth === e.clientWidth")
-    first = dialog.locator(".tic-mobile-menu-items > a").first
+    expect(dialog.locator(".tic-mobile-menu-items section")).to_have_count(2)
+    expect(dialog.locator(".tic-mobile-menu-items section > a")).to_have_count(6)
+    expect(dialog.locator('.tic-mobile-menu-items a[aria-current="page"]')).to_have_count(1)
+    assert dialog.locator(".tic-mobile-menu-items").evaluate(
+        """list => { const links = [...list.querySelectorAll("a")];
+        return links[links.length - 1].getBoundingClientRect().bottom -
+          links[0].getBoundingClientRect().top < 385; }"""
+    ), "Developer links must not stretch across the drawer"
+    first = dialog.locator(".tic-mobile-menu-items section > a").first
     title = dialog.locator(".tic-mobile-ecosystem")
     assert title.bounding_box()["y"] + title.bounding_box()["height"] <= first.bounding_box()["y"]
 
@@ -38,13 +46,18 @@ def check_menu(page, width):
     expect(switcher).to_be_hidden()
     expect(dialog).to_be_visible()
 
-    for control in dialog.locator(".tic-mobile-menu-items > a, .tic-mobile-menu-preferences button, .tic-mobile-menu-cta").all():
+    for control in dialog.locator(".tic-mobile-menu-items section > a, .tic-mobile-menu-preferences button, .tic-mobile-menu-cta").all():
         control.scroll_into_view_if_needed()
         assert control.evaluate("""el => {
           const rect = el.getBoundingClientRect();
           return rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth &&
             el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
         }"""), control.inner_text()
+    footer = dialog.locator(".tic-mobile-menu-footer")
+    assert footer.evaluate("""el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight;
+    }"""), "Utility controls and console should stay within the viewport"
     page.keyboard.press("Escape")
     expect(toggle).to_be_focused()
     if width <= 760:

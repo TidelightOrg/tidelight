@@ -307,3 +307,74 @@ html[data-language="zh-CN"] .tic-premium-hero h1 { letter-spacing: -.02em; line-
   .tic-platform-nav .tic-mobile-menu-panel :is(a, button) { scroll-margin-bottom: 0; }
   .tic-platform-nav .tic-mobile-menu-panel :focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 1px; }
 }
+
+/* Keep the mobile drawer independent from desktop navigation and its dock. */
+@media (max-width: 1200px) {
+  .tic-platform-nav .tic-mobile-menu-panel:not([hidden]) {
+    --tic-drawer-gutter: clamp(12px, 4vw, 26px);
+    --tic-drawer-surface: color-mix(in srgb, var(--panel) 97%, var(--bg));
+    padding: 0;
+    overflow: hidden;
+    gap: 0;
+    background: var(--tic-drawer-surface);
+  }
+  .tic-platform-nav .tic-mobile-menu-panel > .tic-mobile-menu-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding: 8px;
+  }
+  .tic-platform-nav .tic-mobile-menu-heading,
+  .tic-platform-nav .tic-mobile-menu-scroll,
+  .tic-platform-nav .tic-mobile-menu-footer {
+    padding-inline: max(var(--tic-drawer-gutter), env(safe-area-inset-left)) max(var(--tic-drawer-gutter), env(safe-area-inset-right));
+  }
+  .tic-platform-nav .tic-mobile-menu-heading {
+    padding-block: max(8px, env(safe-area-inset-top)) 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tic-platform-nav .tic-mobile-menu-heading .tic-brand { flex: 1; min-width: 0; min-height: 44px; }
+  .tic-platform-nav .tic-mobile-menu-heading .tic-brand > span:last-child {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .tic-platform-nav .tic-mobile-menu-scroll > * { max-width: 660px; margin-inline: auto; }
+  .tic-platform-nav .tic-mobile-menu-brand-row,
+  .tic-platform-nav .tic-mobile-menu-footer > * { max-width: 660px; margin-inline: auto; }
+  .tic-platform-nav .tic-mobile-menu-ecosystem { margin-block: 6px 5px; }
+  .tic-platform-nav .tic-mobile-menu-items { display: grid; gap: 10px; padding-block: 2px 10px; }
+  .tic-platform-nav .tic-mobile-menu-items section { display: grid; gap: 2px; }
+  .tic-platform-nav .tic-mobile-menu-items section > p {
+    margin: 0 0 3px; padding-inline: 8px; color: var(--muted);
+    font-size: 11px; font-weight: 650; line-height: 1.4;
+  }
+  .tic-platform-nav .tic-mobile-menu-items section > a {
+    display: grid; grid-template-columns: minmax(0, 1fr) 19px; align-items: center;
+    gap: 8px; min-height: 48px; padding: 5px 9px;
+    border: 1px solid transparent; border-radius: 10px; color: var(--text);
+  }
+  .tic-platform-nav .tic-mobile-menu-items section > a > span:first-child { display: grid; gap: 1px; }
+  .tic-platform-nav .tic-mobile-menu-items strong { font-size: 15px; font-weight: 650; letter-spacing: -.014em; line-height: 1.25; }
+  .tic-platform-nav .tic-mobile-menu-items small { font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+  .tic-platform-nav .tic-mobile-menu-items a[aria-current="page"] {
+    border-color: color-mix(in srgb, var(--brand-teal) 35%, var(--line));
+    background: color-mix(in srgb, var(--brand-teal) 9%, var(--panel));
+    box-shadow: inset 3px 0 var(--brand-teal);
+  }
+  .tic-platform-nav .tic-mobile-menu-items a:hover { background: color-mix(in srgb, var(--brand-teal) 7%, var(--panel)); }
+  .tic-platform-nav .tic-mobile-menu-items .tic-mobile-menu-arrow { color: var(--muted); font-size: 21px; justify-self: center; line-height: 1; }
+  .tic-platform-nav .tic-mobile-menu-footer {
+    display: grid; gap: 5px; border-top: 1px solid var(--line);
+    padding-block: 5px max(8px, env(safe-area-inset-bottom));
+  }
+  .tic-platform-nav .tic-mobile-menu-preferences {
+    width: 100%; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    align-items: center; gap: 5px 12px; margin-block: 0; padding: 0;
+    font-size: 11px;
+  }
+  .tic-platform-nav .tic-mobile-menu-preferences > div { gap: 2px 6px; }
+  .tic-platform-nav .tic-mobile-menu-cta { justify-self: center; margin-block: 0; }
+}
+@media (max-width: 380px) and (max-height: 610px) {
+  .tic-platform-nav .tic-mobile-menu-preferences > div { align-items: flex-start; }
+}

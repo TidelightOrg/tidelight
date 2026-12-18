@@ -3,8 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ThemeQuickSwitch } from "@/app/ui/theme-provider";
-import { LanguageToggle } from "@/app/ui/language-provider";
+import { LanguageToggle, useLanguage } from "@/app/ui/language-provider";
 import { useModalKeyboard } from "@/app/ui/use-modal-keyboard";
 import { EcosystemSwitcher } from "./ecosystem-switcher";
 
@@ -38,6 +39,14 @@ const menuItems = [
 ] as const;
 
 export function PlatformNav({ active = "platform", ecosystem, packageHome = false }: PlatformNavProps) {
+  const pathname = usePathname();
+  const { language } = useLanguage();
+  const chinese = language === "zh-CN";
+  const activeItem = pathname === "/developers/integrations" ? "integrations" : active;
+  const groups = [
+    { label: chinese ? "开发资源" : "Build", items: menuItems.slice(0, 4) },
+    { label: chinese ? "服务与支持" : "Help & status", items: menuItems.slice(4) },
+  ];
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
   const menuTitleId = useId();
@@ -117,27 +126,34 @@ export function PlatformNav({ active = "platform", ecosystem, packageHome = fals
               <span className="tic-mobile-menu-icon" aria-hidden="true"><i /><i /></span>
             </button>
           </div>
+        </div>
+        <div className="tic-mobile-menu-scroll">
           <div className="tic-mobile-ecosystem">
             <p className="tic-eyebrow" id={menuTitleId}>DEVELOPER PLATFORM</p>
             {menuOpen ? <EcosystemSwitcher current={currentSystem} inline /> : null}
           </div>
-        </div>
-        <div className="tic-mobile-menu-items">
-          {menuItems.map(item => <Link
+          <div className="tic-mobile-menu-items">
+            {groups.map(group => <section key={group.items[0].key} aria-label={group.label}>
+              <p aria-hidden="true">{group.label}</p>
+              {group.items.map(item => <Link
             href={item.key === "support" && active === "packages" ? "https://tidelight.app/developers/support?ecosystem=packages" : item.href}
             key={item.key}
-            aria-current={item.key === active ? "page" : undefined}
+            aria-current={item.key === activeItem ? "page" : undefined}
             onClick={() => setMenuOpen(false)}
           >
             <span><strong>{item.title}</strong><small>{item.note}</small></span>
-            <span className="tic-mobile-menu-arrow" aria-hidden="true">→</span>
-          </Link>)}
+            <span className="tic-mobile-menu-arrow" aria-hidden="true">›</span>
+              </Link>)}
+            </section>)}
+          </div>
         </div>
+        <div className="tic-mobile-menu-footer">
         <div className="tic-mobile-menu-preferences">
           <div><span>Appearance</span><ThemeQuickSwitch /></div>
           <div><span>Language</span><LanguageToggle className="tic-language-toggle" /></div>
         </div>
         <Link href={consoleHref} className="tic-button tic-primary tic-mobile-menu-cta" onClick={() => setMenuOpen(false)}>{currentSystem === "packages" ? "Open package dashboard" : "Open console"} <span aria-hidden="true">→</span></Link>
+        </div>
       </div>
     </div>
   </nav>{!menuOpen && active !== "support" ? <DeveloperMobileDock current={active === "packages" ? "packages" : "platform"} packageHref={packageHome ? "https://package.tidelight.app/" : undefined} /> : null}</>;
