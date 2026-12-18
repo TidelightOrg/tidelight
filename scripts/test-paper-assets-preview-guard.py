@@ -20,6 +20,16 @@ class PreviewGuardTest(unittest.TestCase):
                     "https://guest@" + harness["HOST"] + "/futures"):
             self.assertFalse(read("GET", url), url)
 
+    def test_status_requires_exact_commit_and_active_deployment(self):
+        verify = harness["approved_status"]
+        match = {"context": "Vercel – tidelight", "state": "success",
+                 "target_url": harness["VERCEL_STATUS_TARGET"]}
+        expected = {"sha": harness["PREVIEW_COMMIT"], "statuses": [match]}
+        self.assertTrue(verify(expected))
+        self.assertFalse(verify(dict(expected, sha="different")))
+        self.assertFalse(verify(dict(expected, statuses=[dict(match, state="pending")])))
+        self.assertFalse(verify(dict(expected, statuses=[dict(match, target_url="https://vercel.com/tessera/tidelight/old")])))
+
     def test_no_writes_or_unapproved_paths(self):
         for path in ("/api/futures/orders?evaluate=1", "/login", "/_next/image?url=https://example.net",
                      "/futures?_rsc=abc&next=https://example.net", "/_next/static/../api/orders"):
