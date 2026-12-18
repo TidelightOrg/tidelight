@@ -61,6 +61,10 @@ test("baselines products independently and reports only committed post-baseline 
   assert.equal(b.report.changes[0].delistingStatus, "unverified");
   assert.equal(b.report.confirmedDelistings, 0);
   assert.deepEqual(store.read().value.report, b.report);
+  const c = await scan(store, [row("USDT-FUTURES", "online", 3)], 3);
+  assert.equal(c.status, "committed");
+  assert.deepEqual(c.report.baselinedNow, []);
+  assert.deepEqual(c.report.changes.map(change => [change.category, change.kind]), [["USDT-FUTURES", "venue_status_changed"]]);
 });
 
 test("unknown status does not qualify a product baseline", async t => {
@@ -82,6 +86,31 @@ test("replay, stale data, empty data, and malformed state cannot overwrite a bas
   }
   const malformed = { read: () => ({ revision: "", value: {} }), compareAndSwap: () => assert.fail() };
   assert.equal((await run({ enabled: true, store: malformed, loadCatalog: () => assert.fail() })).status, "invalid_state");
+});
+
+test("baseline markers require a backed known status in the same product before reading the feed", async t => {
+  const store = storage(t);
+  await scan(store, [row("SPOT", null, 1), row("USDT-FUTURES", "online", 1)], 1);
+  const futureOnly = store.read();
+  const falselyBaselined = structuredClone(futureOnly);
+  falselyBaselined.value.baselined.SPOT = true;
+  const missingMarker = structuredClone(futureOnly);
+  delete missingMarker.value.baselined["USDT-FUTURES"];
+  const unknownStatus = structuredClone(futureOnly);
+  Object.values(unknownStatus.value.observation.lastGoodEntries)[0].instrument.venueStatus = null;
+  for (const entry of [falselyBaselined, missingMarker, unknownStatus]) {
+    let catalogCalls = 0, casCalls = 0;
+    const result = await run({ enabled: true, store: { read: () => entry, compareAndSwap() { ++casCalls; } },
+      loadCatalog() { ++catalogCalls; return catalog([row("SPOT", "online", 2)]); },
+      now: () => Date.parse(at(2)) });
+    assert.deepEqual(result, { status: "invalid_state" });
+    assert.equal(catalogCalls, 0);
+    assert.equal(casCalls, 0);
+  }
+  const next = await scan(store, [row("SPOT", "online", 2), row("USDT-FUTURES", "offline", 2)], 2);
+  assert.equal(next.status, "committed");
+  assert.deepEqual(next.report.baselinedNow, ["SPOT"]);
+  assert.deepEqual(next.report.changes.map(change => change.category), ["USDT-FUTURES"]);
 });
 
 test("concurrent attempts against one revision yield a single committed baseline", async t => {

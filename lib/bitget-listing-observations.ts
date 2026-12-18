@@ -56,6 +56,10 @@ function statusFor(instrument: MarketInstrumentDescriptorV1 | undefined): Bitget
   return Object.hasOwn(bitgetStatuses, status) ? bitgetStatuses[status as keyof typeof bitgetStatuses] : null;
 }
 
+export function hasBitgetObservedVenueStatus(instrument: MarketInstrumentDescriptorV1): boolean {
+  return statusFor(instrument) !== null;
+}
+
 function sourceUrlFor(category: Category, symbol?: string) {
   return API + "?" + new URLSearchParams({ category, ...(symbol === undefined ? {} : { symbol }) });
 }
