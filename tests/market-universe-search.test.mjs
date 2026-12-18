@@ -17,3 +17,13 @@ function registerTests(rank, component) {
 }
 
 registerTests(searchMarketUniverse,readFileSync(new URL("../app/ui/market-universe.tsx",import.meta.url),"utf8"));
+
+test("normalizes whitespace in pasted market names without changing exact-match ranking", () => {
+  const rows = [
+    { kind: "crypto", symbol: "OTHERUSDT", baseCoin: "OTHER", name: "NVIDIA Corporation tracker", underlyingTicker: null },
+    { kind: "rtoken", symbol: "RNVDAUSDT", baseCoin: "RNVDA", name: "NVIDIA\u00a0 Corporation", underlyingTicker: "NVDA" },
+  ];
+  assert.deepEqual(searchMarketUniverse(rows, " NVIDIA\u202f\u00a0  Corporation ", "rtoken"), [rows[1]]);
+  assert.deepEqual(searchMarketUniverse(rows, " nvidia corporation ", "all"), rows);
+  assert.deepEqual(searchMarketUniverse(rows, " RNVDAUSDT ", "all"), [rows[1]]);
+});
