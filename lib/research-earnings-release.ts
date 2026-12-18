@@ -1,5 +1,7 @@
 export type EarningsComparison = { value: number; direction: "up" | "down" | "flat" };
 type SourceAmount = { value: number; qoq?: EarningsComparison; yoy?: EarningsComparison };
+type MoneyLiteral = { number: string; unit: string };
+type RevenueCandidate = { amount: SourceAmount; literal?: MoneyLiteral };
 type FiscalQuarter = { quarter: number; year: number };
 type ReportingPeriod = { periodEnd: string; fiscal: FiscalQuarter | null };
 type ForwardRevenueOutlook = {
@@ -18,6 +20,7 @@ export type EarningsRelease = ReportingPeriod & {
 };
 
 const day = 86_400_000;
+const maxFilingLag = 125 * day;
 const dateLabel = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const ordinals = ["first", "second", "third", "fourth"];
@@ -53,28 +56,33 @@ function toDate(month: string, dayText: string, year: string) {
   return Number.isFinite(value) && new Date(value).toISOString().slice(0, 10) === expected ? expected : null;
 }
 
-function parsePeriod(text: string, allowStatements: boolean): ReportingPeriod | null {
+function parsePeriod(text: string, allowStatements: boolean, releaseTime: number): ReportingPeriod | null {
   const first = text.slice(0, 8_000);
   const period = fiscalPattern.exec(first);
   const reverse = reverseFiscalPattern.exec(first);
   const fiscal = period && (!reverse || period.index <= reverse.index) ? { quarter: ordinals.indexOf(period[1].toLowerCase()) + 1, year: Number(period[2]) }
     : reverse ? { quarter: ordinals.indexOf(reverse[2].toLowerCase()) + 1, year: Number(reverse[1]) } : null;
   const ordinal = fiscal ? ordinals[fiscal.quarter - 1] : null;
-  const explicit = [...first.matchAll(new RegExp("\\b(?:(first|second|third|fourth) (?:fiscal )?)?(?:quarter|three months) ended\\s+" + longDate, "gi"))];
+  const explicit = [...first.matchAll(new RegExp("\\b(?:(first|second|third|fourth) (?:fiscal )?)?(?:quarter|three months)"
+    + "(?: of fiscal(?: year)? (20\\d{2}))? ended\\s+" + longDate, "gi"))]
+    .map(match => ({ ordinal: match[1]?.toLowerCase(), year: match[2] ? Number(match[2]) : null, end: toDate(match[3], match[4], match[5]) }));
   const linked = fiscal && allowStatements ? [...first.matchAll(new RegExp("\\b" + ordinal + " quarter of fiscal(?: year)? " + fiscal.year +
     ", which ended\\s+" + longDate, "gi"))] : [];
-  const general = explicit.find(date => !ordinal || !date[1]);
-  const namedCurrent = explicit.filter(date => ordinal && date[1]?.toLowerCase() === ordinal);
+  const current = explicit.filter(date => date.year === null
+    ? !date.end || Date.parse(date.end) >= releaseTime - maxFilingLag
+    : date.year === fiscal?.year);
+  const general = current.find(date => !ordinal || !date.ordinal);
+  const namedCurrent = current.filter(date => ordinal && date.ordinal === ordinal);
   const currentDates = new Set([
-    ...namedCurrent.map(date => toDate(date[2], date[3], date[4])),
+    ...namedCurrent.map(date => date.end),
     ...linked.map(date => toDate(date[1], date[2], date[3])),
-    ...(linked.length && !namedCurrent.length && general ? [toDate(general[2], general[3], general[4])] : []),
+    ...(linked.length && !namedCurrent.length && general ? [general.end] : []),
   ]);
   if (currentDates.size > 1) return null;
   const statement = !currentDates.size && !general && allowStatements
     ? new RegExp("\\bthree months ended\\s+" + longDate, "i").exec(text.slice(0, 34_000)) : null;
   const periodEnd = currentDates.size ? [...currentDates][0]
-    : general ? toDate(general[2], general[3], general[4]) : statement ? toDate(statement[1], statement[2], statement[3]) : null;
+    : general ? general.end : statement ? toDate(statement[1], statement[2], statement[3]) : null;
   return periodEnd ? { periodEnd, fiscal } : null;
 }
 
@@ -82,6 +90,23 @@ function parseUsd(value: string, unit: string) {
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) return NaN;
   const parsed = Number(value.replaceAll(",", "")) * (/^(?:billion|b)$/i.test(unit) ? 1e9 : 1e6);
   return Number.isFinite(parsed) && parsed > 0 && parsed <= 1e13 ? parsed : NaN;
+}
+
+function literalDollars(literal: MoneyLiteral) {
+  if (literal.number.length > 32) return null;
+  const [integer, decimals = ""] = literal.number.replaceAll(",", "").split(".");
+  return { coefficient: BigInt(integer + decimals), exponent: (/^(?:billion|b)$/i.test(literal.unit) ? 9 : 6) - decimals.length };
+}
+
+function compatibleReportedRevenue(table: RevenueCandidate, prose: RevenueCandidate) {
+  if (!table.literal || !prose.literal) return table.amount.value === prose.amount.value;
+  const exact = literalDollars(table.literal), summary = literalDollars(prose.literal);
+  if (!exact || !summary) return false;
+  const shift = exact.exponent - summary.exponent;
+  const ten = BigInt(10);
+  if (shift >= 0) return exact.coefficient * ten ** BigInt(shift) === summary.coefficient;
+  const divisor = ten ** BigInt(-shift), two = BigInt(2);
+  return (two * exact.coefficient + divisor) / (two * divisor) === summary.coefficient;
 }
 
 function change(delta: number): EarningsComparison | undefined {
@@ -167,22 +192,25 @@ function revenueTail(tail: string) {
   return tail.slice(0, end);
 }
 
-function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount | null {
+function datedCompanyRevenue(cut: string, period: ReportingPeriod): RevenueCandidate | null {
   const datedQuarter = "\\bquarter ended\\s+" + longDate;
   const standalone = new RegExp(datedQuarter
     + "[\\s␞]*[.!][\\s␞]+(?:The Company|The Group|We)\\s+(?:posted|reported|recorded) quarterly revenue (?:of|was)\\s+"
-    + moneyPattern + "((?:[^.?!␞]|\\.(?=\\d)){0,140})", "i").exec(cut);
-  if (standalone && toDate(standalone[1], standalone[2], standalone[3]) === period.periodEnd) {
-    const value = parseUsd(standalone[4], standalone[5]);
-    const tail = revenueTail(standalone[6]);
-    if (Number.isFinite(value) && !amountIsAdjusted(tail)) return { value, ...proseComparisons(tail) };
+    + moneyPattern + "((?:[^.?!␞]|\\.(?=\\d)){0,140})", "gi");
+  const datedStandalone = [...cut.matchAll(standalone)].find(match => toDate(match[1], match[2], match[3]) === period.periodEnd);
+  if (datedStandalone) {
+    const value = parseUsd(datedStandalone[4], datedStandalone[5]);
+    const tail = revenueTail(datedStandalone[6]);
+    if (Number.isFinite(value) && !amountIsAdjusted(tail)) return {
+      amount: { value, ...proseComparisons(tail) }, literal: { number: datedStandalone[4], unit: datedStandalone[5] },
+    };
   }
-  const sameQuarterPriorYear = new RegExp(datedQuarter
+  const annualComparison = new RegExp(datedQuarter
     + ",?\\s+as compared to (?:the )?corresponding period (?:of|in) (?:the )?(?:last|prior|previous) fiscal year"
     + "\\s*:[\\s•·␞]*Revenue was\\s+" + moneyPattern
-    + "\\s+and (increased|decreased)\\s+" + percentPattern + "((?:[^.!?•·␞]|\\.(?=\\d)){0,145})", "i").exec(cut);
-  if (!sameQuarterPriorYear || toDate(sameQuarterPriorYear[1], sameQuarterPriorYear[2], sameQuarterPriorYear[3]) !== period.periodEnd
-    ) return null;
+    + "\\s+and (increased|decreased)\\s+" + percentPattern + "((?:[^.!?•·␞]|\\.(?=\\d)){0,145})", "gi");
+  const sameQuarterPriorYear = [...cut.matchAll(annualComparison)].find(match => toDate(match[1], match[2], match[3]) === period.periodEnd);
+  if (!sameQuarterPriorYear) return null;
   const value = parseUsd(sameQuarterPriorYear[4], sameQuarterPriorYear[5]);
   const direction = sameQuarterPriorYear[6].toLowerCase() === "decreased" ? "down" : "up";
   const tail = revenueTail(sameQuarterPriorYear[8]).replace(/\b(?:increased|decreased)\s+(?=\d)/gi, word =>
@@ -204,7 +232,10 @@ function datedCompanyRevenue(cut: string, period: ReportingPeriod): SourceAmount
     });
     yoy = coherent ? assumedAnnual : undefined;
   }
-  return Number.isFinite(value) ? { value, ...(explicit.qoq ? { qoq: explicit.qoq } : {}), ...(yoy ? { yoy } : {}) } : null;
+  return Number.isFinite(value) ? {
+    amount: { value, ...(explicit.qoq ? { qoq: explicit.qoq } : {}), ...(yoy ? { yoy } : {}) },
+    literal: { number: sameQuarterPriorYear[4], unit: sameQuarterPriorYear[5] },
+  } : null;
 }
 
 function consolidatedRevenueTable(cut: string, period: ReportingPeriod): SourceAmount | null {
@@ -232,17 +263,27 @@ function consolidatedRevenueTable(cut: string, period: ReportingPeriod): SourceA
   return yoy ? { value, yoy } : null;
 }
 
-function readRevenue(text: string, period: ReportingPeriod, paragraphs: string): SourceAmount | null {
-  const cut = text.slice(0, 8500);
-  const direct = new RegExp("(?:^|[.!?•·␞]\\s+|\\btoday (?:reported|posted)\\s+)(?:(?:the company|the group|we)\\s+(?:today\\s+)?(?:reported|posted|recorded)\\s+)?(?:total(?: company)?\\s+)?revenue for the (?:first|second|third|fourth) quarter ended " + longDate + ",?\\s+(?:was|of)\\s+" + moneyPattern + "((?:[^.?!␞]|\\.(?=\\d)){0,175})", "i");
-  const release = direct.exec(paragraphs.slice(0, 8_500));
-  if (release && toDate(release[1], release[2], release[3]) === period.periodEnd) {
-    const value = parseUsd(release[4], release[5]);
-    const tail = revenueTail(release[6]);
-    if (Number.isFinite(value) && !amountIsAdjusted(tail)) return { value, ...proseComparisons(tail) };
-  }
-  const corroborated = datedCompanyRevenue(paragraphs.slice(0, 8_500), period) ?? consolidatedRevenueTable(cut, period);
+function directRevenueCandidates(period: ReportingPeriod, paragraphs: string): RevenueCandidate[] {
+  const direct = new RegExp("(?:^|[.!?•·␞]\\s+|\\btoday (?:reported|posted)\\s+)(?:(?:the company|the group|we)\\s+(?:today\\s+)?(?:reported|posted|recorded)\\s+)?(?:total(?: company)?\\s+)?revenue for the (first|second|third|fourth) quarter"
+    + "(?: of fiscal(?: year)? (20\\d{2}))? ended " + longDate + ",?\\s+(?:was|of)\\s+" + moneyPattern + "((?:[^.?!␞]|\\.(?=\\d)){0,175})", "gi");
+  const releases = [...paragraphs.slice(0, 8_500).matchAll(direct)].filter(match =>
+    toDate(match[3], match[4], match[5]) === period.periodEnd && (!period.fiscal ||
+      (match[1].toLowerCase() === ordinals[period.fiscal.quarter - 1] && (!match[2] || Number(match[2]) === period.fiscal.year))));
+  return releases.flatMap(release => {
+    const value = parseUsd(release[6], release[7]);
+    const tail = revenueTail(release[8]);
+    return Number.isFinite(value) && !amountIsAdjusted(tail) ? [{
+      amount: { value, ...proseComparisons(tail) }, literal: { number: release[6], unit: release[7] },
+    }] : [];
+  });
+}
+
+function readOtherRevenue(text: string, period: ReportingPeriod, paragraphs: string): RevenueCandidate | null {
+  const cut = text.slice(0, 8_500);
+  const corroborated = datedCompanyRevenue(paragraphs.slice(0, 8_500), period);
   if (corroborated) return corroborated;
+  const consolidated = consolidatedRevenueTable(cut, period);
+  if (consolidated) return { amount: consolidated };
   const table = /\bGAAP Quarterly Financial Results\s+Q([1-4])\s*'\s*(\d{2})\s+Q([1-4])\s*'\s*(\d{2})\s+Y\/Y\s+Q([1-4])\s*'\s*(\d{2})\s+Q\/Q\s+Revenue\s+\(\s*\$([MB])\s*\)\s+\$\s*([\d,]+(?:\.\d+)?)\s+\$\s*([\d,]+(?:\.\d+)?)\s+(Up|Down|Flat)\s*(?:(\d{1,4}(?:\.\d+)?)%\s*)?\$\s*([\d,]+(?:\.\d+)?)\s+(Up|Down|Flat)\s*(?:(\d{1,4}(?:\.\d+)?)%)?/i.exec(cut);
   if (!table || !period.fiscal || Number(table[1]) !== period.fiscal.quarter || 2000 + Number(table[2]) !== period.fiscal.year
       || table[1] !== table[3] || Number(table[2]) - Number(table[4]) !== 1) return null;
@@ -254,7 +295,7 @@ function readRevenue(text: string, period: ReportingPeriod, paragraphs: string):
   const prior = parseUsd(table[12], table[7]);
   const qoq = change(Math.round(100 * (value - prior) / prior));
   const yoy = change(Math.round(100 * (value - priorYear) / priorYear));
-  return { value, qoq, yoy };
+  return { amount: { value, qoq, yoy } };
 }
 
 function readSegment(text: string, url: string): EarningsRelease["segment"] {
@@ -332,7 +373,7 @@ function readOutlook(text: string, fiscal: FiscalQuarter | null): ForwardRevenue
   };
 }
 
-function readQuarterlyFinancialResultsTable(html: string, fiscal: FiscalQuarter | null): SourceAmount | null | undefined {
+function readQuarterlyFinancialResultsTable(html: string, fiscal: FiscalQuarter | null): RevenueCandidate | null | undefined {
   const visible = html.slice(0, 1_000_000)
     .replace(/<(script|style|ix:header|ix:hidden|head)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi, " ");
   const tables = [...visible.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table\s*>/gi)].filter(table =>
@@ -357,7 +398,10 @@ function readQuarterlyFinancialResultsTable(html: string, fiscal: FiscalQuarter 
   const amounts = values.map(value => parseUsd(value[1], "million"));
   if (amounts.some(value => !Number.isFinite(value)) || amounts.slice(0,3).some((value,i) => amounts[i+3] !== value)) return null;
   const [value, previous, prior] = amounts;
-  return {value, qoq: change(Math.round(1000 * (value - previous) / previous) / 10), yoy: change(Math.round(1000 * (value - prior) / prior) / 10)};
+  return {
+    amount: { value, qoq: change(Math.round(1000 * (value - previous) / previous) / 10), yoy: change(Math.round(1000 * (value - prior) / prior) / 10) },
+    literal: { number: values[0][1], unit: "million" },
+  };
 }
 
 function readQuarterRevenueOutlookTable(html: string, fiscal: FiscalQuarter | null): ForwardRevenueOutlook | null | undefined {
@@ -396,8 +440,8 @@ function readQuarterRevenueOutlookTable(html: string, fiscal: FiscalQuarter | nu
     evidenceExcerpt: period + " GAAP Outlook Revenue: " + revenue[0][1]};
 }
 
-function readConcentration(text: string, period: ReportingPeriod, url: string): EarningsRelease["concentration"] {
-  const reported = parsePeriod(text, false);
+function readConcentration(text: string, period: ReportingPeriod, url: string, releaseTime: number): EarningsRelease["concentration"] {
+  const reported = parsePeriod(text, false, releaseTime);
   if (!reported || reported.periodEnd !== period.periodEnd) return undefined;
   const date = dateLabel.format(Date.parse(period.periodEnd));
   const fiscal = period.fiscal ? ordinals[period.fiscal.quarter - 1] + " quarter of fiscal year " + period.fiscal.year : null;
@@ -411,13 +455,18 @@ function readConcentration(text: string, period: ReportingPeriod, url: string): 
 
 export function parseEarningsRelease(input: { html: string; url: string; accepted: string; asOf: number; comment?: { html: string; url: string }; supplement?: { html: string; url: string } }): EarningsRelease | null {
   const text = publicFilingText(input.html);
-  const period = parsePeriod(text, true);
   const releaseTime = Date.parse(input.accepted);
-  if (!period || !Number.isFinite(input.asOf) || !Number.isFinite(releaseTime) || releaseTime > input.asOf || releaseTime < Date.parse(period.periodEnd) || releaseTime - Date.parse(period.periodEnd) > 125 * day) return null;
+  if (!Number.isFinite(input.asOf) || !Number.isFinite(releaseTime) || releaseTime > input.asOf) return null;
+  const period = parsePeriod(text, true, releaseTime);
+  if (!period || releaseTime < Date.parse(period.periodEnd) || releaseTime - Date.parse(period.periodEnd) > maxFilingLag) return null;
   const tableRevenue = readQuarterlyFinancialResultsTable(input.html, period.fiscal);
-  const proseRevenue = readRevenue(text, period, publicFilingText(input.html, true));
-  if (tableRevenue === null || (tableRevenue && proseRevenue && tableRevenue.value !== proseRevenue.value)) return null;
-  const revenue = tableRevenue ?? proseRevenue;
+  if (tableRevenue === null) return null;
+  const paragraphs = publicFilingText(input.html, true);
+  const directRevenue = directRevenueCandidates(period, paragraphs);
+  const otherRevenue = directRevenue.length ? null : readOtherRevenue(text, period, paragraphs);
+  if (tableRevenue && (directRevenue.some(item => !compatibleReportedRevenue(tableRevenue, item)) ||
+    otherRevenue && !compatibleReportedRevenue(tableRevenue, otherRevenue))) return null;
+  const revenue = (tableRevenue ?? directRevenue[0] ?? otherRevenue)?.amount;
   if (!revenue) return null;
 
   const commentText = input.comment ? publicFilingText(input.comment.html) : "";
@@ -438,7 +487,7 @@ export function parseEarningsRelease(input: { html: string; url: string; accepte
       ? { ...tableOutlook, extraWeek: proseOutlook.extraWeek, excludesChinaCompute: proseOutlook.excludesChinaCompute,
         evidenceExcerpt: tableOutlook.evidenceExcerpt + " […] " + proseOutlook.evidenceExcerpt }
       : tableOutlook ?? proseOutlook;
-  const concentration = input.supplement ? readConcentration(publicFilingText(input.supplement.html), period, input.supplement.url) : undefined;
+  const concentration = input.supplement ? readConcentration(publicFilingText(input.supplement.html), period, input.supplement.url, releaseTime) : undefined;
   const financing = sameQuarter && input.comment && /\bcommitments (?:take effect only if|are contingent upon)[^.]{0,200}\b(?:secure|obtain) financing\b[^.]{0,180}\b(?:deployed|deployment)\b/i.test(commentText.slice(0, 40_000))
     ? { url: input.comment.url } : undefined;
   return { ...period, publishedAt: input.accepted, url: input.url, revenue, segment, outlook, concentration, financing };

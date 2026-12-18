@@ -136,3 +136,53 @@ test("linked historical reporting dates cannot override the dated current fiscal
   assert.equal(replay(generalCurrent + linkedCurrent.replace("March 4", "March 5") + table), null);
   assert.equal(replay(generalCurrent + linkedCurrent + table).periodEnd, "2027-03-04");
 });
+
+test("same ordinal comparisons do not compete with the reported fiscal year", () => {
+  const current = headline.replace("November 26, 2026", "December 3, 2026");
+  const titleOnly = current.slice(0, current.indexOf("</h1>") + 5);
+  const undatedHistory = "<p>This compares with the first quarter ended November 27, 2025.</p>";
+  const datedHistory = "<p>Revenue for the first quarter of fiscal year 2026 ended November 27, 2025, was $13.643 billion.</p>";
+  for (const history of [undatedHistory, datedHistory, undatedHistory + datedHistory]) {
+    for (const doc of [current + history, titleOnly + history + current.slice(titleOnly.length), actualHead + history]) {
+      const release = read(doc + results + guidance);
+      assert.equal(release?.periodEnd, "2026-12-03");
+      assert.deepEqual(release.fiscal, { quarter: 1, year: 2027 });
+      assert.equal(release.revenue.value, 63_613_000_000);
+      assert.equal(release.outlook.estimate, 68_000_000_000);
+    }
+  }
+  const wrongYear = "<p>Results for the first quarter of fiscal 2026 ended December 4, 2026, are comparative.</p>";
+  assert.equal(read(current + wrongYear + results).periodEnd, "2026-12-03");
+  assert.equal(read(titleOnly + wrongYear + results), null);
+  assert.equal(read(titleOnly + undatedHistory + datedHistory + results), null);
+  assert.equal(read(current + "<p>The first quarter ended December 4, 2026.</p>" + results), null);
+  assert.equal(read(current + datedHistory.replace("fiscal year 2026", "fiscal year 2027") + results), null);
+  const qualifiedRevenue = current.replace("first quarter ended", "first quarter of fiscal year 2027 ended");
+  assert.equal(read(qualifiedRevenue).revenue.value, 63_613_000_000);
+  const wrongProse = current.replace("$63.613 billion", "$72.613 billion").slice(titleOnly.length);
+  assert.equal(read(titleOnly + "<p>Revenue for the first quarter ended November 27, 2025, was $13.643 billion.</p>" + wrongProse + results), null);
+});
+
+test("recognized table revenue may only differ through stated prose rounding", () => {
+  const rewrite = value => headline.replace("$63.613 billion", value);
+  for (const acceptedProse of ["$63.6 billion", "$63.61 billion", "$64 billion", "$63,613 million", "$63,613.0 million"]) {
+    const release = read(rewrite(acceptedProse) + results + guidance);
+    assert.equal(release?.revenue.value, 63_613_000_000, acceptedProse);
+    assert.equal(release.revenue.yoy.value, 366.3);
+    assert.equal(release.outlook.amountBand, 1_500_000_000);
+  }
+  for (const disagreeingProse of ["$63.7 billion", "$63.62 billion", "$63 billion", "$63,614 million",
+    "$63.613000000000001 billion", "$63.60 billion", "$63.6 million"]) {
+    assert.equal(read(rewrite(disagreeingProse) + results + guidance), null, disagreeingProse);
+  }
+  const withTotal = value => results.replaceAll("63,613", value);
+  assert.equal(read(rewrite("$63.7 billion") + withTotal("63,650")).revenue.value, 63_650_000_000);
+  assert.equal(read(rewrite("$63.6 billion") + withTotal("63,650")), null);
+  assert.ok(read(rewrite("$63.6 billion") + withTotal("63,649.999999999")));
+  const summary = "<p>Revenue for the first quarter ended November 26, 2026 was $65.0 billion.</p>";
+  assert.equal(read(rewrite("$63.6 billion") + summary + results), null);
+  assert.equal(read(rewrite("$63.6 billion") + summary.replace("$65.0 billion", "$63.61 billion") + results).revenue.value, 63_613_000_000);
+  const companyNote = "<p>Results for the first quarter ended December 3, 2026. The Company reported quarterly revenue of $63.6 billion.</p>";
+  assert.equal(read(actualHead + companyNote + results).revenue.value, 63_613_000_000);
+  assert.equal(read(actualHead + companyNote.replace("$63.6 billion", "$63.7 billion") + results), null);
+});
