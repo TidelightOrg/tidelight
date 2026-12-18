@@ -38,7 +38,9 @@ export function spotVenueSnapshot(input: {
   });
   const record = instrument && catalog?.instruments.find(row => row?.instrument === instrument)?.sourceRecord;
   const sameListing = record && instrument && record.category === "SPOT" && record.symbol === symbol
-    && record.marketRegion === "US" && record.instrumentType === "stock" && record.symbolType === "stock"
+    && record.marketRegion === "US"
+    && ((record.instrumentType === "stock" && record.symbolType === "stock" && instrument.underlying?.assetClass === "equity")
+      || (record.instrumentType === "etf" && record.symbolType === "etf" && instrument.underlying?.assetClass === "etf"))
     && typeof record.isReality === "string" && record.isReality.toLowerCase() === "yes"
     && record.baseCoin === instrument.baseUnit && record.quoteCoin === instrument.quoteCurrency
     && typeof record.isin === "string" && /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(record.isin)
@@ -47,8 +49,7 @@ export function spotVenueSnapshot(input: {
   const underlying = freshFeed && exactSources && sameListing
     && instrument?.providerId === "bitget" && instrument.venueId === "bitget"
     && instrument.venueProductId === "SPOT" && instrument.instrumentType === "reality_token"
-    && instrument.underlying?.assetClass === "equity"
-    && instrument.underlying.symbol.toUpperCase() === expectedUnderlyingTicker?.trim().toUpperCase()
+    && instrument.underlying && instrument.underlying.symbol.toUpperCase() === expectedUnderlyingTicker?.trim().toUpperCase()
     ? instrument.underlying : null;
   const issuerCurrent = !!issuer && timely(issuer.retrievedAt, now, BITGET_CATALOG_MAX_AGE_MS);
   const context = resolveResearchSessionContext({
