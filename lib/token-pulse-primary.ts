@@ -97,7 +97,7 @@ export function tokenPulsePrimaryEvidence(input: {
   const form = firstCitation.title.startsWith("SEC 8-K/A ") ? "8-K/A" : "8-K";
   const reported = `As reported in ${issuerName}’s ${form} on ${formatDate(published)}.`;
   const intro = historical
-    ? `No verified new issuer filing in the last ${recentDays} days was established here. Historical issuer context. ${reported}`
+    ? `The earnings release cited here is more than ${recentDays} days old. Historical issuer context. ${reported}`
     : reported;
   const reconciliation = hasLaterSamePeriod ? ` A later periodic filing for the same quarter was accepted on ${formatDate(laterPeriodic)}. Its figures were not checked here, so the earlier figures are not confirmed against it.` : "";
   const compares = [release.revenue.qoq, release.revenue.yoy].some(value => value && Number.isFinite(value.value));

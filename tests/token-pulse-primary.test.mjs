@@ -46,9 +46,23 @@ test("date handling distinguishes historical issuer context and an unproven prio
   const model = tokenPulsePrimaryEvidence(data);
   assert.ok(model);
   assert.equal(model.historical, true);
-  assert.match(model.overview, /No verified new issuer filing in the last 14 days/);
+  assert.match(model.overview, /earnings release cited here is more than 14 days old/);
   assert.match(model.overview, /Nov 17, 2026/);
   assert.match(model.overview, /did not establish a comparable prior-period revenue change/);
+});
+
+test("historical earnings wording does not deny a recent periodic filing", () => {
+  const checkedAt = Date.parse("2026-12-18T00:00:00Z");
+  const model = tokenPulsePrimaryEvidence({
+    ...initial, asOf: checkedAt, checkedAt, issuer: { ...issuer, retrievedAt: new Date(checkedAt).toISOString() },
+    earnings: { ...initial.earnings, latestPublishedReportAt: "2026-12-09T21:41:29Z" },
+  });
+  assert.ok(model);
+  assert.equal(model.historical, true);
+  assert.doesNotMatch(model.overview, /no verified new issuer filing/i);
+  assert.match(model.overview, /earnings release cited here is more than 14 days old/);
+  assert.match(model.overview, /later periodic filing.*Dec 9, 2026/);
+  assert.deepEqual(model.filingUrls, [filing]);
 });
 
 test("exact r-token and issuer identity are required before asserting an equity connection", () => {
