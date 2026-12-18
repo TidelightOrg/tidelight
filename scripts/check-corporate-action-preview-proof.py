@@ -126,7 +126,7 @@ def verify_case(browser, expect, live=False, negative=None):
                 if request.url == URL:
                     outcome = "" if negative != "false-result" else "<h3>Exchange result</h3>"
                     hydration = "" if negative != "full-reload" else "location.href=link.href;return;"
-                    route.fulfill(content_type="text/html", body=f"""
+                    route.fulfill(content_type="text/html; charset=utf-8", body=f"""
                     <nav aria-label="Filter by contract"><a aria-current="page" href="{URL}">All contracts</a>
                     <a href="{FILTERED}" id="link">EWYUSDT</a></nav>
                     <article aria-label="EWY" id="ewy"><p>EWYUSDT · Bitget</p><dl><div><dt>Amount in the notice</dt>
@@ -138,7 +138,7 @@ def verify_case(browser, expect, live=False, negative=None):
                     link.setAttribute("aria-current","page");
                     document.querySelectorAll("article:not(#ewy)").forEach(x=>x.remove());}});</script>""")
                 elif request.url == FILTERED:
-                    route.fulfill(content_type="text/html", body="<h1>Unhydrated fixture</h1>")
+                    route.fulfill(content_type="text/html; charset=utf-8", body="<h1>Unhydrated fixture</h1>")
                 else:
                     route.abort()
                 return
