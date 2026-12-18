@@ -4,6 +4,35 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { indexMarketInstruments, marketInstrumentId } from "../../sdk/typescript/src/instruments.ts";
 
+const nullableText = z.string().nullable();
+const evidence = z.strictObject({
+  kind: z.string(),
+  sourceUrl: z.string(),
+  observedAt: z.string(),
+  providerTimestamp: nullableText,
+  effectiveAt: nullableText,
+  publisher: nullableText.optional(),
+  recordId: nullableText.optional(),
+  contentDigest: nullableText.optional(),
+});
+const instrument = z.strictObject({
+  providerId: z.string(),
+  venueId: nullableText,
+  venueProductId: nullableText,
+  nativeInstrumentId: z.string(),
+  id: z.string(),
+  instrumentType: z.string(),
+  underlying: z.strictObject({ assetId: z.string(), symbol: z.string(), assetClass: z.string() }).nullable(),
+  quoteCurrency: nullableText,
+  settlementCurrency: nullableText,
+  baseUnit: nullableText,
+  priceUnit: nullableText,
+  venueStatus: nullableText,
+  riskFlags: z.array(z.string()),
+  evidence: z.array(evidence).min(1),
+});
+const fixtureResult = data => z.strictObject({ source: z.literal("local-fixtures"), data });
+
 function listing(venueId, venueProductId, mapped) {
   const identity = { providerId: "example", venueId, venueProductId, nativeInstrumentId: "XYZ/USD" };
   return {
@@ -37,11 +66,13 @@ export async function withLocalInstrumentClient(run, descriptors) {
     inputSchema: z.strictObject({
       providerId: segment, venueId: segment.nullable(), venueProductId: segment.nullable(), nativeInstrumentId: segment,
     }),
+    outputSchema: fixtureResult(instrument.nullable()),
   }, identity => response(index.get(identity)));
   server.registerTool("fixture_list_related", {
     description: "Find synthetic listings mapped explicitly to one asset, not equivalent or tradable instruments.",
     annotations,
     inputSchema: z.strictObject({ assetId: segment }),
+    outputSchema: fixtureResult(z.array(instrument)),
   }, ({ assetId }) => response(index.forUnderlying(assetId)));
 
   const client = new Client({ name: "local-instrument-example", version: "1.0.0" });
