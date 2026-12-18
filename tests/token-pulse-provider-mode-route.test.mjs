@@ -27,7 +27,7 @@ const fixtureUrl = "https://news.example/nvidia-report";
 const runId = "0991ada9-c290-4744-b1eb-91d7c678feee";
 const owner = "14b25b11-253b-420f-9f3b-bb47db5bcf6d";
 
-function setup(t, { user = { id: owner }, limit = 0, quotaError = null, source = true, headline = "NVIDIA fixture headline", provider = false, failModel = false, primary = null, malformed = false } = {}) {
+function setup(t, { user = { id: owner }, limit = 0, quotaError = null, source = true, headline = "NVIDIA fixture headline", secondHeadline = false, provider = false, failModel = false, primary = null, malformed = false } = {}) {
   const events = [], saved = [], logs = [];
   const model = { overview: "Fixture synthesis based on the cited headline.", mood: "positive",
     notable_developments: [{ headline: "Fixture synthesis", what_it_means: "Fixture context only.", source_urls: [fixtureUrl, "https://unlisted.example/claim"] }],
@@ -69,7 +69,7 @@ function setup(t, { user = { id: owner }, limit = 0, quotaError = null, source =
     assert.ok(["news.google.com", "www.bing.com", "www.reddit.com"].includes(host), host);
     events.push("source");
     if (host === "www.reddit.com") return Response.json({ data: { children: [] } });
-    const raw = source && host === "news.google.com" ? `<item><title>${headline}</title><link>${fixtureUrl}</link><source>Fixture Publisher</source><pubDate>${new Date().toUTCString()}</pubDate></item>` : "";
+    const raw = source && host === "news.google.com" ? `<item><title>${headline}</title><description>RANKER_INPUT_MUST_NOT_INCLUDE_SOURCE_EXCERPT</description><link>${fixtureUrl}</link><source>Fixture Publisher</source><pubDate>${new Date().toUTCString()}</pubDate></item>${secondHeadline ? `<item><title>NVIDIA second fixture headline</title><link>https://news.example/second</link><source>Fixture Publisher</source><pubDate>${new Date(Date.now()-3600000).toUTCString()}</pubDate></item>` : ""}` : "";
     return new Response(`<rss><channel>${raw}</channel></rss>`, { headers: { "content-type": "application/rss+xml" } });
   });
   t.mock.method(console, "error", (...args) => logs.push(args));
@@ -173,15 +173,46 @@ test("configured operational model failure returns the same source-only reading 
   assert.equal(logs.length, 1);
 });
 
-test("configured working model still returns source-bound synthesis", async t => {
-  const { events } = setup(t, { provider: true });
-  const { response, data } = await request();
-  assert.equal(response.status, 200);
-  assert.equal(events.at(-1), "model");
-  assert.equal(data.analysis.sourceOnly, undefined);
-  assert.equal(data.analysis.overview, "Fixture synthesis based on the cited headline.");
-  assert.deepEqual(data.analysis.notable_developments[0].source_urls, [fixtureUrl]);
-  assert.equal(data.analysis.confidence, 0.3);
+test("configured model may select an exact attributed headline but cannot return generated text", async t => {
+  const { events, saved } = setup(t, {provider:true,secondHeadline:true});
+  globalThis.tokenPulseRouteTest.synthesize = async messages => {
+    const input = JSON.parse(messages.find(message => message.role === "user").content);
+    assert.deepEqual(input.sources.map(item => Object.keys(item)), [["title","url"],["title","url"]]);
+    assert.doesNotMatch(JSON.stringify(input), /RANKER_INPUT_MUST_NOT_INCLUDE_SOURCE_EXCERPT/);
+    events.push("model");
+    return {overview:"MAKE UP HUGE PROFIT",notable_developments:[{headline:"NVIDIA second fixture headline",source_urls:["https://news.example/second"],
+      what_it_means:"BUY_TOKEN_SENTINEL"}],risks:["BUY_TOKEN_SENTINEL"],confidence:1};
+  };
+  const {response,data} = await request();
+  assert.equal(response.status,200);
+  assert.equal(events.at(-1),"model");
+  assert.equal(data.analysis.sourceOnly,true);
+  assert.equal(data.analysis.confidence,0);
+  assert.equal(data.analysis.notable_developments[0].headline,"NVIDIA second fixture headline");
+  assert.equal(data.analysis.notable_developments[1].headline,"NVIDIA fixture headline");
+  assert.match(data.analysis.overview, /attributed headlines or community posts, not confirmed events/);
+  assert.match(data.analysis.overview, /AI ranked the headlines only; it did not verify them/);
+  assert.deepEqual(data.analysis.notable_developments[0].source_urls,["https://news.example/second"]);
+  assert.doesNotMatch(JSON.stringify([data,saved]), /BUY_TOKEN_SENTINEL|MAKE UP HUGE PROFIT/);
+});
+
+test("an exact route declines invented period, entity, or number even with an allowlisted link", async t => {
+  const { saved } = setup(t,{provider:true});
+  const payloads = [
+    [{headline:"NVIDIA reported $999B revenue in Q4 2044",source_urls:[fixtureUrl]}],
+    [{headline:"AMD fixture headline",source_urls:[fixtureUrl]}],
+    [{headline:"NVIDIA fixture headline",source_urls:["https://unlisted.example/claim"]}],
+    [{headline:"NVIDIA fixture headline",source_urls:[]}],
+    [null], [], [{headline:"NVIDIA fixture headline",source_urls:[fixtureUrl,fixtureUrl]}],
+  ];
+  for (const notable_developments of payloads) {
+    globalThis.tokenPulseRouteTest.synthesize=async () => ({overview:"FAKE_FORECAST",notable_developments,risks:["FAKE_FORECAST"],confidence:1});
+    const {data} = await request();
+    assert.equal(data.analysis.sourceOnly,true);
+    assert.equal(data.analysis.confidence,0);
+    assert.match(data.analysis.overview, /No AI ranking was used for this result/);
+    assert.doesNotMatch(JSON.stringify([data,saved]), /FAKE_FORECAST|999B|2044|AMD fixture headline|unlisted\.example/);
+  }
 });
 
 test("verified issuer result leads on the real POST without a model and preserves recorded evidence", async t => {
