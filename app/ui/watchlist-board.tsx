@@ -27,6 +27,6 @@ export default function WatchlistBoard({ items, signedIn, authUnavailable = fals
       </Link>
       {item.id ? <form action={removeWatchlistItem.bind(null, item.id)}><button className="remove-watch" aria-label={`Remove ${item.symbol} from watchlist`} title="Remove from watchlist">×</button></form> : null}
     </article>)}</section> : <div className={styles.firstPair}><WatchFolder /><h2>Your watchlist starts with one name.</h2><p>Enter the full Bitget spot pair above, or find one in Market Map.</p><Link className={styles.find} href="/markets#universe-title">Find a spot pair</Link></div>}
-    {items.length > 6 ? <button type="button" className="history-more-button" aria-controls="watchlist-card-grid" onClick={() => setVisible((count) => count >= items.length ? 6 : Math.min(count + 6, items.length))}>{visible >= items.length ? "Show the first 6" : "Show 6 more companies"}<span>{Math.min(visible, items.length)} of {items.length}</span></button> : null}
+    {items.length > 6 ? <button type="button" className="history-more-button" aria-controls="watchlist-card-grid" onClick={() => setVisible((count) => count >= items.length ? 6 : Math.min(count + 6, items.length))}>{visible >= items.length ? "Show the first 6" : `Show ${Math.min(6, items.length - visible)} more ${items.length - visible === 1 ? "company" : "companies"}`}<span>{Math.min(visible, items.length)} of {items.length}</span></button> : null}
   </>;
 }
