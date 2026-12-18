@@ -7,6 +7,7 @@ import { getServerUser } from "@/lib/supabase/auth-user";
 import { isLiveOrderExecutionEnabled } from "@/lib/live-order-policy";
 import { verifyFuturesPaperMarketEvidence } from "@/lib/futures-paper-market-evidence";
 import { findPaperPositionOpeningFill, type PaperFillSource } from "@/lib/futures-paper-attribution";
+import { parsePaperCashBalance } from "@/lib/futures-paper-equity";
 import BitgetInstrumentCatalog from "@/app/ui/bitget-instrument-catalog";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +72,7 @@ export default async function FuturesPage({ searchParams }: { searchParams: Prom
     connection = result.data;
   }
   return <>
-    <FuturesTradingStation signedIn={Boolean(user)} liveOrdersEnabled={isLiveOrderExecutionEnabled()} liveStatus={access.data?.status ?? "not_requested"} liveRequestedAt={access.data?.requested_at ?? null} liveReviewNote={access.data?.review_note ?? null} liveKeyConfigured={connection?.mode === "live" && Boolean(connection.live_enabled && connection.last_validated_at)} initialSymbol={STOCK_PERP_UNIVERSE.some(symbol => symbol === requestedSymbol) ? requestedSymbol : undefined} researchRunId={researchRunId} cash={Number(account.data?.cash_balance ?? 10000)} paused={Boolean(account.data?.paused)} position={open} portfolioOpeningFill={portfolioOpeningFill as never} decisions={safeDecisions as never} fills={(fills.data ?? []) as never} />
+    <FuturesTradingStation signedIn={Boolean(user)} liveOrdersEnabled={isLiveOrderExecutionEnabled()} liveStatus={access.data?.status ?? "not_requested"} liveRequestedAt={access.data?.requested_at ?? null} liveReviewNote={access.data?.review_note ?? null} liveKeyConfigured={connection?.mode === "live" && Boolean(connection.live_enabled && connection.last_validated_at)} initialSymbol={STOCK_PERP_UNIVERSE.some(symbol => symbol === requestedSymbol) ? requestedSymbol : undefined} researchRunId={researchRunId} cash={parsePaperCashBalance(account.data?.cash_balance)} paused={Boolean(account.data?.paused)} position={open} portfolioOpeningFill={portfolioOpeningFill as never} decisions={safeDecisions as never} fills={(fills.data ?? []) as never} />
     <BitgetInstrumentCatalog surface="stocks-perpetual-desk" />
   </>;
 }

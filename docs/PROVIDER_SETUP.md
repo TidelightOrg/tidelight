@@ -31,7 +31,7 @@ The hackathon handbook describes Qwen credits as an application process, not a p
 5. If the admin provides a gateway bearer token for the hackathon endpoint, place it in Vercel as `BITGET_QWEN_API_KEY` with Production and Preview targets.
 6. Never commit it, expose it in a `NEXT_PUBLIC_*` variable, or paste it into chat.
 
-If no gateway token is issued, Tidelight's Token Pulse will remain safely disabled rather than silently using an unapproved provider.
+If no approved analysis provider is configured, Token Pulse can still return an explicitly labeled list of eligible public sources. AI synthesis stays off; no unapproved provider or directional signal is used.
 
 ### Diagnosing a provider run
 

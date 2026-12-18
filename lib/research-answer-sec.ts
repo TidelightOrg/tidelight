@@ -1,3 +1,4 @@
+import { secIdentityFromSubmissions, secUniqueTickerCik } from "./sec-issuer-identity.ts";
 import { parseEarningsRelease, publicFilingText, type EarningsRelease } from "./research-earnings-release.ts";
 import type { FlowEvidence } from "./agent-flow-sources";
 import { filingAnswer, filingAnswerLimitation, type FilingIssuer, type ResearchFact } from "./research-answer-filing.ts";
@@ -11,7 +12,7 @@ function validDate(value: unknown): value is string {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 }
 
-export function selectResearchFiling(cik: string, input: unknown, asOf: number, question: string): Filing | null {
+export function selectResearchFiling(cik: string, input: unknown, asOf: number, question: string, includeAmendments = false): Filing | null {
   if (!/^\d{10}$/.test(cik) || Number(cik) === 0 || !Number.isFinite(asOf) ||
       !/\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|filings?|10-[QK]|guidance|outlook|forecast)\b/i.test(question) ||
       /\b(?:Q[1-4]|FY|annual only|as of|last year|prior year|historical|20\d{2})\b/i.test(question)) return null;
@@ -25,11 +26,11 @@ export function selectResearchFiling(cik: string, input: unknown, asOf: number, 
   const matches: Filing[] = [];
   for (let i = 0; i < Math.min(form.length, 150); i++) {
     const kind = form[i], date = reportDate[i], filed = filingDate[i], accepted = acceptanceDateTime[i], accession = accessionNumber[i], doc = primaryDocument[i];
-    if ((kind !== "10-Q" && kind !== "10-K") || (/\b10-Q\b/i.test(question) && kind !== "10-Q") || (/\b(?:10-K|annual)\b/i.test(question) && kind !== "10-K") ||
+    if ((kind !== "10-Q" && kind !== "10-K" && !(includeAmendments && (kind === "10-Q/A" || kind === "10-K/A"))) || (/\b10-Q\b/i.test(question) && kind !== "10-Q") || (/\b(?:10-K|annual)\b/i.test(question) && kind !== "10-K") ||
         !validDate(date) || !validDate(filed) ||
         typeof accepted !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(accepted) ||
         !Number.isFinite(Date.parse(accepted)) || Date.parse(accepted) > asOf || date > filed || Date.parse(date) > Date.parse(accepted) ||
-        asOf - Date.parse(date) > (kind === "10-K" ? 400 : 160) * day ||
+        asOf - Date.parse(date) > (kind.startsWith("10-K") ? 400 : 160) * day ||
         typeof accession !== "string" || !/^\d{10}-\d{2}-\d{6}$/.test(accession) ||
         typeof doc !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,115}\.html?$/i.test(doc) || doc.includes("..")) continue;
     matches.push({ form: kind, reportDate: date, publishedAt: accepted, url: `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accession.replaceAll("-", "")}/${doc}` });
@@ -69,9 +70,9 @@ export function summarizeFilingExcerpt(html: string): string {
   return selected.join(" […] ").slice(0, 1_850);
 }
 
-async function boundedText(url: string, signal: AbortSignal, byteLimit: number, accept: string, revalidate = 3600): Promise<string | null> {
+async function boundedText(url: string, signal: AbortSignal, byteLimit: number, accept: string, revalidate: number | null = 3600): Promise<string | null> {
   const headers = { "User-Agent": process.env.SEC_USER_AGENT || "Tidelight contact research@tidelight.app", Accept: accept };
-  const response = await fetch(url, { headers, redirect: "error", signal, next: { revalidate } });
+  const response = await fetch(url, { headers, redirect: "error", signal, ...(revalidate === null ? { cache: "no-store" as const } : { next: { revalidate } }) });
   if (!response.ok || !response.body) return null;
   if (Number(response.headers.get("content-length") || 0) > byteLimit) {
     await response.body.cancel();
@@ -106,7 +107,7 @@ export async function getResearchFilingEvidence(cik: string, asOf: string | numb
 
 type EarningsNotice = { form: "8-K" | "8-K/A"; cik: string; accession: string; archive: string; indexUrl: string; publishedAt: string; conflicting?: true };
 type EarningsExhibits = { press: string; comment?: string; supplement?: string };
-export type IssuerEarningsEvidence = { sources: FlowEvidence[]; release: EarningsRelease | null; latestNoticeAt: string | null; latestPublishedReportEnd?: string };
+export type IssuerEarningsEvidence = { sources: FlowEvidence[]; release: EarningsRelease | null; latestNoticeAt: string | null; latestPublishedReportEnd?: string; latestPublishedReportAt?: string };
 
 const earningsQuestion = /\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|guidance|outlook|forecast)\b/i;
 const historicalQuestion = /\b(?:Q[1-4]|FY|annual only|as of|last year|prior year|historical|20\d{2}|10-[QK])\b/i;
@@ -176,28 +177,29 @@ async function fetchFilingEvidence(filing: Filing, signal: AbortSignal): Promise
 
 type FilingPresentation = { question: string; issuer: FilingIssuer; facts: readonly ResearchFact[]; allowGuidance: boolean | Promise<boolean> };
 
-export async function getIssuerEarningsEvidence(cik: string, asOf: string | number, question: string, presentation?: FilingPresentation): Promise<IssuerEarningsEvidence> {
+export async function getIssuerEarningsEvidence(cik: string, asOf: string | number, question: string, presentation?: FilingPresentation, upstreamSignal?: AbortSignal, pulse?: { submissions: unknown }): Promise<IssuerEarningsEvidence> {
   const none = { sources: [], release: null, latestNoticeAt: null };
   const timestamp = typeof asOf === "number" ? asOf : Date.parse(asOf);
   if (!/^\d{10}$/.test(cik) || Number(cik) === 0 || !Number.isFinite(timestamp) ||
       !/\b(?:earnings|quarter(?:ly)?|sales|revenue|risks?|customers?|filings?|10-[QK]|guidance|outlook|forecast)\b/i.test(question)) return none;
 
-  const signal = AbortSignal.timeout(6_500);
+  const timeout = AbortSignal.timeout(6_500);
+  const signal = upstreamSignal ? AbortSignal.any([timeout, upstreamSignal]) : timeout;
   try {
-    const raw = await boundedText("https://data.sec.gov/submissions/CIK" + cik + ".json", signal, 1_200_000, "application/json", 90);
-    if (!raw) return none;
-    const data: unknown = JSON.parse(raw);
-    const filing = selectResearchFiling(cik, data, timestamp, question);
+    const raw = pulse ? null : await boundedText("https://data.sec.gov/submissions/CIK" + cik + ".json", signal, 1_200_000, "application/json", 90);
+    if (!pulse && !raw) return none;
+    const data: unknown = pulse?.submissions ?? JSON.parse(raw ?? "null");
+    const filing = selectResearchFiling(cik, data, timestamp, question, Boolean(pulse));
     const notice = earningsQuestion.test(question) && !historicalQuestion.test(question) ? selectEarningsNotice(cik, data, timestamp) : null;
     const fetchRelease = async (): Promise<IssuerEarningsEvidence> => {
       if (!notice) return none;
       const pending = { ...none, latestNoticeAt: notice.publishedAt };
       if (notice.conflicting) return pending;
       try {
-        const index = await boundedText(notice.indexUrl, signal, 130_000, "text/html");
+        const index = await boundedText(notice.indexUrl, signal, 130_000, "text/html", pulse ? null : 3600);
         const urls = index ? selectEarningsExhibits(index, notice) : null;
         if (!urls) return pending;
-        const fetchExhibit = (url?: string) => url ? boundedText(url, signal, 1_250_000, "text/html").catch(() => null) : Promise.resolve(null);
+        const fetchExhibit = (url?: string) => url ? boundedText(url, signal, 1_250_000, "text/html", pulse ? null : 3600).catch(() => null) : Promise.resolve(null);
         const includeComment = /\b(?:risks?|drivers?|what changed|guidance|outlook)\b/i.test(question);
         const includeSupplement = /\b(?:risks?|customers?|concentration)\b/i.test(question);
         const [press, comment, supplement] = await Promise.all([fetchExhibit(urls.press), fetchExhibit(includeComment ? urls.comment : undefined), fetchExhibit(includeSupplement ? urls.supplement : undefined)]);
@@ -240,7 +242,41 @@ export async function getIssuerEarningsEvidence(cik: string, asOf: string | numb
         return { sources, release, latestNoticeAt: notice.publishedAt };
       } catch { return pending; }
     };
-    const [legacy, earnings] = await Promise.all([filing ? fetchFilingEvidence(filing, signal).catch(() => null) : Promise.resolve(null), fetchRelease()]);
-    return { ...earnings, sources: [...earnings.sources, ...(legacy ? [legacy] : [])], ...(filing ? { latestPublishedReportEnd: filing.reportDate } : {}) };
+    const [legacy, earnings] = await Promise.all([filing && !pulse ? fetchFilingEvidence(filing, signal).catch(() => null) : Promise.resolve(null), fetchRelease()]);
+    return { ...earnings, sources: [...earnings.sources, ...(legacy ? [legacy] : [])], ...(filing ? { latestPublishedReportEnd: filing.reportDate, ...(pulse ? { latestPublishedReportAt: filing.publishedAt } : {}) } : {}) };
   } catch { return none; }
+}
+
+const pulseQuestion = "What did the company report in its latest earnings?";
+const pulseIndexTtl = 21_600_000;
+let pulseIndex: { value: unknown; expires: number } | null = null;
+let pulseIndexPending: Promise<unknown> | null = null;
+
+async function getPulseIndex() {
+  if (pulseIndex && Date.now() < pulseIndex.expires) return pulseIndex.value;
+  if (pulseIndexPending) return pulseIndexPending;
+  pulseIndexPending = (async () => {
+    const raw = await boundedText("https://www.sec.gov/files/company_tickers.json", AbortSignal.timeout(2_500), 2_000_000, "application/json", null);
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object" || !Object.values(value).length || Array.isArray(value)) return null;
+    pulseIndex = { value, expires: Date.now() + pulseIndexTtl };
+    return value;
+  })().catch(() => null).finally(() => { pulseIndexPending = null; });
+  return pulseIndexPending;
+}
+
+export async function getTokenPulseSecEvidence(ticker: string, asOf: number, signal: AbortSignal) {
+  if (!/^[A-Z]{1,6}$/.test(ticker) || !Number.isFinite(asOf) || signal.aborted) return null;
+  try {
+    const index = await getPulseIndex();
+    if (!index || signal.aborted) return null;
+    const cik = secUniqueTickerCik(index, ticker);
+    const raw = await boundedText(`https://data.sec.gov/submissions/CIK${cik}.json`, signal, 1_200_000, "application/json", null);
+    if (!raw || signal.aborted) return null;
+    const submissions: unknown = JSON.parse(raw);
+    const issuer = secIdentityFromSubmissions(ticker, cik, submissions);
+    const earnings = await getIssuerEarningsEvidence(cik, asOf, pulseQuestion, undefined, signal, { submissions });
+    return signal.aborted ? null : { issuer, earnings };
+  } catch { return null; }
 }
