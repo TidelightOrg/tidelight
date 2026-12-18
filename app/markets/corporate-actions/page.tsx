@@ -9,6 +9,7 @@ import {
   getPublishedBitgetActionLedger,
 } from "@/lib/bitget-corporate-action-ledger";
 import type { BitgetStockPerpNoticeState } from "@/lib/bitget-stock-perp-notice-evidence";
+import { getVerifiedCorporateActionFacts } from "@/lib/bitget-verified-corporate-action-facts";
 import styles from "./corporate-actions.module.css";
 
 export const metadata: Metadata = {
@@ -47,6 +48,7 @@ function ActionCard({ state }: { state: BitgetStockPerpNoticeState }) {
   const { notice } = state;
   const isSplit = notice.kind === "stock_reverse_split";
   const result = state.status === "reconciliation_verified" && notice.kind !== "margin_leverage_tier_change" ? notice.reconciliation : null;
+  const confirmedFacts = getVerifiedCorporateActionFacts(state);
   const usableNotice = state.status !== "source_incomplete" && state.status !== "stale_notice";
   return <article className={styles.card} aria-labelledby={`action-${notice.noticeId}`}>
     <header className={styles.cardHead}>
@@ -74,7 +76,19 @@ function ActionCard({ state }: { state: BitgetStockPerpNoticeState }) {
       <p>{notice.settlement.amount.status === "provisional" ? "The amount in the announcement is provisional. " : ""}This is a contract adjustment, separate from periodic funding and from a shareholder dividend.{notice.settlement.queueTakesPrecedence ? " Bitget says its settlement queue takes precedence." : ""}</p>
       {!result && <p className={styles.limit}>The announced amount and processing time do not verify what Bitget paid or charged.</p>}
     </> : null)}
-    {result && <p className={styles.limit}>There is a separate exchange record for this event. It does not establish an individual account outcome.</p>}
+    {confirmedFacts && <>
+      <h3>Exchange result</h3>
+      <dl className={styles.facts}>
+        {confirmedFacts.kind === "dividend" ? <>
+          <div><dt>Recorded adjustment</dt><dd>{confirmedFacts.currency} {confirmedFacts.amount}</dd></div>
+          <div><dt>Recorded settlement time</dt><dd>{timestamp(confirmedFacts.settlementAtMs)}</dd></div>
+        </> : <>
+          <div><dt>Recorded adjustment time</dt><dd>{timestamp(confirmedFacts.adjustedAtMs)}</dd></div>
+          <div><dt>Recorded reopening time</dt><dd>{timestamp(confirmedFacts.tradingResumedAtMs)}</dd></div>
+        </>}
+      </dl>
+      <p className={styles.limit}>The exchange record does not establish an individual account outcome.</p>
+    </>}
     <ul className={styles.sources} aria-label={`Sources for ${notice.contract.symbol}`}>
       <li><a href={notice.source.url} target="_blank" rel="noreferrer">Bitget announcement <span aria-hidden="true">↗</span></a></li>
       {notice.contract.symbol === "EWYUSDT" && <>
