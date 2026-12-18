@@ -121,8 +121,8 @@ export const VENUE_SESSION_SOURCE_RECORDS = [
   { id: "nasdaq-holiday-hours", url: NASDAQ_HOLIDAY_ALERT_SOURCE, label: "Nasdaq U.S. Holiday & Trading Hours" },
   { id: "nasdaq-2027-calendar", url: NASDAQ_2027_CALENDAR_SOURCE, label: "Nasdaq 2027 Trading Calendar" },
   { id: "nasdaq-launch-alert", url: NASDAQ_LAUNCH_SOURCE, label: "Nasdaq 23/5 Launch Alert" },
-  { id: "nasdaq-christmas-2026-alert", url: NASDAQ_CHRISTMAS_2026_SOURCE, label: "Nasdaq Christmas 2026 Trader Alert" },
-  { id: "nasdaq-equity-hours-rule", url: NASDAQ_EQUITY_HOURS_SOURCE, label: "Nasdaq Equity Trading Hours Rule" },
+  { id: "nasdaq-christmas-2026-alert", url: NASDAQ_CHRISTMAS_2026_SOURCE, label: "Nasdaq Christmas 2026 Equity Hours Alert" },
+  { id: "nasdaq-equity-hours-rule", url: NASDAQ_EQUITY_HOURS_SOURCE, label: "Nasdaq Equity 1 Trading Hours Rule" },
 ] as const;
 
 export function labelVenueSessionSources(sourceUrls: readonly string[]) {
